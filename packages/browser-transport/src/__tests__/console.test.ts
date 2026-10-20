@@ -26,7 +26,6 @@ describe('Console Interceptor', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-
     for (const method of ['log', 'info', 'warn', 'error', 'debug'] as const) {
       vi.spyOn(console, method).mockImplementation(() => {});
     }
