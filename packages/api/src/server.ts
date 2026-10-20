@@ -56,7 +56,7 @@ const QUIET = process.env.ABBACCHIO_QUIET === 'true';
 const honoLogger = logger();
 
 app.use('*', (c, next) => {
-  if (QUIET || (!LOG_OTLP_INGEST && c.req.path.startsWith('/v1/'))) return next();
+  if (!LOG_OTLP_INGEST && c.req.path.startsWith('/v1/')) return next();
 
   return honoLogger(c, next);
 });
@@ -112,7 +112,7 @@ if (API_KEY) {
     process.exit(1);
   }
 
-  if (!QUIET) console.warn('\n⚠️  WARNING: Running in production with ALLOW_ANON=true. All endpoints are unauthenticated.\n');
+  console.warn('\n⚠️  WARNING: Running in production with ALLOW_ANON=true. All endpoints are unauthenticated.\n');
 }
 
 // SECURITY: Add security headers to all responses
@@ -303,8 +303,9 @@ process.on('unhandledRejection', (reason) => {
 
 // Start server
 const dbPath = process.env.SQLITE_PATH || './data/logs.db';
+const dashboardUrl = IS_DEV ? 'http://localhost:4001' : `http://localhost:${PORT}`;
 
-if (!QUIET) console.log(`
+console.log(`
   ╔═══════════════════════════════════════════╗
   ║                                           ║
   ║   Abbacchio${IS_DEV ? ' (dev)' : ''}                          ║
@@ -322,7 +323,7 @@ const server = Bun.serve({
 });
 
 // Export for programmatic use
-export { app, server, shouldServeDashboard };
+export { app };
 
 export { getLogBuffer, resetLogBuffer } from './lib/log-buffer.js';
 
