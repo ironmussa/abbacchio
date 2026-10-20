@@ -394,9 +394,11 @@ export class AbbacchioClient {
   async flushLogs(force = false): Promise<void> {
     if (this.buffer.length === 0) return;
 
-    if (this.isPaused() && !force) { this.scheduleSend();
+    if (this.isPaused() && !force) {
+      this.scheduleSend();
 
- return; }
+      return;
+    }
 
     const toSend = this.buffer;
     this.buffer = [];
@@ -477,9 +479,11 @@ export class AbbacchioClient {
   async flushMetrics(force = false): Promise<void> {
     if (this.metricBuffer.length === 0) return;
 
-    if (this.isPaused() && !force) { this.scheduleMetricFlush();
+    if (this.isPaused() && !force) {
+      this.scheduleMetricFlush();
 
- return; }
+      return;
+    }
 
     const batch = this.metricBuffer;
     this.metricBuffer = [];
@@ -581,9 +585,11 @@ export class AbbacchioClient {
   async flushSpans(force = false): Promise<void> {
     if (this.spanBuffer.length === 0) return;
 
-    if (this.isPaused() && !force) { this.scheduleSpanFlush();
+    if (this.isPaused() && !force) {
+      this.scheduleSpanFlush();
 
- return; }
+      return;
+    }
 
     const batch = this.spanBuffer;
     this.spanBuffer = [];

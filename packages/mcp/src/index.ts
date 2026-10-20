@@ -486,19 +486,6 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools }));
 server.setRequestHandler(CallToolRequestSchema, async (request) => {
   const { name, arguments: args } = request.params;
 
-  // Tools served by the HTTP API do not need local database access.
-  if (name === 'compare_runs' || name === 'list_versions') {
-    try {
-      const result = name === 'compare_runs'
-        ? await compareRuns(args ?? {})
-        : await callApi('/api/versions', { channel: (args as any)?.channel });
-
-      return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
-    } catch (err: any) {
-      return { content: [{ type: 'text', text: `Error executing ${name}: ${err.message}` }], isError: true };
-    }
-  }
-
   if (!existsSync(DB_PATH)) {
     return { content: [{ type: 'text', text: `Database not found at ${DB_PATH}.` }] };
   }

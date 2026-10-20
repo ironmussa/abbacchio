@@ -247,7 +247,7 @@ export class AbbacchioClient {
       this.endpoint = options.endpoint || env?.endpoint || 'http://localhost:4000';
     }
 
-    this.serviceName = options.serviceName || env?.serviceName || 'default';
+    this.serviceName = options.serviceName || 'default';
     const fallback = defaultIdentity();
     this.source = options.source ?? fallback.source;
     this.instanceId = options.instanceId ?? fallback.instanceId;
@@ -438,9 +438,11 @@ export class AbbacchioClient {
   async flushLogs(force = false): Promise<void> {
     if (this.logBuffer.length === 0) return;
 
-    if (this.isPaused() && !force) { this.scheduleLogFlush(true);
+    if (this.isPaused() && !force) {
+      this.scheduleLogFlush(true);
 
- return; }
+      return;
+    }
 
     const batch = this.logBuffer;
     this.logBuffer = [];
@@ -511,9 +513,11 @@ export class AbbacchioClient {
   async flushMetrics(force = false): Promise<void> {
     if (this.metricBuffer.length === 0) return;
 
-    if (this.isPaused() && !force) { this.scheduleMetricFlush(true);
+    if (this.isPaused() && !force) {
+      this.scheduleMetricFlush(true);
 
- return; }
+      return;
+    }
 
     const batch = this.metricBuffer;
     this.metricBuffer = [];
@@ -608,9 +612,11 @@ export class AbbacchioClient {
   async flushHistograms(force = false): Promise<void> {
     if (this.histogramBuffer.length === 0) return;
 
-    if (this.isPaused() && !force) { this.scheduleHistogramFlush(true);
+    if (this.isPaused() && !force) {
+      this.scheduleHistogramFlush(true);
 
- return; }
+      return;
+    }
 
     const batch = this.histogramBuffer;
     this.histogramBuffer = [];
@@ -730,9 +736,11 @@ export class AbbacchioClient {
   async flushSpans(force = false): Promise<void> {
     if (this.spanBuffer.length === 0) return;
 
-    if (this.isPaused() && !force) { this.scheduleSpanFlush(true);
+    if (this.isPaused() && !force) {
+      this.scheduleSpanFlush(true);
 
- return; }
+      return;
+    }
 
     const batch = this.spanBuffer;
     this.spanBuffer = [];
