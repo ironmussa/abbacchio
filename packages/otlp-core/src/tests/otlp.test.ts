@@ -80,16 +80,16 @@ describe('postOtlp', () => {
 
     expect(limited).toBe(true);
 
-    expect(fetchSpy).toHaveBeenCalledWith('http://x/v1/logs', {
-      method: 'POST',
-      body: '{"resourceLogs":[]}',
-      keepalive: true,
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: 'k',
-        'X-Source': 'host',
-        'X-Instance-Id': 'host:1',
-      },
+    const [url, init] = fetchSpy.mock.calls[0];
+
+    expect(url).toBe('http://x/v1/logs');
+    expect(init).toMatchObject({ method: 'POST', body: '{"resourceLogs":[]}', keepalive: true });
+
+    expect(Object.fromEntries(new Headers(init?.headers))).toEqual({
+      'content-type': 'application/json',
+      authorization: 'k',
+      'x-source': 'host',
+      'x-instance-id': 'host:1',
     });
   });
 

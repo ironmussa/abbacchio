@@ -11,6 +11,7 @@ export {
 
 export type {
   AttributeEncoder,
+  Attributes,
   MetricRecord,
   OtlpAnyValue,
   OtlpHistogramDataPoint,

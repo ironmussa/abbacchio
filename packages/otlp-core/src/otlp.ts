@@ -14,10 +14,19 @@ export interface OtlpKeyValue {
 }
 
 /**
+ * Telemetry attributes as the host app hands them over. Values are arbitrary
+ * by design: each transport's AttributeEncoder is the boundary that parses them
+ * into OTLP values, and a narrower type would reject callers' own types.
+ */
+// oxlint-disable-next-line anti-slop/no-unsafe-dictionary-type -- see above
+export type Attributes = Record<string, unknown>;
+
+/**
  * Turns a flat record into OTLP attributes. Each transport supplies its own,
  * because Node and the browser encode nested values and nulls differently.
  */
-export type AttributeEncoder = (obj: Record<string, unknown>) => OtlpKeyValue[];
+// oxlint-disable-next-line anti-slop/no-unsafe-dictionary-type -- encoders take Attributes, see above
+export type AttributeEncoder = (obj: Attributes) => OtlpKeyValue[];
 
 /** Everything a payload builder needs besides the records themselves. */
 export interface PayloadContext {
@@ -106,7 +115,7 @@ export interface MetricRecord {
   unit?: string;
   type: 'sum' | 'gauge';
   value: number;
-  attributes?: Record<string, unknown>;
+  attributes?: Attributes;
   isMonotonic?: boolean;
 }
 
@@ -121,7 +130,7 @@ export interface SpanRecord {
   kind?: number;
   startTimeUnixNano: string;
   endTimeUnixNano: string;
-  attributes?: Record<string, unknown>;
+  attributes?: Attributes;
   status?: { code: number; message?: string };
 }
 
@@ -129,14 +138,25 @@ export interface SpanRecord {
  * OTLP severity numbers per OpenTelemetry spec.
  * https://opentelemetry.io/docs/specs/otel/logs/data-model/#severity-fields
  */
-const PINO_TO_OTLP_SEVERITY: Record<number, { number: number; text: string }> = {
-  10: { number: 1, text: 'TRACE' },
-  20: { number: 5, text: 'DEBUG' },
-  30: { number: 9, text: 'INFO' },
-  40: { number: 13, text: 'WARN' },
-  50: { number: 17, text: 'ERROR' },
-  60: { number: 21, text: 'FATAL' },
-};
+interface OtlpSeverity {
+  number: number;
+  text: string;
+}
+
+const INFO_SEVERITY: OtlpSeverity = { number: 9, text: 'INFO' };
+
+const PINO_TO_OTLP_SEVERITY = new Map<number, OtlpSeverity>([
+  [10, { number: 1, text: 'TRACE' }],
+  [20, { number: 5, text: 'DEBUG' }],
+  [30, INFO_SEVERITY],
+  [40, { number: 13, text: 'WARN' }],
+  [50, { number: 17, text: 'ERROR' }],
+  [60, { number: 21, text: 'FATAL' }],
+]);
+
+function isNumber(value: unknown): value is number {
+  return typeof value === 'number';
+}
 
 /**
  * Resolve the base URL from the `endpoint` option or the deprecated full `url`
@@ -176,15 +196,14 @@ export function buildResourceAttributes(
 
 /** Build an ExportLogsServiceRequest from pino-shaped log records. */
 export function buildLogsPayload(
-  logs: Record<string, unknown>[],
+  logs: Attributes[],
   { resource, scope, toAttributes }: PayloadContext,
 ): OtlpLogsPayload {
   const logRecords = logs.map((log): OtlpLogRecord => {
     const { level, msg, message, time, ...extra } = log;
-    const pinoLevel = typeof level === 'number' ? level : 30;
-    const severity = PINO_TO_OTLP_SEVERITY[pinoLevel] || PINO_TO_OTLP_SEVERITY[30];
+    const severity = (isNumber(level) && PINO_TO_OTLP_SEVERITY.get(level)) || INFO_SEVERITY;
     const body = msg || message || '';
-    const timeNano = String(((time as number) || Date.now()) * 1_000_000);
+    const timeNano = String((isNumber(time) && time ? time : Date.now()) * 1_000_000);
 
     return {
       timeUnixNano: timeNano,
