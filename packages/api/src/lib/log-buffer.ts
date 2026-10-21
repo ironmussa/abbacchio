@@ -210,9 +210,9 @@ export class LogBuffer extends EventEmitter {
   }
 
   /**
-   * Add a single log entry
+   * Normalize a log, register its channel, update the channel stats and store it
    */
-  add(incoming: IncomingLog, defaultChannel: string = DEFAULT_CHANNEL): LogEntry {
+  private ingest(incoming: IncomingLog, defaultChannel: string): LogEntry {
     const entry = this.normalizeLog(incoming, defaultChannel);
     const channel = entry.channel;
 
@@ -227,6 +227,15 @@ export class LogBuffer extends EventEmitter {
 
     this.storeLog(entry, channel);
 
+    return entry;
+  }
+
+  /**
+   * Add a single log entry
+   */
+  add(incoming: IncomingLog, defaultChannel: string = DEFAULT_CHANNEL): LogEntry {
+    const entry = this.ingest(incoming, defaultChannel);
+
     this.emit('logs', [entry]);
 
     return entry;
@@ -239,20 +248,7 @@ export class LogBuffer extends EventEmitter {
     const allEntries: LogEntry[] = [];
 
     for (const log of logs) {
-      const entry = this.normalizeLog(log, defaultChannel);
-      const channel = entry.channel;
-
-      this.registerChannel(channel);
-
-      const channelInfo = this.channels.get(channel);
-
-      if (channelInfo) {
-        channelInfo.logCount++;
-        channelInfo.lastActivity = Date.now();
-      }
-
-      this.storeLog(entry, channel);
-      allEntries.push(entry);
+      allEntries.push(this.ingest(log, defaultChannel));
     }
 
     if (allEntries.length > 0) {

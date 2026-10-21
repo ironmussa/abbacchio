@@ -104,6 +104,17 @@ function addLevelAndNamespaceConditions(
   }
 }
 
+/**
+ * Clamp the limit/offset of a paged query and map its order to SQL.
+ */
+function normalizePaging(opts: Pick<QueryOpts, 'limit' | 'offset' | 'order'>) {
+  const limit = Math.min(Math.max(opts.limit || 100, 1), 10_000);
+  const offset = Math.max(opts.offset || 0, 0);
+  const order = opts.order === 'asc' ? 'ASC' : 'DESC';
+
+  return { limit, offset, order };
+}
+
 function getDefaultConfig(): DatabaseConfig {
   return {
     path: process.env.SQLITE_PATH || './data/logs.db',
@@ -451,9 +462,7 @@ export class LogDatabase {
   // ──────── QUERIES ────────
 
   query(opts: QueryOpts = {}): QueryResult {
-    const limit = Math.min(Math.max(opts.limit || 100, 1), 10_000);
-    const offset = Math.max(opts.offset || 0, 0);
-    const order = opts.order === 'asc' ? 'ASC' : 'DESC';
+    const { limit, offset, order } = normalizePaging(opts);
 
     const conditions: string[] = [];
     const params: Record<string, any> = {};
@@ -510,9 +519,7 @@ export class LogDatabase {
   }
 
   queryTraces(opts: TraceQueryOpts = {}): TraceQueryResult {
-    const limit = Math.min(Math.max(opts.limit || 100, 1), 10_000);
-    const offset = Math.max(opts.offset || 0, 0);
-    const order = opts.order === 'asc' ? 'ASC' : 'DESC';
+    const { limit, offset, order } = normalizePaging(opts);
 
     const conditions: string[] = [];
     const params: Record<string, any> = {};
@@ -819,21 +826,14 @@ export class LogDatabase {
    * comparing against NULL (which would match nothing and stall pollers forever).
    */
   queryAfterId(afterId: string, channel?: string, limit = 500, levels?: string[], namespaces?: string[]): LogEntry[] {
-    const conditions = ['rowid > COALESCE((SELECT rowid FROM logs WHERE id = $afterId), 0)'];
-    const params: Record<string, any> = { $afterId: afterId, $limit: limit };
-
-    if (channel) {
-      conditions.push('channel = $channel');
-      params.$channel = channel;
-    }
-
-    addLevelAndNamespaceConditions(conditions, params, levels, namespaces);
-
-    const where = `WHERE ${conditions.join(' AND ')}`;
-
-    const rows = this.db.prepare(
-      `SELECT * FROM logs ${where} ORDER BY time ASC LIMIT $limit`
-    ).all(params) as any[];
+    const rows = this.selectCursorRows(
+      'rowid > COALESCE((SELECT rowid FROM logs WHERE id = $afterId), 0)',
+      { $afterId: afterId, $limit: limit },
+      'time ASC',
+      channel,
+      levels,
+      namespaces,
+    );
 
     return rows.map((row) => this.rowToLog(row));
   }
@@ -843,21 +843,14 @@ export class LogDatabase {
    * Returns logs in chronological (ASC) order for direct prepending.
    */
   queryBeforeId(beforeId: string, channel?: string, limit = 500, levels?: string[], namespaces?: string[]): { logs: LogEntry[]; hasMore: boolean } {
-    const conditions = ['rowid < (SELECT rowid FROM logs WHERE id = $beforeId)'];
-    const params: Record<string, any> = { $beforeId: beforeId, $limit: limit + 1 };
-
-    if (channel) {
-      conditions.push('channel = $channel');
-      params.$channel = channel;
-    }
-
-    addLevelAndNamespaceConditions(conditions, params, levels, namespaces);
-
-    const where = `WHERE ${conditions.join(' AND ')}`;
-
-    const rows = this.db.prepare(
-      `SELECT * FROM logs ${where} ORDER BY rowid DESC LIMIT $limit`
-    ).all(params) as any[];
+    const rows = this.selectCursorRows(
+      'rowid < (SELECT rowid FROM logs WHERE id = $beforeId)',
+      { $beforeId: beforeId, $limit: limit + 1 },
+      'rowid DESC',
+      channel,
+      levels,
+      namespaces,
+    );
 
     const hasMore = rows.length > limit;
     const resultRows = hasMore ? rows.slice(0, limit) : rows;
@@ -868,6 +861,34 @@ export class LogDatabase {
     const logs: LogEntry[] = resultRows.map((row) => this.rowToLog(row));
 
     return { logs, hasMore };
+  }
+
+  /**
+   * Select log rows matching a cursor condition plus the channel, level and
+   * namespace filters. `params` must bind the cursor and `$limit`.
+   */
+  private selectCursorRows(
+    cursor: string,
+    params: Record<string, any>,
+    orderBy: string,
+    channel?: string,
+    levels?: string[],
+    namespaces?: string[],
+  ): any[] {
+    const conditions = [cursor];
+
+    if (channel) {
+      conditions.push('channel = $channel');
+      params.$channel = channel;
+    }
+
+    addLevelAndNamespaceConditions(conditions, params, levels, namespaces);
+
+    const where = `WHERE ${conditions.join(' AND ')}`;
+
+    return this.db.prepare(
+      `SELECT * FROM logs ${where} ORDER BY ${orderBy} LIMIT $limit`
+    ).all(params) as any[];
   }
 
   queryById(id: string): { time: number; channel: string } | null {

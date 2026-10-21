@@ -243,6 +243,32 @@ export function resetRateLimiter(): void {
 }
 
 /**
+ * Consume a token for `key`: reply 429 when exhausted, otherwise set the
+ * rate limit headers and continue to the next handler.
+ */
+async function enforceRateLimit(limiter: RateLimiter, key: string, c: Context, next: Next) {
+  if (!limiter.tryConsume(key)) {
+    const retryAfter = Math.ceil(limiter.getRetryAfter(key) / 1000);
+
+    c.header('Retry-After', String(retryAfter));
+    c.header('X-RateLimit-Limit', String(limiter.getStats().config.maxRequests));
+    c.header('X-RateLimit-Remaining', '0');
+
+    return c.json(
+      { error: 'Too Many Requests', retryAfter },
+      429
+    );
+  }
+
+  // Add rate limit headers
+  const remaining = limiter.getRemaining(key);
+  c.header('X-RateLimit-Limit', String(limiter.getStats().config.maxRequests));
+  c.header('X-RateLimit-Remaining', String(remaining));
+
+  await next();
+}
+
+/**
  * Create rate limiting middleware
  */
 export function rateLimiter(config: Partial<RateLimiterConfig> = {}): MiddlewareHandler {
@@ -252,25 +278,7 @@ export function rateLimiter(config: Partial<RateLimiterConfig> = {}): Middleware
     const keyGenerator = config.keyGenerator || getClientIp;
     const key = keyGenerator(c);
 
-    if (!limiter.tryConsume(key)) {
-      const retryAfter = Math.ceil(limiter.getRetryAfter(key) / 1000);
-
-      c.header('Retry-After', String(retryAfter));
-      c.header('X-RateLimit-Limit', String(limiter.getStats().config.maxRequests));
-      c.header('X-RateLimit-Remaining', '0');
-
-      return c.json(
-        { error: 'Too Many Requests', retryAfter },
-        429
-      );
-    }
-
-    // Add rate limit headers
-    const remaining = limiter.getRemaining(key);
-    c.header('X-RateLimit-Limit', String(limiter.getStats().config.maxRequests));
-    c.header('X-RateLimit-Remaining', String(remaining));
-
-    await next();
+    return enforceRateLimit(limiter, key, c, next);
   };
 }
 
@@ -282,24 +290,6 @@ export function createRateLimiterMiddleware(): MiddlewareHandler {
     const limiter = getRateLimiter();
     const key = getClientIp(c);
 
-    if (!limiter.tryConsume(key)) {
-      const retryAfter = Math.ceil(limiter.getRetryAfter(key) / 1000);
-
-      c.header('Retry-After', String(retryAfter));
-      c.header('X-RateLimit-Limit', String(limiter.getStats().config.maxRequests));
-      c.header('X-RateLimit-Remaining', '0');
-
-      return c.json(
-        { error: 'Too Many Requests', retryAfter },
-        429
-      );
-    }
-
-    // Add rate limit headers
-    const remaining = limiter.getRemaining(key);
-    c.header('X-RateLimit-Limit', String(limiter.getStats().config.maxRequests));
-    c.header('X-RateLimit-Remaining', String(remaining));
-
-    await next();
+    return enforceRateLimit(limiter, key, c, next);
   };
 }
