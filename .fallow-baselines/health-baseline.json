@@ -6,7 +6,7 @@
         "count": 1
       },
       "crap_moderate": {
-        "count": 5
+        "count": 3
       }
     },
     "packages/api/src/lib/log-buffer.ts": {
@@ -14,29 +14,8 @@
         "count": 1
       }
     },
-    "packages/api/src/lib/otlp-parser.ts": {
-      "complexity_critical": {
-        "count": 1
-      },
-      "complexity_moderate": {
-        "count": 2
-      }
-    },
     "packages/api/src/middleware/rate-limiter.ts": {
       "crap_moderate": {
-        "count": 1
-      }
-    },
-    "packages/api/src/middleware/validator.ts": {
-      "complexity_high": {
-        "count": 1
-      },
-      "crap_high": {
-        "count": 1
-      }
-    },
-    "packages/api/src/routes/logs.handlers.ts": {
-      "complexity_moderate": {
         "count": 1
       }
     },
@@ -52,10 +31,10 @@
     },
     "packages/browser-transport/src/console.ts": {
       "complexity_high": {
-        "count": 2
+        "count": 1
       },
       "crap_high": {
-        "count": 2
+        "count": 1
       },
       "crap_moderate": {
         "count": 2
@@ -88,22 +67,28 @@
       }
     },
     "packages/dashboard/src/components/FilterBar.tsx": {
-      "complexity_critical": {
+      "complexity_high": {
         "count": 1
       },
-      "crap_critical": {
+      "crap_high": {
+        "count": 1
+      },
+      "crap_moderate": {
         "count": 1
       }
     },
     "packages/dashboard/src/components/LogRow.tsx": {
       "complexity_critical": {
-        "count": 2
+        "count": 1
       },
       "crap_critical": {
-        "count": 3
+        "count": 2
+      },
+      "crap_high": {
+        "count": 1
       },
       "crap_moderate": {
-        "count": 2
+        "count": 3
       }
     },
     "packages/dashboard/src/components/LogSidebar.tsx": {
@@ -119,13 +104,10 @@
         "count": 1
       },
       "crap_critical": {
-        "count": 2
-      },
-      "crap_high": {
-        "count": 3
+        "count": 1
       },
       "crap_moderate": {
-        "count": 3
+        "count": 1
       }
     },
     "packages/dashboard/src/components/MetricsViewer.tsx": {
@@ -143,10 +125,10 @@
     },
     "packages/dashboard/src/components/SqlQueryPanel.tsx": {
       "complexity_critical": {
-        "count": 2
+        "count": 1
       },
       "crap_critical": {
-        "count": 2
+        "count": 1
       },
       "crap_high": {
         "count": 1
@@ -163,10 +145,10 @@
         "count": 3
       },
       "crap_high": {
-        "count": 3
+        "count": 1
       },
       "crap_moderate": {
-        "count": 7
+        "count": 9
       }
     },
     "packages/dashboard/src/components/ui/code-block.tsx": {
@@ -180,11 +162,22 @@
       },
       "crap_critical": {
         "count": 1
+      },
+      "crap_moderate": {
+        "count": 1
       }
     },
     "packages/dashboard/src/hooks/useFilterParams.ts": {
       "crap_high": {
         "count": 1
+      },
+      "crap_moderate": {
+        "count": 2
+      }
+    },
+    "packages/dashboard/src/hooks/useLogListEffects.ts": {
+      "crap_high": {
+        "count": 2
       },
       "crap_moderate": {
         "count": 2
@@ -198,7 +191,7 @@
         "count": 3
       },
       "crap_high": {
-        "count": 3
+        "count": 4
       },
       "crap_moderate": {
         "count": 2
@@ -226,12 +219,6 @@
       }
     },
     "packages/transport/src/client.ts": {
-      "complexity_high": {
-        "count": 1
-      },
-      "crap_high": {
-        "count": 1
-      },
       "crap_moderate": {
         "count": 1
       }
@@ -324,31 +311,6 @@
         "count": 1
       }
     },
-    "scripts/js/insert-test-logs-bunyan.ts": {
-      "crap_high": {
-        "count": 1
-      }
-    },
-    "scripts/js/insert-test-logs-pino.ts": {
-      "crap_high": {
-        "count": 1
-      }
-    },
-    "scripts/js/insert-test-logs-winston.ts": {
-      "crap_moderate": {
-        "count": 1
-      }
-    },
-    "scripts/js/test-npm-package-bunyan.ts": {
-      "crap_high": {
-        "count": 1
-      }
-    },
-    "scripts/js/test-npm-package-winston.ts": {
-      "crap_high": {
-        "count": 1
-      }
-    },
     "scripts/js/test-utils.ts": {
       "crap_high": {
         "count": 1
@@ -357,19 +319,19 @@
   },
   "runtime_coverage_findings": [],
   "target_keys": [
-    "packages/browser-transport/src/console.ts:high impact",
     "packages/api/src/routes/logs.handlers.ts:hidden coupling",
-    "packages/api/src/server.ts:hidden coupling",
     "packages/browser-transport/src/client.ts:hidden coupling",
-    "packages/transport/src/client.ts:complexity",
+    "packages/transport/src/client.ts:hidden coupling",
+    "packages/api/src/server.ts:hidden coupling",
     "packages/api/src/middleware/rate-limiter.ts:hidden coupling",
-    "packages/tui/src/App.tsx:complexity",
-    "packages/dashboard/src/components/LogRow.tsx:complexity",
+    "packages/dashboard/src/components/LogRow.tsx:hidden coupling",
     "packages/dashboard/src/components/LogViewer.tsx:complexity",
     "packages/dashboard/src/hooks/usePolling.ts:complexity",
-    "packages/api/src/lib/otlp-parser.ts:complexity",
-    "packages/dashboard/src/components/FilterBar.tsx:complexity",
-    "packages/dashboard/src/components/SqlQueryPanel.tsx:complexity",
-    "packages/dashboard/src/components/ui/interactive-json-view.tsx:complexity"
+    "packages/dashboard/src/components/FilterBar.tsx:hidden coupling",
+    "scripts/js/test-npm-package-winston.ts:hidden coupling",
+    "scripts/js/insert-test-logs-winston.ts:hidden coupling",
+    "scripts/js/insert-test-logs-bunyan.ts:hidden coupling",
+    "scripts/js/insert-test-logs-pino.ts:hidden coupling",
+    "scripts/js/test-npm-package-bunyan.ts:hidden coupling"
   ]
 }
