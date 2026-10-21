@@ -247,6 +247,42 @@ function networkCaptureOptions() {
   return { ...options, name: options.appName, ignoreNetworkUrls };
 }
 
+function addEntry(entry: LogEntry): void {
+  if (client) client.add(entry);
+}
+
+/**
+ * An optional capture: the options that reconfigure it, whether the current
+ * options enable it, and how to start and stop it.
+ */
+interface Capture {
+  keys: (keyof ConsoleInterceptorOptions)[];
+  enabled: (o: ConsoleInterceptorOptions) => boolean;
+  start: () => void;
+  stop: () => void;
+}
+
+const CAPTURES: Capture[] = [
+  {
+    keys: ['captureErrors', 'captureUnhandledRejections'],
+    enabled: (o) => !!(o.captureErrors || o.captureUnhandledRejections),
+    start: () => startErrorCapture(options, addEntry),
+    stop: stopErrorCapture,
+  },
+  {
+    keys: ['captureLongTasks', 'captureSlowEvents', 'slowEventThresholdMs', 'captureMemory', 'memoryCaptureIntervalMs'],
+    enabled: (o) => !!(o.captureLongTasks || o.captureSlowEvents || o.captureMemory),
+    start: () => startPerfCapture(options, addEntry),
+    stop: stopPerfCapture,
+  },
+  {
+    keys: ['captureFetch', 'captureXhr', 'captureWebSockets'],
+    enabled: (o) => !!(o.captureFetch || o.captureXhr || o.captureWebSockets),
+    start: () => startNetworkCapture(networkCaptureOptions(), addEntry),
+    stop: stopNetworkCapture,
+  },
+];
+
 export function interceptConsole(opts: ConsoleInterceptorOptions = {}): void {
   if (isIntercepting) {
     options = { ...options, ...opts };
@@ -254,38 +290,12 @@ export function interceptConsole(opts: ConsoleInterceptorOptions = {}): void {
 
     if (client) client.configure(opts);
 
-    if (opts.captureErrors !== undefined || opts.captureUnhandledRejections !== undefined) {
-      stopErrorCapture();
+    // Restart only the captures whose options this call changed
+    for (const capture of CAPTURES) {
+      if (!capture.keys.some((key) => opts[key] !== undefined)) continue;
+      capture.stop();
 
-      if (options.captureErrors || options.captureUnhandledRejections) {
-        startErrorCapture(options, (entry) => { if (client) client.add(entry); });
-      }
-    }
-
-    if (
-      opts.captureLongTasks !== undefined ||
-      opts.captureSlowEvents !== undefined ||
-      opts.slowEventThresholdMs !== undefined ||
-      opts.captureMemory !== undefined ||
-      opts.memoryCaptureIntervalMs !== undefined
-    ) {
-      stopPerfCapture();
-
-      if (options.captureLongTasks || options.captureSlowEvents || options.captureMemory) {
-        startPerfCapture(options, (entry) => { if (client) client.add(entry); });
-      }
-    }
-
-    if (
-      opts.captureFetch !== undefined ||
-      opts.captureXhr !== undefined ||
-      opts.captureWebSockets !== undefined
-    ) {
-      stopNetworkCapture();
-
-      if (options.captureFetch || options.captureXhr || options.captureWebSockets) {
-        startNetworkCapture(networkCaptureOptions(), (entry) => { if (client) client.add(entry); });
-      }
+      if (capture.enabled(options)) capture.start();
     }
 
     return;
@@ -302,16 +312,8 @@ export function interceptConsole(opts: ConsoleInterceptorOptions = {}): void {
   console.error = createInterceptor('error');
   console.debug = createInterceptor('debug');
 
-  if (options.captureErrors || options.captureUnhandledRejections) {
-    startErrorCapture(options, (entry) => { if (client) client.add(entry); });
-  }
-
-  if (options.captureLongTasks || options.captureSlowEvents || options.captureMemory) {
-    startPerfCapture(options, (entry) => { if (client) client.add(entry); });
-  }
-
-  if (options.captureFetch || options.captureXhr || options.captureWebSockets) {
-    startNetworkCapture(networkCaptureOptions(), (entry) => { if (client) client.add(entry); });
+  for (const capture of CAPTURES) {
+    if (capture.enabled(options)) capture.start();
   }
 }
 
