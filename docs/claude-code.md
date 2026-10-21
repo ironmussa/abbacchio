@@ -45,7 +45,7 @@ Add the Abbacchio MCP server to your Claude Code configuration:
 {
   "mcpServers": {
     "abbacchio": {
-      "command": "npx",
+      "command": "bunx",
       "args": ["@abbacchio/mcp"]
     }
   }
@@ -208,7 +208,7 @@ The MCP server returns this when `~/.abbacchio/logs.db` doesn't exist. Ensure:
 
 1. Check Claude Code logs for errors
 2. Verify the command path is correct
-3. Try running `npx @abbacchio/mcp` directly to see if it starts
+3. Try running `bunx @abbacchio/mcp` directly to see if it starts (the server needs [Bun](https://bun.sh) 1.1+)
 
 ## Browser vs Desktop
 

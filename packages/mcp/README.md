@@ -4,14 +4,15 @@ MCP (Model Context Protocol) server for Abbacchio, enabling Claude Code to searc
 
 ## Requirements
 
+- **[Bun](https://bun.sh) 1.1+** - The server runs on Bun and reads the database with `bun:sqlite`
 - **Tauri Desktop App** - The MCP server reads from the native SQLite database created by the desktop app
 - **Claude Code** - The CLI tool from Anthropic
 
 ## Installation
 
 ```bash
-npm install -g @abbacchio/mcp
-# or use npx
+bun add -g @abbacchio/mcp
+# or run it without installing, with bunx
 ```
 
 ## Setup
@@ -22,7 +23,7 @@ Add to your Claude Code configuration (`~/.claude/settings.json`):
 {
   "mcpServers": {
     "abbacchio": {
-      "command": "npx",
+      "command": "bunx",
       "args": ["@abbacchio/mcp"]
     }
   }
@@ -33,18 +34,14 @@ Add to your Claude Code configuration (`~/.claude/settings.json`):
 
 | Tool | Description |
 |------|-------------|
-| `search_logs` | Search logs with text query and filters |
-| `get_trace` | All spans and logs for a traceId |
-| `search_spans` | Search spans by name, channel or error status |
-| `list_metrics` | List metric names and types |
-| `get_metric_data` | Data points of one metric |
-| `query_sql` | Read-only SQL against the database |
-| `get_channels` | List log, trace and metric channels |
-| `analyze_error` | Analyze an error message and find related logs |
-| `list_versions` | `service.version` values seen per channel (HTTP API) |
-| `compare_runs` | Compare a span or metric between two versions or runs and report regressions (HTTP API) |
-
-Most tools read the SQLite database at `SQLITE_PATH` (default `~/.abbacchio/logs.db`). To use the database written by the API server, point `SQLITE_PATH` at the server's database file. `list_versions` and `compare_runs` call the API server instead: set `ABBACCHIO_URL` (default `http://localhost:4000`) and, if needed, `ABBACCHIO_API_KEY`.
+| `search_logs` | Search logs with text query and filters (including trace correlation). |
+| `get_trace` | Get all spans and logs associated with a specific traceId. Use this for root-cause analysis. |
+| `search_spans` | Search for spans (traces) by name, channel, or status. |
+| `list_metrics` | List available metric names and their types. |
+| `get_metric_data` | Get time-series data for a specific metric. |
+| `query_sql` | Execute arbitrary read-only SQL queries on the Abbacchio database. Use this for advanced correlation or reporting. |
+| `get_channels` | List all available log/trace/metric channels. |
+| `analyze_error` | Search for logs related to an error message and provide context. |
 
 ## How It Works
 
