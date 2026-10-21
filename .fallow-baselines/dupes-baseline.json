@@ -1,42 +1,33 @@
 {
   "kind": "dupes",
   "clone_groups": [
-    "packages/browser-transport/src/console.ts:163-181|scripts/browser/abbacchio-console.js:195-217",
-    "packages/browser-transport/src/console.ts:48-62|packages/transport/src/transports/console.ts:16-30|scripts/browser/abbacchio-console.js:35-44",
+    "packages/browser-transport/src/console.ts:157-175|scripts/browser/abbacchio-console.js:130-152",
     "packages/browser-transport/src/client.ts:202-213|packages/transport/src/client.ts:251-260",
     "packages/browser-transport/src/client.ts:301-321|packages/transport/src/client.ts:425-445",
-    "packages/browser-transport/src/console.ts:48-62|packages/transport/src/transports/console.ts:16-30",
     "packages/transport/src/transports/bunyan.ts:72-76|packages/transport/src/transports/winston.ts:77-81",
-    "packages/browser-transport/src/console.ts:200-210|scripts/browser/abbacchio-console.js:240-250",
-    "packages/browser-transport/src/console.ts:135-149|scripts/browser/abbacchio-console.js:164-179",
-    "packages/browser-transport/src/console.ts:338-344|scripts/browser/abbacchio-console.js:381-388",
-    "packages/api/src/lib/guards.ts:7-18|packages/tui/src/lib/guards.ts:5-13",
+    "packages/browser-transport/src/console.ts:194-204|scripts/browser/abbacchio-console.js:175-185",
+    "packages/browser-transport/src/console.ts:129-143|scripts/browser/abbacchio-console.js:99-114",
+    "packages/otlp-core/src/console.ts:19-25|scripts/browser/abbacchio-console.js:36-42",
     "packages/dashboard/src/components/MetricsViewer.tsx:152-157|packages/dashboard/src/components/MetricsViewer.tsx:233-238"
   ],
   "clone_fingerprints": [
     "dup:cf9080ce:2",
-    "dup:70975836:3",
     "dup:fc11039c:2",
     "dup:44cbbd55:2",
-    "dup:70975836:2",
     "dup:d6e28cae:2",
     "dup:5732d18e:2",
     "dup:c744fbd9:2",
-    "dup:e671f541:2",
-    "dup:a7838eea:2",
+    "dup:069e6e5b:2",
     "dup:211246fd:2"
   ],
   "normalized_clone_fingerprints": [
     "dup:d9a98f1f:2",
-    "dup:4d60bb6e:3",
     "dup:f7d06289:2",
     "dup:4c1d2877:2",
-    "dup:4bf399b1:2",
     "dup:245343cf:2",
     "dup:c28f7dfa:2",
     "dup:4a4f80e4:2",
-    "dup:659ea76e:2",
-    "dup:fe68fd03:2",
+    "dup:5b71064a:2",
     "dup:d608bf58:2"
   ]
 }
