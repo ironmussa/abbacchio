@@ -36,8 +36,15 @@ export const messages = [
   'Notification dispatched',
 ];
 
+/** A JSON-like value a smoke test attaches to a log. */
+export type ExtraValue = string | number | ExtraValue[] | { [key: string]: ExtraValue };
+
+export interface LogExtras {
+  [key: string]: ExtraValue;
+}
+
 // Fixed extras used by the published-package smoke tests
-export const npmTestExtras: readonly Record<string, unknown>[] = [
+export const npmTestExtras: readonly LogExtras[] = [
   { userId: 'user_001', requestId: 'req_abc123' },
   { userId: 'user_002', duration: 150 },
   { requestId: 'req_xyz789', metadata: { env: 'test' } },
@@ -58,8 +65,8 @@ export function randomDuration(): number {
   return Math.floor(Math.random() * 2000);
 }
 
-export function generateRandomExtras(level: string): Record<string, unknown> {
-  const extras: Record<string, unknown> = {};
+export function generateRandomExtras(level: string): LogExtras {
+  const extras: LogExtras = {};
 
   if (Math.random() > 0.5) {
     extras.userId = randomElement(userIds);
@@ -222,6 +229,8 @@ export function createBunyanLoggers(
       name: options.name || randomElement(namespaces),
       streams: [
         { stream: process.stdout, level: 'trace' },
+        // SAFETY: a raw-type stream entry; @types/bunyan types only the plain
+        // stream form, but bunyan accepts { type: 'raw', stream: Writable }
         bunyanStream({ endpoint: API_URL, serviceName: channel, level: 'trace' }) as Bunyan.Stream,
       ],
     })

@@ -1,3 +1,4 @@
+/* oxlint-disable anti-slop/no-runtime-typeof -- plain JS has no type predicates, so typeof is the only way to check a type here */
 /**
  * Abbacchio Console Capture
  *
