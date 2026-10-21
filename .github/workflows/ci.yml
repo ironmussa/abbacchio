@@ -35,16 +35,17 @@ jobs:
         run: bun run --filter '!@abbacchio/desktop' build
 
   # ============================================
-  # Oxlint (the anti-slop plugin is TypeScript, which needs Node >= 22.12)
+  # Fallow: gate only on findings the change introduces
+  # (existing debt lives in .fallow-baselines/)
   # ============================================
-  oxlint:
+  fallow:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          # Audit diffs against the merge-base with the PR's base branch
+          fetch-depth: 0
 
       - uses: oven-sh/setup-bun@v2
         with:
@@ -53,8 +54,19 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
-      - name: Lint
-        run: bun run lint
+      # Type-aware analysis only emits JSON-family formats, so gate on the JSON
+      # report and render annotations and the job summary from it afterwards.
+      - name: Fallow audit
+        run: bun x fallow audit --format json --quiet > "$RUNNER_TEMP/fallow-audit.json"
+        env:
+          FALLOW_AUDIT_BASE: origin/${{ github.base_ref }}
+
+      - name: Fallow annotations
+        if: always()
+        run: |
+          [ -s "$RUNNER_TEMP/fallow-audit.json" ] || exit 0
+          bun x fallow report --from "$RUNNER_TEMP/fallow-audit.json" --format github-annotations
+          bun x fallow report --from "$RUNNER_TEMP/fallow-audit.json" --format github-summary >> "$GITHUB_STEP_SUMMARY"
 
   # ============================================
   # Build packages npm

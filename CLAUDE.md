@@ -90,3 +90,7 @@ The API passes `{ encrypted: ... }` payloads through unchanged. Only the TUI dec
 - ESM modules (`"type": "module"`)
 - Bun runtime for API, Node.js 18+ for other packages
 - Uses Biome for formatting/linting in some packages
+
+<!-- fallow:agent-install v1 claude-import:start -->
+@AGENTS.md
+<!-- fallow:agent-install v1 claude-import:end -->
