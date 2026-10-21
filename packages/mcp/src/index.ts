@@ -1,4 +1,4 @@
-#!/usr/bin/env node
+#!/usr/bin/env bun
 /**
  * Abbacchio MCP Server
  *
@@ -14,7 +14,7 @@ import {
   type CallToolRequest,
   type Tool,
 } from '@modelcontextprotocol/sdk/types.js';
-import Database from 'better-sqlite3';
+import { Database, SQLiteError } from 'bun:sqlite';
 import { homedir } from 'os';
 import { join } from 'path';
 import { existsSync } from 'fs';
@@ -35,7 +35,7 @@ interface JsonObject {
 }
 
 /** A value SQLite hands back for a column. */
-type SqlValue = string | number | bigint | Buffer | null;
+type SqlValue = string | number | bigint | Uint8Array | null;
 
 interface SqlRow {
   [column: string]: SqlValue;
@@ -130,11 +130,13 @@ interface MetricEntry {
 
 const MAX_SQL_ROWS = 500;
 
+const READ_ONLY_ONLY = 'Only read-only SELECT queries are allowed.';
+
 // Tool output is fed straight into the model's context; cap it.
 const MAX_RESPONSE_CHARS = 100_000;
 
 // Database helper
-function getDatabase(): Database.Database | null {
+function getDatabase(): Database | null {
   if (!existsSync(DB_PATH)) {
     return null;
   }
@@ -368,7 +370,7 @@ function searchLogs(params: SearchLogsParams): LogEntry[] {
     sql += ' ORDER BY time DESC LIMIT ?';
     sqlParams.push(params.limit || 50);
 
-    return db.prepare<(string | number)[], LogRow>(sql).all(...sqlParams).map(rowToLogEntry);
+    return db.prepare<LogRow, (string | number)[]>(sql).all(...sqlParams).map(rowToLogEntry);
   } finally { db.close(); }
 }
 
@@ -383,8 +385,8 @@ function getTrace(traceId: string): TraceResult {
   if (!db) return { spans: [], logs: [] };
 
   try {
-    const spans = db.prepare<[string], SpanRow>('SELECT * FROM traces WHERE trace_id = ? ORDER BY start_time_ms').all(traceId).map(rowToSpanEntry);
-    const logs = db.prepare<[string], LogRow>('SELECT * FROM logs WHERE trace_id = ? ORDER BY time').all(traceId).map(rowToLogEntry);
+    const spans = db.prepare<SpanRow, [string]>('SELECT * FROM traces WHERE trace_id = ? ORDER BY start_time_ms').all(traceId).map(rowToSpanEntry);
+    const logs = db.prepare<LogRow, [string]>('SELECT * FROM logs WHERE trace_id = ? ORDER BY time').all(traceId).map(rowToLogEntry);
 
     return { spans, logs };
   } finally { db.close(); }
@@ -408,7 +410,7 @@ function searchSpans(params: SearchSpansParams): SpanEntry[] {
     sql += ' ORDER BY start_time_ms DESC LIMIT ?';
     sqlParams.push(params.limit || 50);
 
-    return db.prepare<(string | number)[], SpanRow>(sql).all(...sqlParams).map(rowToSpanEntry);
+    return db.prepare<SpanRow, (string | number)[]>(sql).all(...sqlParams).map(rowToSpanEntry);
   } finally { db.close(); }
 }
 
@@ -420,9 +422,9 @@ function listMetrics(channel?: string): MetricSummary[] {
   try {
     let sql = 'SELECT DISTINCT name, type, unit, channel FROM metrics';
 
-    if (channel) return db.prepare<[string], MetricSummary>(sql + ' WHERE channel = ?').all(channel);
+    if (channel) return db.prepare<MetricSummary, [string]>(sql + ' WHERE channel = ?').all(channel);
 
-    return db.prepare<[], MetricSummary>(sql).all();
+    return db.prepare<MetricSummary, []>(sql).all();
   } finally { db.close(); }
 }
 
@@ -440,7 +442,7 @@ function getMetricData(name: string, channel?: string, limit = 100): MetricEntry
     sql += ' ORDER BY time_unix_nano DESC LIMIT ?';
     params.push(limit);
 
-    return db.prepare<(string | number)[], MetricRow>(sql).all(...params).map(rowToMetricEntry);
+    return db.prepare<MetricRow, (string | number)[]>(sql).all(...params).map(rowToMetricEntry);
   } finally { db.close(); }
 }
 
@@ -455,21 +457,27 @@ function querySql(sql: string): SqlResult {
   if (!db) return { rows: [], truncated: false };
 
   try {
-    // Ask SQLite itself rather than trusting a keyword prefix: `readonly` is
-    // false for anything that writes (incl. WITH ... DELETE and mutating
-    // PRAGMAs), and `reader` is false for statements that return no rows.
     // PRAGMA/ATTACH/DETACH are refused outright as they act on the connection.
-    const stmt = db.prepare<[], SqlRow>(sql);
+    // Anything else that writes (incl. WITH ... DELETE) fails because the
+    // database is opened read-only, and a statement that returns no columns
+    // is not a query.
+    if (/^\s*(PRAGMA|ATTACH|DETACH)\b/i.test(sql)) throw new Error(READ_ONLY_ONLY);
 
-    if (/^\s*(PRAGMA|ATTACH|DETACH)\b/i.test(sql) || !stmt.readonly || !stmt.reader) {
-      throw new Error('Only read-only SELECT queries are allowed.');
-    }
+    const stmt = db.prepare<SqlRow, []>(sql);
+
+    if (stmt.columnNames.length === 0) throw new Error(READ_ONLY_ONLY);
 
     const rows: SqlRow[] = [];
 
-    for (const row of stmt.iterate()) {
-      if (rows.length === MAX_SQL_ROWS) return { rows, truncated: true };
-      rows.push(row);
+    try {
+      for (const row of stmt.iterate()) {
+        if (rows.length === MAX_SQL_ROWS) return { rows, truncated: true };
+        rows.push(row);
+      }
+    } catch (err) {
+      if (err instanceof SQLiteError && err.code?.startsWith('SQLITE_READONLY')) throw new Error(READ_ONLY_ONLY);
+
+      throw err;
     }
 
     return { rows, truncated: false };
@@ -482,7 +490,7 @@ function getChannels(): ChannelRow[] {
   if (!db) return [];
 
   try {
-    const channelsOf = (table: string) => db.prepare<[], ChannelRow>(`SELECT DISTINCT channel FROM ${table}`).all();
+    const channelsOf = (table: string) => db.prepare<ChannelRow, []>(`SELECT DISTINCT channel FROM ${table}`).all();
     const all = new Set(['logs', 'traces', 'metrics'].flatMap(channelsOf).map(r => r.channel));
 
     return Array.from(all).map(channel => ({ channel }));

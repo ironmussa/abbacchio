@@ -91,7 +91,7 @@ The API passes `{ encrypted: ... }` payloads through unchanged. Only the TUI dec
 
 - TypeScript throughout (except Python package)
 - ESM modules (`"type": "module"`)
-- Bun runtime for API, Node.js 18+ for other packages
+- Bun runtime for the API and the MCP server; the published transports and the TUI target Node.js 18+
 - Uses Biome for formatting/linting in some packages
 
 <!-- fallow:agent-install v1 claude-import:start -->
