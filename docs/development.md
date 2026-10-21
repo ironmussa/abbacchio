@@ -88,7 +88,6 @@ Update the version in all packages using the `/bump-version` command or manually
 - `package.json` (root)
 - `packages/transport/package.json`
 - `packages/browser-transport/package.json`
-- `packages/tui/package.json`
 - `packages/desktop/src-tauri/tauri.conf.json`
 - `python/pyproject.toml`
 
@@ -112,7 +111,6 @@ The tag triggers GitHub Actions workflows that automatically publish:
 | `@abbacchio/otlp-core` | npm | Installed with the transports (published first) |
 | `@abbacchio/transport` | npm | `npm install @abbacchio/transport` |
 | `@abbacchio/browser-transport` | npm | `npm install @abbacchio/browser-transport` |
-| `@abbacchio/tui` | npm | `npm install -g @abbacchio/tui` |
 | `abbacchio-transport` | PyPI | `pip install abbacchio-transport` |
 | Desktop app | GitHub Releases | Download from releases page |
 

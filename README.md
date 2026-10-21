@@ -191,7 +191,6 @@ This configuration guarantees your sandbox will not hit an Out-Of-Memory (OOM) e
 - [Comparing Versions](docs/performance-comparison.md) - Detect performance regressions between builds
 - [Channels](docs/channels.md) - Multi-channel support
 - [Dashboard](docs/dashboard.md) - URL parameters and filtering
-- [Terminal UI](docs/tui.md) - CLI for viewing logs in terminal
 - [Desktop App](docs/desktop.md) - Native app with background support
 - [Claude Code](docs/claude-code.md) - AI-assisted debugging with MCP
 - [Configuration](docs/configuration.md) - Environment variables

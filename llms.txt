@@ -218,14 +218,6 @@ const logger = pino({
 
 View encrypted logs by adding `?key=YOUR_KEY` to the dashboard URL.
 
-## Terminal UI
-
-View logs in your terminal:
-
-```bash
-npx @abbacchio/tui --url http://localhost:4000 --channel my-app
-```
-
 ## Links
 
 - npm: https://www.npmjs.com/package/abbacchio
