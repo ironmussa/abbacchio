@@ -9,6 +9,7 @@ import {
 } from '@/components/ui/tooltip';
 import { Lock, AlertTriangle, Check, Copy, ShieldCheck } from 'lucide-react';
 import { toast } from 'sonner';
+import { highlightText } from '@/lib/highlight-text';
 
 interface LogRowProps {
   log: LogEntry;
@@ -43,13 +44,6 @@ function formatDateTime(timestamp: number): string {
   const ms = String(date.getMilliseconds()).padStart(3, '0');
 
   return `${dateStr} ${time}.${ms}`;
-}
-
-/**
- * Escape special regex characters in a string
- */
-function escapeRegex(str: string): string {
-  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
 function hasData(data: Record<string, unknown>): boolean {
@@ -92,79 +86,6 @@ function CopyableCell({ children, value, className = '' }: CopyableCellProps) {
       )}
     </div>
   );
-}
-
-/**
- * Highlight search matches in text - optimized with fast-path checks
- * Supports both plain text and regex search
- */
-function highlightText(text: string, query: string, caseSensitive = false, useRegex = false): React.ReactNode {
-  // Fast path: no highlighting needed
-  if (!query || !text) return text;
-
-  let regex: RegExp;
-
-  if (useRegex) {
-    // Try to create regex from query
-    try {
-      regex = new RegExp(query, caseSensitive ? 'g' : 'gi');
-    } catch {
-      // Invalid regex, return text as-is
-      return text;
-    }
-  } else {
-    // Quick check if query exists in text (plain text search)
-    const textToCheck = caseSensitive ? text : text.toLowerCase();
-    const queryToCheck = caseSensitive ? query : query.toLowerCase();
-
-    if (!textToCheck.includes(queryToCheck)) return text;
-
-    // Create regex with escaped query
-    const escaped = escapeRegex(query);
-    regex = new RegExp(escaped, caseSensitive ? 'g' : 'gi');
-  }
-
-  // Find all matches and their positions
-  const matches: Array<{ start: number; end: number }> = [];
-  let match: RegExpExecArray | null;
-
-  while ((match = regex.exec(text)) !== null) {
-    // Skip zero-length matches (e.g., from patterns like "foo|" which match empty string)
-    if (match[0].length === 0) {
-      regex.lastIndex++;
-      continue;
-    }
-
-    matches.push({ start: match.index, end: match.index + match[0].length });
-  }
-
-  if (matches.length === 0) return text;
-
-  // Build result with highlighted matches
-  const result: React.ReactNode[] = [];
-  let lastEnd = 0;
-
-  matches.forEach((m, i) => {
-    // Add text before this match
-    if (m.start > lastEnd) {
-      result.push(text.slice(lastEnd, m.start));
-    }
-
-    // Add highlighted match
-    result.push(
-      <mark key={i} className="search-highlight">
-        {text.slice(m.start, m.end)}
-      </mark>
-    );
-    lastEnd = m.end;
-  });
-
-  // Add remaining text after last match
-  if (lastEnd < text.length) {
-    result.push(text.slice(lastEnd));
-  }
-
-  return result;
 }
 
 // JSON color CSS classes (theme-aware via CSS custom properties)
@@ -272,6 +193,120 @@ function EncryptedCellIcon({ decryptionFailed }: { decryptionFailed?: boolean })
   );
 }
 
+/**
+ * Whether a regex search finds a non-empty match in `text` (invalid regex never matches)
+ */
+function regexMatchesNonEmpty(text: string, query: string, caseSensitive: boolean): boolean {
+  try {
+    // Don't use 'g' flag for test() to avoid lastIndex issues
+    const regex = new RegExp(query, caseSensitive ? '' : 'i');
+    const match = regex.exec(text);
+
+    // Only highlight if there's a non-empty match
+    return match !== null && match[0].length > 0;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Row styling based on encryption state, new status, and selection
+ */
+function rowClassName(isEncrypted: boolean | undefined, decryptionFailed: boolean | undefined, isNew: boolean, isSelected: boolean): string {
+  return [
+    'border-b border-border hover:bg-muted/50 transition-colors select-none',
+    decryptionFailed ? 'bg-destructive/5' : '',
+    isEncrypted ? 'bg-yellow-500/5' : '',
+    isNew ? 'animate-highlight' : '',
+    isSelected ? 'bg-primary/10' : '',
+  ].filter(Boolean).join(' ');
+}
+
+/**
+ * Source / emitter identity cell, with a verified badge or an "unverified" tooltip
+ */
+function SourceCell({ log }: { log: LogEntry }) {
+  const { t } = useTranslation('logs');
+  const label = log.source || log.instanceId;
+
+  if (!label) return null;
+
+  const tooltip = log.sourceVerified
+    ? t('source.verified', 'Verified source')
+    : t('source.unverified', 'Self-declared (unverified)');
+
+  return (
+    <CopyableCell value={log.instanceId || log.source || ''} className="w-full">
+      <span className="text-muted-foreground truncate flex items-center gap-1 min-w-0">
+        <Tooltip>
+          <TooltipTrigger asChild>
+            {log.sourceVerified ? (
+              <ShieldCheck className="w-3 h-3 flex-shrink-0 text-green-500" />
+            ) : (
+              <span className="truncate">{label}</span>
+            )}
+          </TooltipTrigger>
+          <TooltipContent>
+            {tooltip}
+            {log.instanceId ? ` · ${log.instanceId}` : ''}
+          </TooltipContent>
+        </Tooltip>
+        {log.sourceVerified && <span className="truncate">{label}</span>}
+      </span>
+    </CopyableCell>
+  );
+}
+
+interface MessageCellProps {
+  log: LogEntry;
+  isEncrypted: boolean | undefined;
+  decryptionFailed: boolean | undefined;
+  highlightedMsg: React.ReactNode;
+}
+
+/**
+ * Message cell: the highlighted message, or the encrypted placeholder with a warning icon
+ */
+function MessageCell({ log, isEncrypted, decryptionFailed, highlightedMsg }: MessageCellProps) {
+  const { t } = useTranslation('logs');
+
+  if (!isEncrypted && !decryptionFailed) {
+    return (
+      <CopyableCell value={log.msg} className="w-full">
+        <span className="truncate">{highlightedMsg}</span>
+      </CopyableCell>
+    );
+  }
+
+  return (
+    <>
+      {isEncrypted && (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <span className="inline-flex items-center gap-1 text-yellow-500 flex-shrink-0">
+              <Lock className="w-4 h-4" />
+            </span>
+          </TooltipTrigger>
+          <TooltipContent>{t('encryption.enterKeyToDecrypt')}</TooltipContent>
+        </Tooltip>
+      )}
+      {decryptionFailed && (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <span className="inline-flex items-center gap-1 text-destructive flex-shrink-0">
+              <AlertTriangle className="w-4 h-4" />
+            </span>
+          </TooltipTrigger>
+          <TooltipContent>{t('encryption.checkYourKey')}</TooltipContent>
+        </Tooltip>
+      )}
+      <span className={`truncate ${decryptionFailed ? 'text-destructive' : 'text-yellow-400 italic'}`}>
+        {highlightedMsg}
+      </span>
+    </>
+  );
+}
+
 export const LogRow = memo(function LogRow({
   log,
   showChannel = false,
@@ -283,10 +318,10 @@ export const LogRow = memo(function LogRow({
   onSelect,
   onDataClick,
 }: LogRowProps) {
-  const { t } = useTranslation('logs');
   const showData = hasData(log.data);
   const isEncrypted = log.encrypted && !log.decryptionFailed;
   const decryptionFailed = log.decryptionFailed;
+  const isLocked = isEncrypted || decryptionFailed;
   const formattedTime = formatDateTime(log.time);
   const dataString = useMemo(() => JSON.stringify(log.data), [log.data]);
 
@@ -308,20 +343,10 @@ export const LogRow = memo(function LogRow({
   );
 
   // Check if level label matches the search (for highlighting the badge)
-  const levelMatchesSearch = useMemo(() => {
-    if (!searchQuery || !useRegex) return false;
-
-    try {
-      // Don't use 'g' flag for test() to avoid lastIndex issues
-      const regex = new RegExp(searchQuery, caseSensitive ? '' : 'i');
-      const match = regex.exec(log.levelLabel);
-
-      // Only highlight if there's a non-empty match
-      return match !== null && match[0].length > 0;
-    } catch {
-      return false;
-    }
-  }, [searchQuery, useRegex, caseSensitive, log.levelLabel]);
+  const levelMatchesSearch = useMemo(
+    () => !!searchQuery && useRegex && regexMatchesNonEmpty(log.levelLabel, searchQuery, caseSensitive),
+    [searchQuery, useRegex, caseSensitive, log.levelLabel]
+  );
 
   // Handle clicking on the row content to open drawer
   const handleRowClick = useCallback(() => {
@@ -339,17 +364,8 @@ export const LogRow = memo(function LogRow({
     }
   }, [onSelect, log.id]);
 
-  // Determine row styling based on encryption state, new status, and selection
-  const rowClasses = [
-    'border-b border-border hover:bg-muted/50 transition-colors select-none',
-    decryptionFailed ? 'bg-destructive/5' : '',
-    isEncrypted ? 'bg-yellow-500/5' : '',
-    isNew ? 'animate-highlight' : '',
-    isSelected ? 'bg-primary/10' : '',
-  ].filter(Boolean).join(' ');
-
   return (
-    <div className={rowClasses}>
+    <div className={rowClassName(isEncrypted, decryptionFailed, isNew, isSelected)}>
       {/* Main row */}
       <div className="flex items-center text-sm">
         {/* Selection area */}
@@ -376,7 +392,7 @@ export const LogRow = memo(function LogRow({
 
           {/* Level - show lock icon for encrypted logs since actual level is unknown */}
           <div className="w-16 flex-shrink-0">
-            {isEncrypted || decryptionFailed ? (
+            {isLocked ? (
               <EncryptedCellIcon decryptionFailed={decryptionFailed} />
             ) : (
               <LevelBadge level={log.levelLabel} highlight={levelMatchesSearch} />
@@ -392,7 +408,7 @@ export const LogRow = memo(function LogRow({
 
           {/* Namespace - show lock icon for encrypted logs */}
           <div className="w-28 flex-shrink-0 font-mono text-xs">
-            {isEncrypted || decryptionFailed ? (
+            {isLocked ? (
               <EncryptedCellIcon decryptionFailed={decryptionFailed} />
             ) : (
               log.namespace && (
@@ -405,73 +421,22 @@ export const LogRow = memo(function LogRow({
 
           {/* Source / emitter identity */}
           <div className="w-32 flex-shrink-0 font-mono text-xs">
-            {(log.source || log.instanceId) && (
-              <CopyableCell value={log.instanceId || log.source || ''} className="w-full">
-                <span className="text-muted-foreground truncate flex items-center gap-1 min-w-0">
-                  {log.sourceVerified ? (
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <ShieldCheck className="w-3 h-3 flex-shrink-0 text-green-500" />
-                      </TooltipTrigger>
-                      <TooltipContent>
-                        {t('source.verified', 'Verified source')}
-                        {log.instanceId ? ` · ${log.instanceId}` : ''}
-                      </TooltipContent>
-                    </Tooltip>
-                  ) : (
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <span className="truncate">{log.source || log.instanceId}</span>
-                      </TooltipTrigger>
-                      <TooltipContent>
-                        {t('source.unverified', 'Self-declared (unverified)')}
-                        {log.instanceId ? ` · ${log.instanceId}` : ''}
-                      </TooltipContent>
-                    </Tooltip>
-                  )}
-                  {log.sourceVerified && <span className="truncate">{log.source || log.instanceId}</span>}
-                </span>
-              </CopyableCell>
-            )}
+            <SourceCell log={log} />
           </div>
 
           {/* Message */}
           <div className="w-96 flex-shrink-0 text-foreground font-mono text-xs min-w-0">
-            {isEncrypted && (
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <span className="inline-flex items-center gap-1 text-yellow-500 flex-shrink-0">
-                    <Lock className="w-4 h-4" />
-                  </span>
-                </TooltipTrigger>
-                <TooltipContent>{t('encryption.enterKeyToDecrypt')}</TooltipContent>
-              </Tooltip>
-            )}
-            {decryptionFailed && (
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <span className="inline-flex items-center gap-1 text-destructive flex-shrink-0">
-                    <AlertTriangle className="w-4 h-4" />
-                  </span>
-                </TooltipTrigger>
-                <TooltipContent>{t('encryption.checkYourKey')}</TooltipContent>
-              </Tooltip>
-            )}
-            {!isEncrypted && !decryptionFailed && (
-              <CopyableCell value={log.msg} className="w-full">
-                <span className="truncate">{highlightedMsg}</span>
-              </CopyableCell>
-            )}
-            {(isEncrypted || decryptionFailed) && (
-              <span className={`truncate ${decryptionFailed ? 'text-destructive' : 'text-yellow-400 italic'}`}>
-                {highlightedMsg}
-              </span>
-            )}
+            <MessageCell
+              log={log}
+              isEncrypted={isEncrypted}
+              decryptionFailed={decryptionFailed}
+              highlightedMsg={highlightedMsg}
+            />
           </div>
 
           {/* Data column */}
           <div className="flex-1 font-mono text-xs text-muted-foreground min-w-0">
-            {isEncrypted || decryptionFailed ? (
+            {isLocked ? (
               <EncryptedCellIcon decryptionFailed={decryptionFailed} />
             ) : showData ? (
               <CopyableCell value={dataString} className="w-full">
