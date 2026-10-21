@@ -1,15 +1,4 @@
-const LOG_LEVELS = {
-  10: 'trace',
-  20: 'debug',
-  30: 'info',
-  40: 'warn',
-  50: 'error',
-  60: 'fatal',
-} as const;
-
-export type LogLevelNumber = keyof typeof LOG_LEVELS;
-
-export type LogLevelLabel = (typeof LOG_LEVELS)[LogLevelNumber];
+export type LogLevelLabel = 'trace' | 'debug' | 'info' | 'warn' | 'error' | 'fatal';
 
 export interface LogEntry {
   id: string;
