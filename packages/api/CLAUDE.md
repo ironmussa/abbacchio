@@ -96,7 +96,7 @@ CORS_ORIGIN=*
 MAX_LOGS_PER_CHANNEL=5000     # 0 = disk-only mode
 
 # SQLite storage / retention
-SQLITE_PATH=./data/logs.db    # :memory: for ephemeral RAM DB
+SQLITE_PATH=~/.abbacchio/logs.db  # shared with the MCP server; :memory: for ephemeral RAM DB
 SQLITE_MAX_LOGS=100000        # count cap (0 = unlimited)
 SQLITE_TTL_MS=0               # time-based retention in ms (0 = off)
 SQLITE_CACHE_SIZE=-64000      # KiB when negative; lower to reduce RAM

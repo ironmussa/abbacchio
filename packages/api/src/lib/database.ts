@@ -4,7 +4,8 @@
  */
 import { Database } from 'bun:sqlite';
 import { mkdirSync, existsSync, unlinkSync } from 'fs';
-import { dirname } from 'path';
+import { homedir } from 'os';
+import { dirname, join } from 'path';
 import type {
   LogEntry, LogLevelLabel, MetricDataPoint, TraceSpan,
 } from '../types.js';
@@ -190,9 +191,22 @@ function normalizePaging(opts: Pick<QueryOpts, 'limit' | 'offset' | 'order'>) {
   return { limit, offset, order };
 }
 
+/**
+ * Where the database lives unless SQLITE_PATH says otherwise. Absolute and
+ * shared with the MCP server, which reads the same file.
+ */
+export const DEFAULT_DB_PATH = join(homedir(), '.abbacchio', 'logs.db');
+
+/** SQLITE_PATH, or the shared default. A leading `~/` means the home directory (.env files don't expand it). */
+export function resolveDbPath(configured = process.env.SQLITE_PATH): string {
+  if (!configured) return DEFAULT_DB_PATH;
+
+  return configured.startsWith('~/') ? join(homedir(), configured.slice(2)) : configured;
+}
+
 function getDefaultConfig(): DatabaseConfig {
   return {
-    path: process.env.SQLITE_PATH || './data/logs.db',
+    path: resolveDbPath(),
     walMode: process.env.SQLITE_WAL !== 'false',
     maxLogs: parseInt(process.env.SQLITE_MAX_LOGS || '100000', 10),
     ttlMs: parseInt(process.env.SQLITE_TTL_MS || '0', 10),

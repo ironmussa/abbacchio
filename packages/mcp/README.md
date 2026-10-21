@@ -5,7 +5,7 @@ MCP (Model Context Protocol) server for Abbacchio, enabling Claude Code to searc
 ## Requirements
 
 - **[Bun](https://bun.sh) 1.1+** - The server runs on Bun and reads the database with `bun:sqlite`
-- **Tauri Desktop App** - The MCP server reads from the native SQLite database created by the desktop app
+- **Abbacchio API** - The MCP server reads the SQLite database the API writes
 - **Claude Code** - The CLI tool from Anthropic
 
 ## Installation
@@ -45,8 +45,8 @@ Add to your Claude Code configuration (`~/.claude/settings.json`):
 
 ## How It Works
 
-1. The Abbacchio Tauri desktop app stores logs in `~/.abbacchio/logs.db`
-2. This MCP server reads from that database (read-only, WAL mode)
+1. The Abbacchio API stores logs in `~/.abbacchio/logs.db` (or `SQLITE_PATH`)
+2. This MCP server reads that same file read-only (WAL mode); set the same `SQLITE_PATH` for both if you change it
 3. Claude Code queries the MCP server to search your logs
 
 ## Usage

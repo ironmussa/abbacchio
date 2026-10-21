@@ -21,7 +21,10 @@ import { existsSync } from 'fs';
 
 // Database path
 const DEFAULT_DB_PATH = join(homedir(), '.abbacchio', 'logs.db');
-const DB_PATH = process.env.SQLITE_PATH || DEFAULT_DB_PATH;
+
+// Same default as the API, which writes this file; `~/` means the home directory
+const SQLITE_PATH = process.env.SQLITE_PATH;
+const DB_PATH = SQLITE_PATH?.startsWith('~/') ? join(homedir(), SQLITE_PATH.slice(2)) : SQLITE_PATH || DEFAULT_DB_PATH;
 
 // HTTP API used by tools that need server-side computation (compare_runs, list_versions)
 const API_URL = (process.env.ABBACCHIO_URL || 'http://localhost:4000').replace(/\/+$/, '');
