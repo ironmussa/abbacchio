@@ -1,29 +1,24 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import type { LogEntry, MetricDataPoint, TraceSpan } from '../types';
 import { appendLogs } from '../lib/log-window';
+import {
+  buildNewerLogsParams,
+  buildOlderLogsParams,
+  fetchLogsPage,
+  matchesServerFilters,
+  planLogsFetch,
+  prependOlderLogs,
+  reconnectDelay,
+  serverFiltersKey,
+  type ServerFilters,
+} from '../lib/log-paging';
 
 const API_BASE = '/api';
 const POLL_INTERVAL = 1000; // 1 second
 
-export interface ServerFilters {
-  levels?: string[];
-  namespaces?: string[];
-}
-
 interface Channel {
   name: string;
   logCount: number;
-}
-
-/** Add the active level/namespace filters to a `/logs` query. */
-function setServerFilterParams(params: URLSearchParams, filters: ServerFilters | undefined): void {
-  if (filters?.levels && filters.levels.length > 0) {
-    params.set('levels', filters.levels.join(','));
-  }
-
-  if (filters?.namespaces && filters.namespaces.length > 0) {
-    params.set('namespaces', filters.namespaces.join(','));
-  }
 }
 
 /** GET `${API_BASE}/${path}?channel=` and parse the JSON body; null on a non-OK response. */
@@ -180,31 +175,27 @@ export function usePolling(initialChannel?: string | null, initialPaused?: boole
 
     if (!channel || isPausedRef.current) return;
 
-    // Polling calls must wait until the initial load completes to avoid
-    // racing with it (both would do a full fetch with no afterId).
-    if (!isInitialLoad && !initialLoadDoneRef.current) return;
+    // Polling calls wait for the initial load (both would do a full fetch with
+    // no afterId), and a second full fetch is skipped while one is in flight.
+    const mode = planLogsFetch({
+      isInitialLoad,
+      initialLoadDone: initialLoadDoneRef.current,
+      lastLogId: lastLogIdRef.current,
+      fetchInFlight: fetchInFlightRef.current,
+    });
 
-    const isIncremental = !!lastLogIdRef.current;
+    if (mode === 'skip') return;
 
-    // If a full fetch is already in-flight, skip to avoid duplicate large requests
-    if (!isIncremental && fetchInFlightRef.current) return;
+    const isIncremental = mode === 'incremental';
 
     try {
       fetchInFlightRef.current = true;
 
-      const params = new URLSearchParams({ channel });
+      const params = buildNewerLogsParams(channel, isIncremental ? lastLogIdRef.current : null, serverFiltersRef.current);
+      const data = await fetchLogsPage(fetch, params);
 
-      if (isIncremental) {
-        params.set('afterId', lastLogIdRef.current!);
-      }
-
-      setServerFilterParams(params, serverFiltersRef.current);
-
-      const res = await fetch(`${API_BASE}/logs?${params}`);
-
-      if (!res.ok) return;
-      const data = await res.json();
-      const newLogs: LogEntry[] = data.logs || [];
+      if (!data) return;
+      const newLogs = data.logs;
 
       // Verify we're still on the same channel (could have changed while awaiting)
       if (channel !== activeChannelRef.current) return;
@@ -324,19 +315,11 @@ export function usePolling(initialChannel?: string | null, initialPaused?: boole
       loadOlderInFlightRef.current = true;
       setIsLoadingOlder(true);
 
-      const params = new URLSearchParams({
-        channel,
-        beforeId: oldestLogIdRef.current,
-        limit: '500',
-      });
+      const params = buildOlderLogsParams(channel, oldestLogIdRef.current, serverFiltersRef.current);
+      const data = await fetchLogsPage(fetch, params);
 
-      setServerFilterParams(params, serverFiltersRef.current);
-
-      const res = await fetch(`${API_BASE}/logs?${params}`);
-
-      if (!res.ok) return;
-      const data = await res.json();
-      const olderLogs: LogEntry[] = data.logs || [];
+      if (!data) return;
+      const olderLogs = data.logs;
 
       // Verify channel hasn't changed
       if (channel !== activeChannelRef.current) return;
@@ -346,19 +329,11 @@ export function usePolling(initialChannel?: string | null, initialPaused?: boole
         oldestLogIdRef.current = olderLogs[0].id;
 
         // Prepend older logs (already in chronological order from API)
-        setLogs(prev => {
-          const existingIds = new Set(prev.map(l => l.id));
-          const unique = olderLogs.filter(l => !existingIds.has(l.id));
-
-          if (unique.length === 0) return prev;
-
-          return [...unique, ...prev];
-        });
+        setLogs(prev => prependOlderLogs(prev, olderLogs));
       }
 
-      const hasMore = data.hasMore ?? false;
-      setHasMoreOlderLogs(hasMore);
-      hasMoreOlderLogsRef.current = hasMore;
+      setHasMoreOlderLogs(data.hasMore);
+      hasMoreOlderLogsRef.current = data.hasMore;
     } catch (err) {
       console.error('Failed to load older logs:', err);
     } finally {
@@ -387,14 +362,7 @@ export function usePolling(initialChannel?: string | null, initialPaused?: boole
   }, [activeChannel]);
 
   // Stable key to detect filter changes
-  const filtersKey = useMemo(() => {
-    if (!serverFilters) return '';
-
-    return [
-      (serverFilters.levels || []).sort().join(','),
-      (serverFilters.namespaces || []).sort().join(','),
-    ].join('|');
-  }, [serverFilters]);
+  const filtersKey = useMemo(() => serverFiltersKey(serverFilters), [serverFilters]);
 
   // Re-fetch when server filters change
   const prevFiltersKeyRef = useRef(filtersKey);
@@ -458,13 +426,7 @@ export function usePolling(initialChannel?: string | null, initialPaused?: boole
             // Apply server-side filters on client side for the stream
             const filters = serverFiltersRef.current;
 
-            const filteredLogs = newLogs.filter(log => {
-               if (filters?.levels && filters.levels.length > 0 && !filters.levels.includes(log.levelLabel)) return false;
-
-               if (filters?.namespaces && filters.namespaces.length > 0 && log.namespace && !filters.namespaces.includes(log.namespace)) return false;
-
-               return true;
-            });
+            const filteredLogs = newLogs.filter(log => matchesServerFilters(log, filters));
             
             if (filteredLogs.length === 0) return;
             
@@ -506,7 +468,7 @@ export function usePolling(initialChannel?: string | null, initialPaused?: boole
       es.onerror = () => {
         es?.close();
         // Exponential backoff: 1s, 2s, 4s, 8s, max 10s
-        const backoff = Math.min(1000 * Math.pow(2, reconnectAttempts), 10000);
+        const backoff = reconnectDelay(reconnectAttempts);
         reconnectAttempts++;
         reconnectTimeout = setTimeout(connect, backoff);
       };
