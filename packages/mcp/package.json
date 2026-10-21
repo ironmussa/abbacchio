@@ -17,7 +17,8 @@
   "scripts": {
     "build": "tsrs",
     "dev": "bun --watch src/index.ts",
-    "start": "bun dist/index.js"
+    "start": "bun dist/index.js",
+    "test": "bun test tests"
   },
   "keywords": [
     "abbacchio",
