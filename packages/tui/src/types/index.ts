@@ -14,6 +14,13 @@ export type LogLevelNumber = keyof typeof LOG_LEVELS;
 
 export type LogLevelLabel = (typeof LOG_LEVELS)[LogLevelNumber];
 
+/** A JSON value, as logs arrive from the API or after decryption. */
+export type JsonValue = string | number | boolean | null | JsonValue[] | JsonObject;
+
+export interface JsonObject {
+  [key: string]: JsonValue;
+}
+
 /**
  * Normalized log entry
  */
@@ -25,7 +32,7 @@ export interface LogEntry {
   msg: string;
   namespace?: string;
   channel: string;
-  data: Record<string, unknown>;
+  data: JsonObject;
   encrypted?: boolean;
   encryptedData?: string;
 }

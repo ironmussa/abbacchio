@@ -1,6 +1,54 @@
 import { useState, useCallback, useMemo } from 'react';
-import { LOG_LEVELS, type LogEntry, type FilterState, type LogLevelNumber, type LogLevelLabel } from '../types/index.js';
+import { LOG_LEVELS, type JsonObject, type LogEntry, type FilterState, type LogLevelNumber, type LogLevelLabel } from '../types/index.js';
 import { tryDecrypt } from '../lib/crypto.js';
+import { isJsonObject, isNumber, isString } from '../lib/guards.js';
+
+// Known fields that are part of LogEntry structure (not data)
+const KNOWN_FIELDS = new Set(['level', 'time', 'msg', 'message', 'namespace', 'name']);
+
+const LEVEL_LABELS = new Map<number, LogLevelLabel>(
+  Object.entries(LOG_LEVELS).map(([level, label]) => [Number(level), label]),
+);
+
+/** Fields of a decrypted log that are not part of the LogEntry structure. */
+function extractDataFields(incoming: JsonObject): JsonObject {
+  return Object.fromEntries(Object.entries(incoming).filter(([key]) => !KNOWN_FIELDS.has(key)));
+}
+
+/**
+ * The entry a decrypted payload describes, keeping the envelope's id and
+ * channel; null when the payload is not a JSON object.
+ */
+function decryptedEntry(log: LogEntry, decrypted: string): LogEntry | null {
+  let parsed: unknown;
+
+  try {
+    parsed = JSON.parse(decrypted);
+  } catch {
+    return null;
+  }
+
+  if (!isJsonObject(parsed)) return null;
+
+  const level = isNumber(parsed.level) ? parsed.level : 30;
+
+  return {
+    id: log.id,
+    channel: log.channel,
+    level,
+    levelLabel: LEVEL_LABELS.get(level) || 'info',
+    time: (isNumber(parsed.time) && parsed.time) || log.time,
+    msg: stringField(parsed.msg) || stringField(parsed.message) || '',
+    namespace: stringField(parsed.namespace) || stringField(parsed.name),
+    data: extractDataFields(parsed),
+    encrypted: false,
+  };
+}
+
+/** A non-empty string field, or undefined. */
+function stringField(value: JsonObject[string] | undefined): string | undefined {
+  return isString(value) && value ? value : undefined;
+}
 
 const MAX_LOGS = 10000;
 
@@ -34,52 +82,14 @@ export function useLogStore(secretKey?: string): LogStore {
     namespace: undefined,
   });
 
-  // Known fields that are part of LogEntry structure (not data)
-  const KNOWN_FIELDS = new Set(['level', 'time', 'msg', 'message', 'namespace', 'name']);
-
-  // Extract data fields from decrypted log
-  const extractDataFields = useCallback((incoming: Record<string, unknown>): Record<string, unknown> => {
-    const data: Record<string, unknown> = {};
-
-    for (const key of Object.keys(incoming)) {
-      if (!KNOWN_FIELDS.has(key)) {
-        data[key] = incoming[key];
-      }
-    }
-
-    return data;
-  }, []);
-
   // Decrypt log if needed
   const processLog = useCallback((log: LogEntry): LogEntry => {
-    if (log.encrypted && log.encryptedData && secretKey) {
-      const decrypted = tryDecrypt(log.encryptedData, secretKey);
+    if (!log.encrypted || !log.encryptedData || !secretKey) return log;
 
-      if (decrypted) {
-        try {
-          const parsed = JSON.parse(decrypted) as Record<string, unknown>;
-          const level = typeof parsed.level === 'number' ? parsed.level : 30;
-          const levelLabel = (LOG_LEVELS[level as LogLevelNumber] || 'info') as LogLevelLabel;
+    const decrypted = tryDecrypt(log.encryptedData, secretKey);
 
-          return {
-            id: log.id,
-            channel: log.channel,
-            level,
-            levelLabel,
-            time: (parsed.time as number) || log.time,
-            msg: (parsed.msg as string) || (parsed.message as string) || '',
-            namespace: (parsed.namespace as string) || (parsed.name as string),
-            data: extractDataFields(parsed),
-            encrypted: false,
-          };
-        } catch {
-          // Keep original log if parsing fails
-        }
-      }
-    }
-
-    return log;
-  }, [secretKey, extractDataFields]);
+    return (decrypted && decryptedEntry(log, decrypted)) || log;
+  }, [secretKey]);
 
   const addLog = useCallback((log: LogEntry) => {
     if (paused) return;

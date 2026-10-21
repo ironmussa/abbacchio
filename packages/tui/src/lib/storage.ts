@@ -47,6 +47,7 @@ function loadStorage(): StorageData {
 
   try {
     const content = readFileSync(CONFIG_PATH, 'utf-8');
+    // SAFETY: this module is the file's only writer; a corrupt file throws and resets below
     cache = JSON.parse(content) as StorageData;
 
     return cache;

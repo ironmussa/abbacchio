@@ -1,7 +1,7 @@
 import React from 'react';
 import { Box, Text, useInput } from 'ink';
 import TextInput from 'ink-text-input';
-import type { LogLevelNumber, LOG_LEVELS } from '../types/index.js';
+import { LOG_LEVELS, type LogLevelNumber } from '../types/index.js';
 
 interface FilterBarProps {
   levelFilter: LogLevelNumber | null;
@@ -28,7 +28,7 @@ export function FilterBar({
   });
 
   const levelLabel = levelFilter !== null
-    ? (({ 10: 'TRACE', 20: 'DEBUG', 30: 'INFO', 40: 'WARN', 50: 'ERROR', 60: 'FATAL' } as const)[levelFilter as keyof typeof LOG_LEVELS] || 'ALL')
+    ? LOG_LEVELS[levelFilter].toUpperCase()
     : 'ALL';
 
   return (

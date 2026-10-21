@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import meow from 'meow';
-import type { LogLevelLabel, CLIOptions } from './types/index.js';
+import { LOG_LEVELS, type CLIOptions } from './types/index.js';
+import { isLogLevelLabel } from './lib/guards.js';
 
 const cli = meow(`
   Usage
@@ -60,20 +61,18 @@ if (!cli.flags.channel) {
 }
 
 // Validate level if provided
-if (cli.flags.level) {
-  const validLevels: LogLevelLabel[] = ['trace', 'debug', 'info', 'warn', 'error', 'fatal'];
+const level = cli.flags.level || undefined;
 
-  if (!validLevels.includes(cli.flags.level as LogLevelLabel)) {
-    console.error(`Error: Invalid level "${cli.flags.level}". Must be one of: ${validLevels.join(', ')}\n`);
-    process.exit(1);
-  }
+if (level !== undefined && !isLogLevelLabel(level)) {
+  console.error(`Error: Invalid level "${level}". Must be one of: ${Object.values(LOG_LEVELS).join(', ')}\n`);
+  process.exit(1);
 }
 
 const options: CLIOptions = {
   channel: cli.flags.channel,
   apiUrl: cli.flags.apiUrl,
   key: cli.flags.key,
-  level: cli.flags.level as LogLevelLabel | undefined,
+  level,
 };
 
 // Dynamically import and run the app
