@@ -61,6 +61,11 @@ export function ChannelSelector({
     fetchChannels();
   }, [apiUrl]);
 
+  // Tab skips key editing: keep the saved key (or none), discarding any edits
+  useInput((_input, key) => {
+    if (key.tab && step === 'edit-key') onSelect(selectedChannel, getKey(selectedChannel));
+  });
+
   // Handle escape to cancel/go back
   useInput((input, key) => {
     if (key.escape) {
