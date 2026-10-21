@@ -164,6 +164,15 @@ const BAR_COLORS_HEX = [
     '#6366f1',
 ];
 
+/** Map each distinct span name to a stable index (first-seen order) for color assignment. */
+function buildNameColorIndex(spans: TraceSpan[]) {
+    const names = [...new Set(spans.map(s => s.name))];
+    const map = new Map<string, number>();
+    names.forEach((name, i) => map.set(name, i));
+
+    return map;
+}
+
 // ─── Tree building ──────────────────────────────────────────────────────────
 
 function buildSpanTree(spans: TraceSpan[]): SpanTreeNode[] {
@@ -252,6 +261,27 @@ function flattenTree(
     return result;
 }
 
+// ─── Canvas helpers ─────────────────────────────────────────────────────────
+
+/** Size a canvas's backing store to its CSS box at the device pixel ratio and return a scaled 2D context. */
+function setupHiDpiCanvas(canvas: HTMLCanvasElement | null) {
+    if (!canvas) return null;
+    const ctx = canvas.getContext('2d');
+
+    if (!ctx) return null;
+
+    const dpr = window.devicePixelRatio || 1;
+    const rect = canvas.getBoundingClientRect();
+    const w = rect.width;
+    const h = rect.height;
+
+    canvas.width = w * dpr;
+    canvas.height = h * dpr;
+    ctx.scale(dpr, dpr);
+
+    return { ctx, w, h };
+}
+
 // ─── MiniWaterfallCanvas ────────────────────────────────────────────────────
 // Renders the mini waterfall bar in each trace row header using a <canvas>
 // instead of one <div> per span. This dramatically reduces DOM elements.
@@ -268,21 +298,10 @@ const MiniWaterfallCanvas = memo(function MiniWaterfallCanvas({
     const canvasRef = useRef<HTMLCanvasElement>(null);
 
     useEffect(() => {
-        const canvas = canvasRef.current;
+        const setup = setupHiDpiCanvas(canvasRef.current);
 
-        if (!canvas) return;
-        const ctx = canvas.getContext('2d');
-
-        if (!ctx) return;
-
-        const dpr = window.devicePixelRatio || 1;
-        const rect = canvas.getBoundingClientRect();
-        const w = rect.width;
-        const h = rect.height;
-
-        canvas.width = w * dpr;
-        canvas.height = h * dpr;
-        ctx.scale(dpr, dpr);
+        if (!setup) return;
+        const { ctx, w, h } = setup;
 
         // Background
         ctx.fillStyle = 'rgba(128,128,128,0.08)';
@@ -331,21 +350,10 @@ const MinimapCanvas = memo(function MinimapCanvas({
     const canvasRef = useRef<HTMLCanvasElement>(null);
 
     useEffect(() => {
-        const canvas = canvasRef.current;
+        const setup = setupHiDpiCanvas(canvasRef.current);
 
-        if (!canvas) return;
-        const ctx = canvas.getContext('2d');
-
-        if (!ctx) return;
-
-        const dpr = window.devicePixelRatio || 1;
-        const rect = canvas.getBoundingClientRect();
-        const w = rect.width;
-        const h = rect.height;
-
-        canvas.width = w * dpr;
-        canvas.height = h * dpr;
-        ctx.scale(dpr, dpr);
+        if (!setup) return;
+        const { ctx, w, h } = setup;
 
         ctx.clearRect(0, 0, w, h);
 
@@ -653,13 +661,7 @@ const WaterfallView = memo(function WaterfallView({
     const criticalIds = useMemo(() => computeCriticalPath(tree), [tree]);
     const flatSpans = useMemo(() => flattenTree(tree, collapsedIds, criticalIds), [tree, collapsedIds, criticalIds]);
 
-    const nameColorIndex = useMemo(() => {
-        const names = [...new Set(spans.map(s => s.name))];
-        const map = new Map<string, number>();
-        names.forEach((name, i) => map.set(name, i));
-
-        return map;
-    }, [spans]);
+    const nameColorIndex = useMemo(() => buildNameColorIndex(spans), [spans]);
 
     // Virtualization
     const parentRef = useRef<HTMLDivElement>(null);
@@ -1074,11 +1076,8 @@ export function TracesViewer({ traces, channelName }: TracesViewerProps) {
         const group = traceGroups.find(g => g.traceId === selectedSpan.traceId);
 
         if (!group) return new Map<string, number>();
-        const names = [...new Set(group.spans.map(s => s.name))];
-        const map = new Map<string, number>();
-        names.forEach((name, i) => map.set(name, i));
 
-        return map;
+        return buildNameColorIndex(group.spans);
     }, [selectedSpan, traceGroups]);
 
     const toggleTrace = useCallback((traceId: string) => {

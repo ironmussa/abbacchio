@@ -59,6 +59,17 @@ interface CommandPaletteActions {
   showDatabaseStats: () => void
 }
 
+interface PaletteCommand {
+  id: string
+  label: string
+  icon: typeof Info
+  onSelect: () => void
+  keywords: string[]
+  shortcut?: string
+  disabled?: boolean
+  isActive?: boolean
+}
+
 interface CommandPaletteProps {
   channels: Channel[]
   activeChannelId: string | null
@@ -73,6 +84,23 @@ const LEVEL_ICONS: Record<LogLevelLabel, typeof Info> = {
   warn: AlertTriangle,
   error: AlertCircle,
   fatal: Skull,
+}
+
+function PaletteCommandItem({ cmd }: { cmd: PaletteCommand }) {
+  return (
+    <CommandItem
+      value={cmd.id}
+      keywords={cmd.keywords}
+      onSelect={cmd.onSelect}
+      disabled={cmd.disabled}
+      className="flex items-center gap-2"
+    >
+      <cmd.icon className="w-4 h-4 text-muted-foreground" />
+      <span>{cmd.label}</span>
+      {cmd.shortcut && <CommandShortcut>{cmd.shortcut}</CommandShortcut>}
+      {cmd.isActive && <span className="ml-auto text-xs text-primary">*</span>}
+    </CommandItem>
+  )
 }
 
 export function CommandPalette({
@@ -114,7 +142,7 @@ export function CommandPalette({
   }, [])
 
   const commands = useMemo(() => {
-    const actionCommands = [
+    const actionCommands: PaletteCommand[] = [
       {
         id: 'toggle-pause',
         label: actions.isPaused ? t('actions.resume') : t('actions.pause'),
@@ -141,7 +169,7 @@ export function CommandPalette({
       },
     ]
 
-    const filterCommands = [
+    const filterCommands: PaletteCommand[] = [
       {
         id: 'clear-filters',
         label: t('filters.clear'),
@@ -159,7 +187,7 @@ export function CommandPalette({
       })),
     ]
 
-    const settingsCommands = [
+    const settingsCommands: PaletteCommand[] = [
       {
         id: 'toggle-theme',
         label: actions.isDark ? t('settings.lightMode') : t('settings.darkMode'),
@@ -251,58 +279,21 @@ export function CommandPalette({
 
         {/* Actions Group */}
         <CommandGroup heading={t('groups.actions')}>
-          {commands.actionCommands.map((cmd) => (
-            <CommandItem
-              key={cmd.id}
-              value={cmd.id}
-              keywords={cmd.keywords}
-              onSelect={cmd.onSelect}
-              disabled={'disabled' in cmd ? cmd.disabled : false}
-              className="flex items-center gap-2"
-            >
-              <cmd.icon className="w-4 h-4 text-muted-foreground" />
-              <span>{cmd.label}</span>
-              {'shortcut' in cmd && cmd.shortcut && <CommandShortcut>{cmd.shortcut}</CommandShortcut>}
-            </CommandItem>
-          ))}
+          {commands.actionCommands.map((cmd) => <PaletteCommandItem key={cmd.id} cmd={cmd} />)}
         </CommandGroup>
 
         <CommandSeparator />
 
         {/* Filters Group */}
         <CommandGroup heading={t('groups.filters')}>
-          {commands.filterCommands.map((cmd) => (
-            <CommandItem
-              key={cmd.id}
-              value={cmd.id}
-              keywords={cmd.keywords}
-              onSelect={cmd.onSelect}
-              disabled={'disabled' in cmd ? cmd.disabled : false}
-              className="flex items-center gap-2"
-            >
-              <cmd.icon className="w-4 h-4 text-muted-foreground" />
-              <span>{cmd.label}</span>
-            </CommandItem>
-          ))}
+          {commands.filterCommands.map((cmd) => <PaletteCommandItem key={cmd.id} cmd={cmd} />)}
         </CommandGroup>
 
         <CommandSeparator />
 
         {/* Settings Group */}
         <CommandGroup heading={t('groups.settings')}>
-          {commands.settingsCommands.map((cmd) => (
-            <CommandItem
-              key={cmd.id}
-              value={cmd.id}
-              keywords={cmd.keywords}
-              onSelect={cmd.onSelect}
-              className="flex items-center gap-2"
-            >
-              <cmd.icon className="w-4 h-4 text-muted-foreground" />
-              <span>{cmd.label}</span>
-              {cmd.isActive && <span className="ml-auto text-xs text-primary">*</span>}
-            </CommandItem>
-          ))}
+          {commands.settingsCommands.map((cmd) => <PaletteCommandItem key={cmd.id} cmd={cmd} />)}
         </CommandGroup>
       </CommandList>
     </CommandDialog>

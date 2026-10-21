@@ -252,6 +252,26 @@ function highlightData(
   return highlightText(dataString, query, caseSensitive, useRegex);
 }
 
+/**
+ * Lock icon shown in place of a cell's content when a log is encrypted (or failed to decrypt)
+ */
+function EncryptedCellIcon({ decryptionFailed }: { decryptionFailed?: boolean }) {
+  const { t } = useTranslation('logs');
+
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span className={`inline-flex items-center ${decryptionFailed ? 'text-destructive' : 'text-yellow-500'}`}>
+          <Lock className="w-4 h-4" />
+        </span>
+      </TooltipTrigger>
+      <TooltipContent>
+        {decryptionFailed ? t('encryption.decryptionFailed') : t('encryption.encrypted')}
+      </TooltipContent>
+    </Tooltip>
+  );
+}
+
 export const LogRow = memo(function LogRow({
   log,
   showChannel = false,
@@ -357,16 +377,7 @@ export const LogRow = memo(function LogRow({
           {/* Level - show lock icon for encrypted logs since actual level is unknown */}
           <div className="w-16 flex-shrink-0">
             {isEncrypted || decryptionFailed ? (
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <span className={`inline-flex items-center ${decryptionFailed ? 'text-destructive' : 'text-yellow-500'}`}>
-                    <Lock className="w-4 h-4" />
-                  </span>
-                </TooltipTrigger>
-                <TooltipContent>
-                  {decryptionFailed ? t('encryption.decryptionFailed') : t('encryption.encrypted')}
-                </TooltipContent>
-              </Tooltip>
+              <EncryptedCellIcon decryptionFailed={decryptionFailed} />
             ) : (
               <LevelBadge level={log.levelLabel} highlight={levelMatchesSearch} />
             )}
@@ -382,16 +393,7 @@ export const LogRow = memo(function LogRow({
           {/* Namespace - show lock icon for encrypted logs */}
           <div className="w-28 flex-shrink-0 font-mono text-xs">
             {isEncrypted || decryptionFailed ? (
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <span className={`inline-flex items-center ${decryptionFailed ? 'text-destructive' : 'text-yellow-500'}`}>
-                    <Lock className="w-4 h-4" />
-                  </span>
-                </TooltipTrigger>
-                <TooltipContent>
-                  {decryptionFailed ? t('encryption.decryptionFailed') : t('encryption.encrypted')}
-                </TooltipContent>
-              </Tooltip>
+              <EncryptedCellIcon decryptionFailed={decryptionFailed} />
             ) : (
               log.namespace && (
                 <CopyableCell value={log.namespace} className="w-full">
@@ -470,16 +472,7 @@ export const LogRow = memo(function LogRow({
           {/* Data column */}
           <div className="flex-1 font-mono text-xs text-muted-foreground min-w-0">
             {isEncrypted || decryptionFailed ? (
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <span className={`inline-flex items-center ${decryptionFailed ? 'text-destructive' : 'text-yellow-500'}`}>
-                    <Lock className="w-4 h-4" />
-                  </span>
-                </TooltipTrigger>
-                <TooltipContent>
-                  {decryptionFailed ? t('encryption.decryptionFailed') : t('encryption.encrypted')}
-                </TooltipContent>
-              </Tooltip>
+              <EncryptedCellIcon decryptionFailed={decryptionFailed} />
             ) : showData ? (
               <CopyableCell value={dataString} className="w-full">
                 <span className="truncate block">{highlightedData}</span>

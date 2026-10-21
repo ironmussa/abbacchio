@@ -6,17 +6,11 @@ import {
   SidebarSection,
   SidebarSectionTitle,
 } from '@/components/ui/sidebar';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Button } from '@/components/ui/button';
 import { LevelBadge } from '@/components/ui/CustomBadge';
-import { Calendar, X } from 'lucide-react';
+import { X } from 'lucide-react';
+import { TimeRangeSelect } from './TimeRangeSelect';
 import type { LogLevelLabel, FilterLevels, FilterNamespaces, TimeRange } from '../types';
 
 interface LevelCounts {
@@ -50,7 +44,6 @@ interface LogSidebarProps {
 }
 
 const LEVELS: LogLevelLabel[] = ['trace', 'debug', 'info', 'warn', 'error', 'fatal'];
-const TIME_RANGE_OPTIONS: TimeRange[] = ['5m', '10m', '15m', '30m', '1h', '12h', '1d', '3d', '1w', '2w', 'all'];
 
 function CountDisplay({ loaded, server }: { loaded: number; server?: number }) {
   if (server !== undefined && server > loaded) {
@@ -106,23 +99,7 @@ export function LogSidebar({
         {/* Timeline filter */}
         <SidebarSection>
           <SidebarSectionTitle>{t('sidebar.timeline')}</SidebarSectionTitle>
-          <div className="px-2">
-            <Select value={timeRange} onValueChange={(v) => setTimeRange(v as TimeRange)}>
-              <SelectTrigger className="w-full h-9">
-                <div className="flex items-center gap-2">
-                  <Calendar className="w-4 h-4 text-muted-foreground" />
-                  <SelectValue />
-                </div>
-              </SelectTrigger>
-              <SelectContent>
-                {TIME_RANGE_OPTIONS.map((range) => (
-                  <SelectItem key={range} value={range}>
-                    {t(`timeRange.${range}`)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
+          <TimeRangeSelect value={timeRange} onChange={setTimeRange} />
         </SidebarSection>
 
         {/* Level filters */}
