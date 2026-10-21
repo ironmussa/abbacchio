@@ -5,7 +5,7 @@ import type { TraceSpan } from '../../src/types.js';
 
 // pruneIfNeeded normally runs on a 30s timer; call it directly.
 function prune(db: LogDatabase): void {
-  (db as unknown as { pruneIfNeeded(): void }).pruneIfNeeded();
+  db['pruneIfNeeded']();
 }
 
 function span(i: number): TraceSpan {
