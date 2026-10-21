@@ -42,33 +42,24 @@ bun scripts/js/test-npm-package-winston.ts [options]
 bun scripts/js/test-npm-package-bunyan.ts [options]
 ```
 
-These scripts create a temporary directory, install the package from npm, and run a test with the specified logging library.
+These scripts import the published package, so install it first, globally or in any directory:
 
-### npm Package Test Options
+```bash
+npm install -g @abbacchio/transport pino winston bunyan
+```
 
-| Option | Short | Default | Description |
-|--------|-------|---------|-------------|
-| `--version` | `-v` | latest | Package version to install |
-| `--count` | `-c` | 5 | Number of logs to send |
-| `--delay` | `-d` | 100 | Delay between logs in ms |
-| `--channel` | `-C` | npm-test* | Channel name |
-| `--keep` | `-k` | false | Keep temp directory after test |
-
-\* Default channel varies by script: `npm-test` (Pino), `npm-test-winston` (Winston), `npm-test-bunyan` (Bunyan)
+They accept the same [options](#options) as the scripts above. The default channel is `npm-test` (Pino), `npm-test-winston` (Winston) or `npm-test-bunyan` (Bunyan).
 
 ### npm Package Test Examples
 
 ```bash
-# Test latest version with Pino
+# Test with Pino
 bun scripts/js/test-npm-package-pino.ts
 
-# Test specific version with Winston
-bun scripts/js/test-npm-package-winston.ts --version 0.1.3
+# Test with Bunyan and more logs
+bun scripts/js/test-npm-package-bunyan.ts --count 20
 
-# Test with Bunyan, more logs, and keep temp dir
-bun scripts/js/test-npm-package-bunyan.ts --count 20 --keep
-
-# Test with custom channel
+# Test with a custom channel
 bun scripts/js/test-npm-package-pino.ts --channel my-test-channel
 ```
 
