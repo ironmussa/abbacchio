@@ -15,18 +15,6 @@ export type LogLevelNumber = keyof typeof LOG_LEVELS;
 export type LogLevelLabel = (typeof LOG_LEVELS)[LogLevelNumber];
 
 /**
- * Log level name to number mapping
- */
-export const LOG_LEVEL_NAMES: Record<LogLevelLabel, LogLevelNumber> = {
-  trace: 10,
-  debug: 20,
-  info: 30,
-  warn: 40,
-  error: 50,
-  fatal: 60,
-};
-
-/**
  * Normalized log entry
  */
 export interface LogEntry {
