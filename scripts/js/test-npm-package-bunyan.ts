@@ -16,61 +16,13 @@ import bunyan from 'bunyan';
 // @ts-expect-error - resolved by bun workspace
 import { bunyanStream } from '@abbacchio/transport/transports/bunyan';
 import {
-  API_URL,
-  namespaces,
-  levelNames,
-  messages,
+  npmTestExtras,
   parseScriptArgs,
   printConfig,
   randomElement,
-  sleep,
+  createBunyanLoggers,
+  sendTestLogs,
 } from './test-utils';
-
-const extras = [
-  { userId: 'user_001', requestId: 'req_abc123' },
-  { userId: 'user_002', duration: 150 },
-  { requestId: 'req_xyz789', metadata: { env: 'test' } },
-  { error: { message: 'Test error', code: 'ERR_TEST' } },
-];
-
-function createLogger(channel: string, loggerName: string) {
-  return bunyan.createLogger({
-    name: loggerName,
-    streams: [
-      { stream: process.stdout, level: 'trace' },
-      bunyanStream({
-        endpoint: API_URL,
-        serviceName: channel,
-        level: 'trace',
-      }),
-    ],
-  });
-}
-
-function logWithLevel(logger: bunyan, level: string, message: string, extraData: Record<string, unknown>) {
-  switch (level) {
-    case 'trace':
-      logger.trace(extraData, message);
-      break;
-    case 'debug':
-      logger.debug(extraData, message);
-      break;
-    case 'info':
-      logger.info(extraData, message);
-      break;
-    case 'warn':
-      logger.warn(extraData, message);
-      break;
-    case 'error':
-      logger.error(extraData, message);
-      break;
-    case 'fatal':
-      logger.fatal(extraData, message);
-      break;
-    default:
-      logger.info(extraData, message);
-  }
-}
 
 async function main() {
   const options = parseScriptArgs(['npm-test-bunyan']);
@@ -78,30 +30,12 @@ async function main() {
 
   console.log('Creating loggers for channels:', options.channels.join(', '));
 
-  const loggers = Object.fromEntries(
-    options.channels.map(channel => [
-      channel,
-      createLogger(channel, options.name || randomElement(namespaces))
-    ])
-  );
+  const loggers = createBunyanLoggers(bunyan, bunyanStream, options);
 
-  for (let i = 0; i < options.count; i++) {
-    for (const channel of options.channels) {
-      const level = randomElement(levelNames);
-      const message = randomElement(messages);
-      const extraData = { ...randomElement(extras) };
+  await sendTestLogs(options, (channel, level, message) => {
+    loggers[channel][level]({ ...randomElement(npmTestExtras) }, message);
+  });
 
-      logWithLevel(loggers[channel], level, message, extraData);
-      console.log(`[${channel}] Sent log #${i + 1} (level: ${level})`);
-
-      if (options.delay > 0) {
-        await sleep(options.delay);
-      }
-    }
-  }
-
-  // Wait for transport to flush
-  await sleep(2000);
   console.log('\nDone!');
 }
 

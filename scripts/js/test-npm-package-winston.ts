@@ -16,53 +16,15 @@ import winston from 'winston';
 // @ts-expect-error - resolved by bun workspace
 import { AbbacchioWinstonTransport } from '@abbacchio/transport/transports/winston';
 import {
-  API_URL,
   namespaces,
-  levelNames,
-  messages,
+  npmTestExtras,
   parseScriptArgs,
   printConfig,
   randomElement,
-  sleep,
+  createWinstonLoggers,
+  sendTestLogs,
+  winstonLevels,
 } from './test-utils';
-
-const extras = [
-  { userId: 'user_001', requestId: 'req_abc123' },
-  { userId: 'user_002', duration: 150 },
-  { requestId: 'req_xyz789', metadata: { env: 'test' } },
-  { error: { message: 'Test error', code: 'ERR_TEST' } },
-];
-
-const levelMap: Record<string, string> = {
-  trace: 'silly',
-  debug: 'debug',
-  info: 'info',
-  warn: 'warn',
-  error: 'error',
-  fatal: 'error',
-};
-
-function createLogger(channel: string) {
-  return winston.createLogger({
-    level: 'silly',
-    format: winston.format.combine(
-      winston.format.timestamp(),
-      winston.format.json()
-    ),
-    transports: [
-      new winston.transports.Console({
-        format: winston.format.combine(
-          winston.format.colorize(),
-          winston.format.simple()
-        ),
-      }),
-      new AbbacchioWinstonTransport({
-        endpoint: API_URL,
-        serviceName: channel,
-      }),
-    ],
-  });
-}
 
 async function main() {
   const options = parseScriptArgs(['npm-test-winston']);
@@ -70,32 +32,19 @@ async function main() {
 
   console.log('Creating loggers for channels:', options.channels.join(', '));
 
-  const loggers = Object.fromEntries(
-    options.channels.map(channel => [channel, createLogger(channel)])
+  const loggers = createWinstonLoggers(
+    winston,
+    AbbacchioWinstonTransport,
+    options.channels
   );
 
-  for (let i = 0; i < options.count; i++) {
-    for (const channel of options.channels) {
-      const level = randomElement(levelNames);
-      const winstonLevel = levelMap[level] || 'info';
-      const message = randomElement(messages);
-
-      const extraData = {
-        ...randomElement(extras),
-        namespace: options.name || randomElement(namespaces),
-      };
-
-      loggers[channel].log(winstonLevel, message, extraData);
-      console.log(`[${channel}] Sent log #${i + 1} (level: ${level})`);
-
-      if (options.delay > 0) {
-        await sleep(options.delay);
-      }
-    }
-  }
-
-  // Wait for transport to flush
-  await sleep(2000);
+  await sendTestLogs(options, (channel, level, message) => {
+    const extraData = {
+      ...randomElement(npmTestExtras),
+      namespace: options.name || randomElement(namespaces),
+    };
+    loggers[channel].log(winstonLevels[level], message, extraData);
+  });
 
   // Close all loggers
   for (const logger of Object.values(loggers)) {
