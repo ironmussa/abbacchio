@@ -94,6 +94,9 @@ export interface OtlpTracesPayload {
   resourceSpans: { resource: OtlpResource; scopeSpans: { scope: { name: string }; spans: OtlpSpan[] }[] }[];
 }
 
+/** Any OTLP/HTTP JSON export request. */
+export type OtlpPayload = OtlpLogsPayload | OtlpMetricsPayload | OtlpTracesPayload;
+
 /**
  * A metric data point to send via OTLP.
  */

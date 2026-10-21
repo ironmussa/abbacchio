@@ -1,10 +1,11 @@
 import type { FlowControl } from './flow-control.js';
+import type { OtlpPayload } from './otlp.js';
 
 export interface PostOtlpOptions {
   endpoint: string;
   path: string;
   /** Builds the OTLP payload. Called inside the error guard, so encoding failures are swallowed too. */
-  buildPayload: () => unknown;
+  buildPayload: () => OtlpPayload;
   headers: Record<string, string>;
   /** Sent as `X-Source`. Self-declared, not verified. */
   source?: string;

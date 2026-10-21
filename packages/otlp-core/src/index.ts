@@ -19,6 +19,7 @@ export type {
   OtlpLogsPayload,
   OtlpMetric,
   OtlpMetricsPayload,
+  OtlpPayload,
   OtlpNumberDataPoint,
   OtlpSpan,
   OtlpTracesPayload,

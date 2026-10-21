@@ -16,6 +16,7 @@ import {
   type MetricRecord,
   type OtlpAnyValue,
   type OtlpKeyValue,
+  type OtlpPayload,
   type PayloadContext,
   type SpanRecord,
 } from '@abbacchio/otlp-core';
@@ -302,7 +303,7 @@ export class AbbacchioClient {
   }
 
   /** Returns true when the server rate-limited the request (429). */
-  private post(path: string, buildPayload: () => unknown): Promise<boolean> {
+  private post(path: string, buildPayload: () => OtlpPayload): Promise<boolean> {
     return postOtlp({
       endpoint: this.endpoint,
       path,
