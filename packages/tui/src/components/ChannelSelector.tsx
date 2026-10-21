@@ -49,6 +49,7 @@ export function ChannelSelector({
           throw new Error(`Failed to fetch channels: ${response.status}`);
         }
 
+        // SAFETY: GET /api/channels always answers { channels: string[] } (logs.handlers getChannels)
         const data = await response.json() as { channels: string[] };
         setApiChannels(data.channels || []);
       } catch (err) {

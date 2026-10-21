@@ -1,6 +1,7 @@
 import React from 'react';
 import { Box, Text } from 'ink';
 import type { LogEntry } from '../types/index.js';
+import { isString } from '../lib/guards.js';
 import { getLevelBadge, formatTime, formatNamespace, highlightSearch, truncate, sanitizeForTerminal } from '../lib/colors.js';
 
 interface LogRowProps {
@@ -31,7 +32,7 @@ export function LogRow({ log, search, maxWidth = 120, selected = false }: LogRow
     dataStr = dataKeys.map(k => {
       const v = log.data[k];
 
-      if (typeof v === 'string') {
+      if (isString(v)) {
         return `${k}="${v}"`;
       }
 

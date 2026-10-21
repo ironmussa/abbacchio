@@ -62,6 +62,7 @@ export function usePolling(options: UsePollingOptions): UsePollingResult {
       setStatus('connected');
       setError(null);
 
+      // SAFETY: GET /api/logs always answers { logs: LogEntry[] } (logs.handlers getLogs)
       const data = await res.json() as { logs: LogEntry[] };
 
       if (generation !== generationRef.current) return;
