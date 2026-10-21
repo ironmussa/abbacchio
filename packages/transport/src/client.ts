@@ -63,7 +63,22 @@ function toOtlpAnyValue(val: unknown): OtlpAnyValue {
 
   if (typeof val === 'boolean') return { boolValue: val };
 
-  return { stringValue: String(val) };
+  return { stringValue: stringifyValue(val) };
+}
+
+/**
+ * Serialize a nested value as JSON so objects keep their content instead of
+ * becoming "[object Object]". Errors keep their name, message and stack, which
+ * JSON.stringify would drop; values JSON cannot encode fall back to String().
+ */
+function stringifyValue(val: unknown): string {
+  const value = val instanceof Error ? { name: val.name, message: val.message, stack: val.stack } : val;
+
+  try {
+    return JSON.stringify(value) ?? String(val);
+  } catch {
+    return String(val);
+  }
 }
 
 export interface AbbacchioClientOptions {

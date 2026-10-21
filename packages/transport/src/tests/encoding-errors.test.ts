@@ -7,8 +7,13 @@ describe('AbbacchioClient encoding errors', () => {
     const fetchSpy = spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{}'));
     const client = createClient({ endpoint: 'http://encoding-errors.test', batchSize: 100 });
 
-    // String() throws on an object without a prototype, so encoding fails.
-    client.add({ level: 30, msg: 'bad', attr: Object.create(null) });
+    // Neither JSON nor String() can encode this value, so encoding fails.
+    const unencodable = {
+      toJSON() { throw new Error('no JSON'); },
+      toString() { throw new Error('no string'); },
+    };
+
+    client.add({ level: 30, msg: 'bad', attr: unencodable });
 
     await expect(client.flushLogs()).resolves.toBeUndefined();
     // Other test files leave timers that call fetch, so only count this client's endpoint.
