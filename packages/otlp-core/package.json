@@ -17,8 +17,8 @@
     "README.md"
   ],
   "scripts": {
-    "build": "tsc",
-    "dev": "tsc --watch",
+    "build": "tsrs",
+    "dev": "tsrs --watch",
     "test": "bun test src/tests",
     "prepublishOnly": "npm run build"
   },
@@ -30,6 +30,7 @@
   "author": "",
   "license": "MIT",
   "devDependencies": {
+    "tsrs": "0.18.0-ts7.1.0-dev.20260929",
     "typescript": "^5.9.3"
   },
   "repository": {

@@ -191,7 +191,7 @@ function patchWebSocket() {
       });
     }
 
-    send(data: string | ArrayBufferLike | Blob | ArrayBufferView) {
+    send(data: Parameters<WebSocket['send']>[0]) {
       const wsUrl = this.url;
 
       if (!shouldIgnore(wsUrl)) {
