@@ -16,13 +16,12 @@ import {
   API_URL,
   defaultChannels,
   namespaces,
-  levelNames,
-  messages,
   randomElement,
   generateRandomExtras,
   parseScriptArgs,
   printConfig,
-  sleep,
+  createChannelLoggers,
+  sendTestLogs,
 } from './test-utils';
 
 // Resolve path to transport for pino (pino needs file paths, not package exports)
@@ -42,63 +41,19 @@ function createLogger(channel: string): Logger {
   });
 }
 
-function logWithLevel(
-  logger: Logger,
-  level: string,
-  message: string,
-  extras: Record<string, unknown>,
-  name?: string
-) {
-  const logData = { ...extras, name: name || randomElement(namespaces) };
-
-  switch (level) {
-    case 'trace':
-      logger.trace(logData, message);
-      break;
-    case 'debug':
-      logger.debug(logData, message);
-      break;
-    case 'info':
-      logger.info(logData, message);
-      break;
-    case 'warn':
-      logger.warn(logData, message);
-      break;
-    case 'error':
-      logger.error(logData, message);
-      break;
-    case 'fatal':
-      logger.fatal(logData, message);
-      break;
-  }
-}
-
 async function main() {
   const options = parseScriptArgs(defaultChannels);
   printConfig(options);
 
-  // Create loggers for each channel
-  const loggers = Object.fromEntries(
-    options.channels.map((channel) => [channel, createLogger(channel)])
-  );
+  const loggers = createChannelLoggers(options.channels, createLogger);
 
-  for (let i = 0; i < options.count; i++) {
-    for (const channel of options.channels) {
-      const level = randomElement(levelNames);
-      const message = randomElement(messages);
-      const extras = generateRandomExtras(level);
-
-      logWithLevel(loggers[channel], level, message, extras, options.name);
-      console.log(`[${channel}] Sent log #${i + 1} (level: ${level})`);
-
-      if (options.delay > 0) {
-        await sleep(options.delay);
-      }
-    }
-  }
-
-  // Wait for the transport to flush
-  await sleep(2000);
+  await sendTestLogs(options, (channel, level, message) => {
+    const logData = {
+      ...generateRandomExtras(level),
+      name: options.name || randomElement(namespaces),
+    };
+    loggers[channel][level](logData, message);
+  });
 
   console.log('\nDone!');
 }

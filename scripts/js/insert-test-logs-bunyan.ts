@@ -12,101 +12,23 @@
 import bunyan from 'bunyan';
 import { bunyanStream } from '../../packages/transport/dist/transports/bunyan.js';
 import {
-  API_URL,
   defaultChannels,
-  namespaces,
-  levelNames,
-  messages,
-  randomElement,
   generateRandomExtras,
   parseScriptArgs,
   printConfig,
-  sleep,
+  createBunyanLoggers,
+  sendTestLogs,
 } from './test-utils';
-
-// Map our level names to bunyan levels
-const levelMap: Record<string, number> = {
-  trace: bunyan.TRACE,
-  debug: bunyan.DEBUG,
-  info: bunyan.INFO,
-  warn: bunyan.WARN,
-  error: bunyan.ERROR,
-  fatal: bunyan.FATAL,
-};
-
-function createLogger(channel: string, name: string): bunyan {
-  return bunyan.createLogger({
-    name,
-    streams: [
-      { stream: process.stdout, level: 'trace' },
-      bunyanStream({
-        endpoint: API_URL,
-        serviceName: channel,
-        level: 'trace',
-      }),
-    ],
-  });
-}
-
-function logWithLevel(
-  logger: bunyan,
-  level: string,
-  message: string,
-  extras: Record<string, unknown>
-) {
-  const bunyanLevel = levelMap[level] || bunyan.INFO;
-
-  switch (bunyanLevel) {
-    case bunyan.TRACE:
-      logger.trace(extras, message);
-      break;
-    case bunyan.DEBUG:
-      logger.debug(extras, message);
-      break;
-    case bunyan.INFO:
-      logger.info(extras, message);
-      break;
-    case bunyan.WARN:
-      logger.warn(extras, message);
-      break;
-    case bunyan.ERROR:
-      logger.error(extras, message);
-      break;
-    case bunyan.FATAL:
-      logger.fatal(extras, message);
-      break;
-  }
-}
 
 async function main() {
   const options = parseScriptArgs(defaultChannels);
   printConfig(options);
 
-  // Create loggers for each channel
-  const loggers = Object.fromEntries(
-    options.channels.map((channel) => [
-      channel,
-      createLogger(channel, options.name || randomElement(namespaces)),
-    ])
-  );
+  const loggers = createBunyanLoggers(bunyan, bunyanStream, options);
 
-  for (let i = 0; i < options.count; i++) {
-    for (const channel of options.channels) {
-      const level = randomElement(levelNames);
-      const message = randomElement(messages);
-      const extras = generateRandomExtras(level);
-
-      logWithLevel(loggers[channel], level, message, extras);
-      console.log(`[${channel}] Sent log #${i + 1} (level: ${level})`);
-
-      if (options.delay > 0) {
-        await sleep(options.delay);
-      }
-    }
-  }
-
-  // Wait for the transport to flush
-  await sleep(2000);
+  await sendTestLogs(options, (channel, level, message) => {
+    loggers[channel][level](generateRandomExtras(level), message);
+  });
 
   console.log('\nDone!');
 }
