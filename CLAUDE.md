@@ -83,7 +83,7 @@ bun run test             # Run all tests
 - TypeScript throughout (except Python package)
 - ESM modules (`"type": "module"`)
 - Bun runtime for the API and the MCP server; the published transports target Node.js 18+
-- Uses Biome for formatting/linting in some packages
+- Lint with oxlint (`bun run lint`), including the vendored anti-slop rules in `tools/oxlint/anti-slop`; fallow gates commits and PRs (see AGENTS.md)
 
 <!-- fallow:agent-install v1 claude-import:start -->
 @AGENTS.md
