@@ -41,6 +41,7 @@
   "license": "MIT",
   "devDependencies": {
     "@oxlint/plugins": "1.89.0",
+    "@shadcn/lint": "^0.2.3",
     "@types/bunyan": "^1.8.11",
     "bunyan": "^1.8.15",
     "concurrently": "^9.2.1",

@@ -15,10 +15,8 @@
     "tools/oxlint/anti-slop/**"
   ],
   "jsPlugins": [
-    {
-      "name": "anti-slop",
-      "specifier": "./tools/oxlint/anti-slop/index.ts"
-    }
+    { "name": "anti-slop", "specifier": "./tools/oxlint/anti-slop/index.ts" },
+    "@shadcn/lint"
   ],
   "rules": {
     "oxc/no-accumulating-spread": "error",
