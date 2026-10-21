@@ -70,7 +70,7 @@ describe('postOtlp', () => {
     const limited = await postOtlp({
       endpoint: 'http://x',
       path: '/v1/logs',
-      buildPayload: () => ({ a: 1 }),
+      buildPayload: () => ({ resourceLogs: [] }),
       headers: { Authorization: 'k' },
       source: 'host',
       instanceId: 'host:1',
@@ -82,7 +82,7 @@ describe('postOtlp', () => {
 
     expect(fetchSpy).toHaveBeenCalledWith('http://x/v1/logs', {
       method: 'POST',
-      body: '{"a":1}',
+      body: '{"resourceLogs":[]}',
       keepalive: true,
       headers: {
         'Content-Type': 'application/json',
@@ -114,7 +114,7 @@ describe('postOtlp', () => {
     const limited = await postOtlp({
       endpoint: 'http://x',
       path: '/v1/logs',
-      buildPayload: () => ({}),
+      buildPayload: () => ({ resourceLogs: [] }),
       headers: {},
       flow: newFlow(),
     });

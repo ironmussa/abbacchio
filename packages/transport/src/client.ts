@@ -16,6 +16,7 @@ import {
   type OtlpKeyValue,
   type OtlpMetric,
   type OtlpMetricsPayload,
+  type OtlpPayload,
   type PayloadContext,
   type SpanRecord,
 } from "@abbacchio/otlp-core";
@@ -327,7 +328,7 @@ export class AbbacchioClient {
     for (const [, group] of groups) {
       const first = group.records[0];
       const bounds = group.bounds;
-      const bucketCounts: number[] = Array.from({ length: bounds.length + 1 }, () => 0);
+      const bucketCounts = Array.from({ length: bounds.length + 1 }, () => 0);
       let sum = 0;
       let min = Infinity;
       let max = -Infinity;
@@ -425,7 +426,7 @@ export class AbbacchioClient {
   }
 
   /** Returns true when the server rate-limited the request (429). */
-  private post(path: string, buildPayload: () => unknown): Promise<boolean> {
+  private post(path: string, buildPayload: () => OtlpPayload): Promise<boolean> {
     return postOtlp({
       endpoint: this.endpoint,
       path,
