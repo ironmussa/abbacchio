@@ -1,4 +1,4 @@
-import type { IncomingLog } from '../../src/types.js';
+import type { IncomingLog, JsonObject } from '../../src/types.js';
 
 /**
  * Sample log entry for testing
@@ -47,7 +47,7 @@ export function createLogBatch(count: number): IncomingLog[] {
 /**
  * Create a log with extra custom fields
  */
-export function createLogWithExtras(extras: Record<string, unknown>): IncomingLog {
+export function createLogWithExtras(extras: JsonObject): IncomingLog {
   return {
     level: 30,
     time: Date.now(),

@@ -1,6 +1,7 @@
 import { EventEmitter } from 'events';
 import { getIdPool } from './id-pool.js';
-import { LOG_LEVELS, type IncomingLog, type LogEntry, type LogLevelLabel } from '../types.js';
+import { isLogLevelNumber, isNumber, isString } from './guards.js';
+import { LOG_LEVELS, type IncomingLog, type LogData, type LogEntry } from '../types.js';
 
 /** Default channel name when none is specified */
 export const DEFAULT_CHANNEL = 'default';
@@ -13,6 +14,12 @@ export interface ChannelInfo {
   createdAt: number;
   lastActivity: number;
   logCount: number;
+}
+
+export interface LogBufferStats {
+  channelCount: number;
+  maxChannels: number;
+  channels: ChannelInfo[];
 }
 
 export interface LogBufferConfig {
@@ -31,8 +38,8 @@ const DEFAULT_CONFIG: LogBufferConfig = {
 /**
  * Extract data fields from incoming log (avoiding object spread)
  */
-function extractDataFields(incoming: IncomingLog): Record<string, unknown> {
-  const data: Record<string, unknown> = {};
+function extractDataFields(incoming: IncomingLog): LogData {
+  const data: LogData = {};
 
   for (const key of Object.keys(incoming)) {
     if (!KNOWN_FIELDS.has(key)) {
@@ -118,8 +125,8 @@ export class LogBuffer extends EventEmitter {
    * Normalize an incoming log to a standard format
    */
   private normalizeLog(incoming: IncomingLog, defaultChannel: string): LogEntry {
-    const level = typeof incoming.level === 'number' ? incoming.level : 30;
-    const levelLabel = (LOG_LEVELS[level as keyof typeof LOG_LEVELS] || 'info') as LogLevelLabel;
+    const level = isNumber(incoming.level) ? incoming.level : 30;
+    const levelLabel = isLogLevelNumber(level) ? LOG_LEVELS[level] : 'info';
     const channel = incoming.channel || defaultChannel;
 
     return {
@@ -132,8 +139,8 @@ export class LogBuffer extends EventEmitter {
       channel,
       traceId: incoming.traceId,
       spanId: incoming.spanId,
-      source: typeof incoming.source === 'string' ? incoming.source : undefined,
-      instanceId: typeof incoming.instanceId === 'string' ? incoming.instanceId : undefined,
+      source: isString(incoming.source) ? incoming.source : undefined,
+      instanceId: isString(incoming.instanceId) ? incoming.instanceId : undefined,
       sourceVerified: incoming.sourceVerified === true,
       data: extractDataFields(incoming),
     };
@@ -390,11 +397,7 @@ export class LogBuffer extends EventEmitter {
   /**
    * Get stats for monitoring
    */
-  getStats(): {
-    channelCount: number;
-    maxChannels: number;
-    channels: ChannelInfo[];
-  } {
+  getStats(): LogBufferStats {
     return {
       channelCount: this.channels.size,
       maxChannels: this.config.maxChannels,

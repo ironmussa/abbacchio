@@ -30,7 +30,7 @@ describe('IdPool', () => {
       pool.clear();
       const id = pool.getId();
       expect(id).toBeTruthy();
-      expect(typeof id).toBe('string');
+      expect(id).toBeString();
     });
   });
 

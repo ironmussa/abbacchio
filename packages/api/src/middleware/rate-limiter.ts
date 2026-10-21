@@ -17,6 +17,11 @@ export interface RateLimiterConfig {
   keyGenerator?: (c: Context) => string; // Custom key generator
 }
 
+export interface RateLimiterStats {
+  totalBuckets: number;
+  config: RateLimiterConfig;
+}
+
 interface TokenBucket {
   tokens: number;
   lastRefill: number;
@@ -214,7 +219,7 @@ export class RateLimiter {
   /**
    * Get stats
    */
-  getStats(): { totalBuckets: number; config: RateLimiterConfig } {
+  getStats(): RateLimiterStats {
     return {
       totalBuckets: this.buckets.size,
       config: this.config,

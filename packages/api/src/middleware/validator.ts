@@ -3,7 +3,8 @@
  * Validates payload size, batch size, and individual log size
  */
 import type { Context, Next, MiddlewareHandler } from 'hono';
-import type { ContentfulStatusCode } from 'hono/utils/http-status';
+import { isJsonObject } from '../lib/guards.js';
+import type { JsonValue } from '../types.js';
 
 export interface ValidatorConfig {
   maxPayloadSize: number;   // Maximum payload size in bytes (default: 1MB)
@@ -23,22 +24,14 @@ const DEFAULT_CONFIG: ValidatorConfig = {
 export interface ValidationResult {
   valid: boolean;
   error?: string;
-  statusCode?: number;
-}
-
-/**
- * True for a JSON object (not null, an array, or a primitive)
- */
-export function isLogObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
+  statusCode?: 400 | 413;
 }
 
 /**
  * Validate a single log entry's shape and size
  */
-// oxlint-disable-next-line anti-slop/no-unknown-parameters -- this is the boundary parser for untrusted request bodies
-export function validateLogEntry(log: unknown, maxSize: number): ValidationResult {
-  if (!isLogObject(log)) {
+export function validateLogEntry(log: JsonValue, maxSize: number): ValidationResult {
+  if (!isJsonObject(log)) {
     return {
       valid: false,
       error: 'Log entry must be a JSON object',
@@ -63,7 +56,7 @@ export function validateLogEntry(log: unknown, maxSize: number): ValidationResul
  * Validate batch request
  */
 export function validateBatch(
-  logs: unknown[],
+  logs: JsonValue,
   config: ValidatorConfig
 ): ValidationResult {
   if (!Array.isArray(logs)) {
@@ -102,9 +95,9 @@ export function validateBatch(
  * Validate a parsed body: a `{ logs: [...] }` batch or a single log entry.
  * A failure without an explicit status is a 400 for a batch, 413 for a log.
  */
-function validateBody(body: unknown, config: ValidatorConfig): ValidationResult {
-  if (body && typeof body === 'object' && 'logs' in body) {
-    const result = validateBatch((body as { logs: unknown[] }).logs, config);
+function validateBody(body: JsonValue, config: ValidatorConfig): ValidationResult {
+  if (isJsonObject(body) && 'logs' in body) {
+    const result = validateBatch(body.logs, config);
 
     return result.valid ? result : { ...result, statusCode: result.statusCode || 400 };
   }
@@ -139,7 +132,7 @@ export function createValidatorMiddleware(
 
     // Clone request to read body for validation
     // Note: This adds overhead but is necessary for validation
-    let body: unknown;
+    let body: JsonValue;
 
     try {
       body = await c.req.json();
@@ -160,7 +153,8 @@ export function createValidatorMiddleware(
     const result = validateBody(body, cfg);
 
     if (!result.valid) {
-      const status = result.statusCode as ContentfulStatusCode;
+      // validateBody always sets the status of an invalid result.
+      const status = result.statusCode ?? 400;
 
       return c.json(
         { error: status === 413 ? 'Payload Too Large' : 'Bad Request', message: result.error },
@@ -178,8 +172,10 @@ export function createValidatorMiddleware(
 /**
  * Get validated body from context (set by validator middleware)
  */
-export function getValidatedBody<T>(c: Context): T | null {
-  return c.get('validatedBody') as T | null;
+export function getValidatedBody(c: Context): JsonValue | null {
+  const body: JsonValue | undefined = c.get('validatedBody');
+
+  return body ?? null;
 }
 
 /**

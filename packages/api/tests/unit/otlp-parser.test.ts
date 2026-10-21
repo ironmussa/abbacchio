@@ -138,7 +138,7 @@ describe('parseOtlpLogs', () => {
   });
 
   it('should return empty array for missing resourceLogs', () => {
-    const logs = parseOtlpLogs({} as any, 'default');
+    const logs = parseOtlpLogs({}, 'default');
     expect(logs).toHaveLength(0);
   });
 
@@ -257,7 +257,7 @@ describe('parseOtlpMetrics', () => {
   });
 
   it('should return empty array for missing resourceMetrics', () => {
-    const metrics = parseOtlpMetrics({} as any, 'default');
+    const metrics = parseOtlpMetrics({}, 'default');
     expect(metrics).toHaveLength(0);
   });
 
@@ -350,7 +350,7 @@ describe('parseOtlpTraces', () => {
   });
 
   it('should return empty array for missing resourceSpans', () => {
-    const spans = parseOtlpTraces({} as any, 'default');
+    const spans = parseOtlpTraces({}, 'default');
     expect(spans).toHaveLength(0);
   });
 });
