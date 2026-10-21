@@ -3,7 +3,8 @@
  * Captures uncaught exceptions and unhandled promise rejections
  */
 
-import type { LogEntry } from './client.js';
+import { isString } from '@abbacchio/otlp-core';
+import type { LogEntry, LogEntryError } from './client.js';
 
 export interface ErrorCaptureOptions {
   /** Capture uncaught exceptions via window 'error' event. Defaults to false */
@@ -57,12 +58,12 @@ function createErrorEntry(event: ErrorEvent, options: ErrorCaptureOptions): LogE
 function createRejectionEntry(event: PromiseRejectionEvent, options: ErrorCaptureOptions): LogEntry {
   const reason = event.reason;
   let msg: string;
-  let errorInfo: Record<string, unknown> | undefined;
+  let errorInfo: LogEntryError | undefined;
 
   if (reason instanceof Error) {
     msg = reason.message || 'Unhandled promise rejection';
     errorInfo = { name: reason.name, message: reason.message, stack: reason.stack };
-  } else if (typeof reason === 'string') {
+  } else if (isString(reason)) {
     msg = reason;
   } else {
     try { msg = JSON.stringify(reason); } catch { msg = 'Unhandled promise rejection'; }

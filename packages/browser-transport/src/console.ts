@@ -3,7 +3,9 @@
  * Intercepts console.log, console.error, etc. and sends them via OTLP
  */
 
+import { isNumber, isString, type Attributes } from '@abbacchio/otlp-core';
 import { AbbacchioClient, type AbbacchioClientOptions, type LogEntry } from './client.js';
+import { isBigInt, isContainer, isFunction, isRecord, isScalar, isSymbol } from './guards.js';
 import { LOG_LEVELS } from './logger.js';
 import { startErrorCapture, stopErrorCapture } from './errors.js';
 import { startPerfCapture, stopPerfCapture } from './perf.js';
@@ -43,7 +45,7 @@ export interface ConsoleInterceptorOptions extends AbbacchioClientOptions, Netwo
   memoryCaptureIntervalMs?: number;
 }
 
-const LEVEL_MAP: Record<string, number> = {
+const LEVEL_MAP = {
   debug: 20,
   log: 30,
   info: 30,
@@ -59,6 +61,16 @@ const originalConsole = {
   debug: console.debug.bind(console),
 };
 
+/**
+ * Collaborators reached through this object so tests can substitute them.
+ * Internal: not re-exported from the package entry point.
+ */
+export const consoleDependencies = {
+  createClient: (opts: AbbacchioClientOptions): AbbacchioClient => new AbbacchioClient(opts),
+  startNetworkCapture,
+  stopNetworkCapture,
+};
+
 let client: AbbacchioClient | null = null;
 let options: ConsoleInterceptorOptions = {};
 let isIntercepting = false;
@@ -69,31 +81,49 @@ const DEFAULT_MIN_LEVEL = LOG_LEVELS.trace;
 let minLevel: number = DEFAULT_MIN_LEVEL;
 
 function resolveMinLevel(level: ConsoleInterceptorOptions['level']): number {
-  if (typeof level === 'number') return level;
+  if (isNumber(level)) return level;
 
-  if (typeof level === 'string') return LOG_LEVELS[level] ?? DEFAULT_MIN_LEVEL;
+  if (isString(level)) return LOG_LEVELS[level] ?? DEFAULT_MIN_LEVEL;
 
   return DEFAULT_MIN_LEVEL;
 }
 
-// oxlint-disable-next-line anti-slop/no-unknown-parameters, anti-slop/no-unknown-returns -- serializes arbitrary console arguments; any value is valid input
-function safeSerialize(value: unknown, seen = new WeakSet()): unknown {
+/** JSON-safe data that `safeSerialize` turns any console argument into. */
+type SerializedValue = string | number | boolean | null | undefined | SerializedValue[] | SerializedRecord;
+
+interface SerializedRecord {
+  [key: string]: SerializedValue;
+}
+
+// Console arguments are arbitrary by design; this is where they are decoded.
+// oxlint-disable-next-line anti-slop/no-unknown-parameters -- decoding boundary, see above
+function safeSerialize(value: unknown, seen = new WeakSet<object>()): SerializedValue {
   if (value === null) return null;
 
   if (value === undefined) return undefined;
 
-  if (typeof value === 'function') return `[Function: ${value.name || 'anonymous'}]`;
+  if (isFunction(value)) return `[Function: ${value.name || 'anonymous'}]`;
 
   // JSON.stringify throws on BigInt, which would drop the whole log entry.
-  if (typeof value === 'bigint') return `${value}n`;
+  if (isBigInt(value)) return `${value}n`;
 
-  if (typeof value === 'symbol') return value.toString();
+  if (isSymbol(value)) return value.toString();
 
-  if (typeof value !== 'object') return value;
+  if (isScalar(value)) return value;
 
-  if (seen.has(value as object)) return '[Circular]';
-  seen.add(value as object);
+  // Unreachable: every primitive type is handled above.
+  if (!isContainer(value)) return String(value);
 
+  if (seen.has(value)) return '[Circular]';
+  seen.add(value);
+
+  if (Array.isArray(value)) return value.map(item => safeSerialize(item, seen));
+
+  return serializeObject(value, seen);
+}
+
+/** Serialize a non-array object: well-known built-ins by value, anything else key by key. */
+function serializeObject(value: Attributes, seen: WeakSet<object>): SerializedValue {
   if (value instanceof Error) {
     return { __type: 'Error', name: value.name, message: value.message, stack: value.stack };
   }
@@ -102,17 +132,15 @@ function safeSerialize(value: unknown, seen = new WeakSet()): unknown {
 
   if (value instanceof RegExp) return value.toString();
 
-  if (Array.isArray(value)) return value.map(item => safeSerialize(item, seen));
-
   if (typeof Element !== 'undefined' && value instanceof Element) {
     return `[Element: ${value.tagName.toLowerCase()}${value.id ? '#' + value.id : ''}]`;
   }
 
-  const result: Record<string, unknown> = {};
+  const result: SerializedRecord = {};
 
-  for (const key of Object.keys(value as object)) {
+  for (const key of Object.keys(value)) {
     try {
-      result[key] = safeSerialize((value as Record<string, unknown>)[key], seen);
+      result[key] = safeSerialize(value[key], seen);
     } catch {
       result[key] = '[Unserializable]';
     }
@@ -121,15 +149,18 @@ function safeSerialize(value: unknown, seen = new WeakSet()): unknown {
   return result;
 }
 
-function formatArgs(args: unknown[]): { msg: string; data: unknown | null } {
+interface FormattedArgs {
+  msg: string;
+  data: SerializedValue | null;
+}
+
+function formatArgs(args: unknown[]): FormattedArgs {
   const serialized = args.map(arg => safeSerialize(arg));
   const msgParts: string[] = [];
-  const dataObjects: unknown[] = [];
+  const dataObjects: SerializedValue[] = [];
 
   for (const item of serialized) {
-    if (typeof item === 'string') {
-      msgParts.push(item);
-    } else if (typeof item === 'number' || typeof item === 'boolean') {
+    if (isScalar(item)) {
       msgParts.push(String(item));
     } else if (item === null) {
       msgParts.push('null');
@@ -206,7 +237,7 @@ function createLogEntry(args: unknown[], level: number): LogEntry {
   }
 
   if (data) {
-    if (typeof data === 'object' && !Array.isArray(data)) {
+    if (isRecord(data)) {
       Object.assign(entry, data);
     } else {
       entry.data = data;
@@ -223,7 +254,7 @@ function createInterceptor(method: keyof typeof originalConsole) {
       originalConsole[method](...args);
     }
 
-    const level = LEVEL_MAP[method] ?? LOG_LEVELS.info;
+    const level = LEVEL_MAP[method];
 
     if (isIntercepting && client && level >= minLevel) {
       try {
@@ -278,8 +309,8 @@ const CAPTURES: Capture[] = [
   {
     keys: ['captureFetch', 'captureXhr', 'captureWebSockets'],
     enabled: (o) => !!(o.captureFetch || o.captureXhr || o.captureWebSockets),
-    start: () => startNetworkCapture(networkCaptureOptions(), addEntry),
-    stop: stopNetworkCapture,
+    start: () => consoleDependencies.startNetworkCapture(networkCaptureOptions(), addEntry),
+    stop: () => consoleDependencies.stopNetworkCapture(),
   },
 ];
 
@@ -303,7 +334,7 @@ export function interceptConsole(opts: ConsoleInterceptorOptions = {}): void {
 
   options = opts;
   minLevel = resolveMinLevel(options.level);
-  client = new AbbacchioClient(opts);
+  client = consoleDependencies.createClient(opts);
   isIntercepting = true;
 
   console.log = createInterceptor('log');
@@ -323,7 +354,7 @@ export function stopInterceptConsole(): void {
   minLevel = DEFAULT_MIN_LEVEL;
   stopErrorCapture();
   stopPerfCapture();
-  stopNetworkCapture();
+  consoleDependencies.stopNetworkCapture();
 
   console.log = originalConsole.log;
   console.info = originalConsole.info;

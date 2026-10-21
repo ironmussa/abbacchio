@@ -1,19 +1,20 @@
-import { describe, it, expect, vi, afterEach } from 'vitest';
-import { interceptConsole, stopInterceptConsole } from '../console.js';
-import { startNetworkCapture } from '../network.js';
-
-vi.mock('../network.js', () => ({
-  startNetworkCapture: vi.fn(),
-  stopNetworkCapture: vi.fn(),
-}));
+import { describe, it, expect, vi, beforeEach, afterEach, type MockInstance } from 'vitest';
+import { consoleDependencies, interceptConsole, stopInterceptConsole } from '../console.js';
 
 describe('console network capture ignores its own endpoint', () => {
-  afterEach(() => {
-    stopInterceptConsole();
-    vi.mocked(startNetworkCapture).mockClear();
+  let startNetworkCapture: MockInstance<typeof consoleDependencies.startNetworkCapture>;
+
+  beforeEach(() => {
+    startNetworkCapture = vi.spyOn(consoleDependencies, 'startNetworkCapture').mockImplementation(() => {});
+    vi.spyOn(consoleDependencies, 'stopNetworkCapture').mockImplementation(() => {});
   });
 
-  const ignored = () => vi.mocked(startNetworkCapture).mock.calls[0][0].ignoreNetworkUrls;
+  afterEach(() => {
+    stopInterceptConsole();
+    vi.restoreAllMocks();
+  });
+
+  const ignored = () => startNetworkCapture.mock.calls[0][0].ignoreNetworkUrls;
 
   it('ignores the default endpoint when none is passed', () => {
     interceptConsole({ captureFetch: true, passthrough: true });

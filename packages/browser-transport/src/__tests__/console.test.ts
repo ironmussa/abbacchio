@@ -1,21 +1,9 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { interceptConsole, stopInterceptConsole } from '../console.js';
+import { describe, it, expect, vi, beforeEach, afterEach, type MockInstance } from 'vitest';
+import { AbbacchioClient } from '../client.js';
+import { consoleDependencies, interceptConsole, stopInterceptConsole } from '../console.js';
 
-const mockClientInstance = {
-  add: vi.fn(),
-  addMetric: vi.fn(),
-  addSpan: vi.fn(),
-  flush: vi.fn().mockResolvedValue(undefined),
-  close: vi.fn().mockResolvedValue(undefined),
-  configure: vi.fn(),
-  getEndpoint: () => 'http://localhost/api/logs',
-};
-
-vi.mock('../client.js', () => {
-  return {
-    AbbacchioClient: vi.fn(function() { return mockClientInstance; }),
-  };
-});
+// A real client that never sends; the spy records what the interceptor hands it.
+let add: MockInstance<AbbacchioClient['add']>;
 
 describe('Console Interceptor', () => {
   const originalLog = console.log;
@@ -25,7 +13,9 @@ describe('Console Interceptor', () => {
   const originalDebug = console.debug;
 
   beforeEach(() => {
-    vi.clearAllMocks();
+    const client = new AbbacchioClient({ endpoint: 'http://localhost/api/logs', enabled: false });
+    add = vi.spyOn(client, 'add');
+    vi.spyOn(consoleDependencies, 'createClient').mockReturnValue(client);
 
     for (const method of ['log', 'info', 'warn', 'error', 'debug'] as const) {
       vi.spyOn(console, method).mockImplementation(() => {});
@@ -49,14 +39,14 @@ describe('Console Interceptor', () => {
     console.log('hello world');
     console.error('some error', { code: 123 });
 
-    expect(mockClientInstance.add).toHaveBeenCalledTimes(2);
+    expect(add).toHaveBeenCalledTimes(2);
     
-    const logEntry = mockClientInstance.add.mock.calls[0][0];
+    const logEntry = add.mock.calls[0][0];
     expect(logEntry.msg).toBe('hello world');
     expect(logEntry.level).toBe(30);
     expect(logEntry.name).toBe('test-app');
 
-    const errorEntry = mockClientInstance.add.mock.calls[1][0];
+    const errorEntry = add.mock.calls[1][0];
     expect(errorEntry.msg).toBe('some error {"code":123}');
     expect(errorEntry.level).toBe(50);
     expect(errorEntry.code).toBe(123);
@@ -68,7 +58,7 @@ describe('Console Interceptor', () => {
     console.debug('noisy');
     console.log('milestone');
 
-    expect(mockClientInstance.add).toHaveBeenCalledTimes(2);
+    expect(add).toHaveBeenCalledTimes(2);
   });
 
   // Passthrough stays on here to show the level gates only what is forwarded to
@@ -81,34 +71,36 @@ describe('Console Interceptor', () => {
     console.log('milestone');
     console.warn('careful');
 
-    const forwarded = mockClientInstance.add.mock.calls.map((call) => call[0].msg);
+    const forwarded = add.mock.calls.map((call) => call[0].msg);
     expect(forwarded).toEqual(['milestone', 'careful']);
   });
 
   it('retunes the level while capture is active', () => {
     interceptConsole({ level: 'info', passthrough: false });
     console.debug('before');
-    expect(mockClientInstance.add).not.toHaveBeenCalled();
+    expect(add).not.toHaveBeenCalled();
 
     interceptConsole({ level: 'debug' });
     console.debug('after');
-    expect(mockClientInstance.add).toHaveBeenCalledTimes(1);
-    expect(mockClientInstance.add.mock.calls[0][0].msg).toBe('after');
+    expect(add).toHaveBeenCalledTimes(1);
+    expect(add.mock.calls[0][0].msg).toBe('after');
 
     interceptConsole({ level: 'error' });
     console.warn('suppressed');
-    expect(mockClientInstance.add).toHaveBeenCalledTimes(1);
+    expect(add).toHaveBeenCalledTimes(1);
   });
 
   it('accepts a numeric level and falls back to capturing all on an unknown name', () => {
     interceptConsole({ level: 40, passthrough: false });
     console.log('dropped');
     console.error('kept');
-    expect(mockClientInstance.add.mock.calls.map((c) => c[0].msg)).toEqual(['kept']);
+    expect(add.mock.calls.map((c) => c[0].msg)).toEqual(['kept']);
 
+    // SAFETY: an out-of-range level name, as a plain-JS caller could pass, to
+    // exercise the fallback; the interceptor only uses it as a lookup key.
     interceptConsole({ level: 'verbose' as 'debug' });
     console.debug('now kept');
-    expect(mockClientInstance.add.mock.calls.map((c) => c[0].msg)).toEqual([
+    expect(add.mock.calls.map((c) => c[0].msg)).toEqual([
       'kept',
       'now kept',
     ]);
@@ -121,7 +113,7 @@ describe('Console Interceptor', () => {
     interceptConsole({ passthrough: false });
     console.debug('captured again');
 
-    expect(mockClientInstance.add).toHaveBeenCalledTimes(1);
+    expect(add).toHaveBeenCalledTimes(1);
   });
 
   it('should format arguments properly', () => {
@@ -129,8 +121,8 @@ describe('Console Interceptor', () => {
 
     console.log('user', 'logged in', 123, true, null, undefined, { role: 'admin' });
 
-    expect(mockClientInstance.add).toHaveBeenCalledTimes(1);
-    const entry = mockClientInstance.add.mock.calls[0][0];
+    expect(add).toHaveBeenCalledTimes(1);
+    const entry = add.mock.calls[0][0];
     
     // strings, numbers, booleans, null, undefined are concatenated into msg
     // objects are stringified and appended to msg, and also assigned to entry properties or data
@@ -141,13 +133,18 @@ describe('Console Interceptor', () => {
   it('should serialize cyclic objects safely', () => {
     interceptConsole({ passthrough: false });
 
-    const cyclic: any = { name: 'cyclic' };
+    interface Cyclic {
+      name: string;
+      self?: Cyclic;
+    }
+
+    const cyclic: Cyclic = { name: 'cyclic' };
     cyclic.self = cyclic;
 
     console.info('cyclic obj', cyclic);
 
-    expect(mockClientInstance.add).toHaveBeenCalledTimes(1);
-    const entry = mockClientInstance.add.mock.calls[0][0];
+    expect(add).toHaveBeenCalledTimes(1);
+    const entry = add.mock.calls[0][0];
     expect(entry.msg).toBe('cyclic obj {"name":"cyclic","self":"[Circular]"}');
     expect(entry.name).toBe('cyclic');
     expect(entry.self).toBe('[Circular]');
@@ -162,21 +159,21 @@ describe('Console Interceptor', () => {
 
     testLogLocation();
 
-    expect(mockClientInstance.add).toHaveBeenCalledTimes(1);
-    const entry = mockClientInstance.add.mock.calls[0][0];
+    expect(add).toHaveBeenCalledTimes(1);
+    const entry = add.mock.calls[0][0];
     
     expect(entry.caller).toBeDefined();
-    expect(entry.caller.function).toBe('testLogLocation');
-    expect(entry.caller.file).toMatch(/console\.test\.ts$/);
-    expect(typeof entry.caller.line).toBe('number');
+    expect(entry.caller?.function).toBe('testLogLocation');
+    expect(entry.caller?.file).toMatch(/console\.test\.ts$/);
+    expect(entry.caller?.line).toEqual(expect.any(Number));
   });
 
   it('keeps log entries whose args contain BigInt', () => {
     interceptConsole({ passthrough: false });
     console.log('big', 10n, { nested: 5n });
 
-    expect(mockClientInstance.add).toHaveBeenCalledTimes(1);
-    const entry = mockClientInstance.add.mock.calls[0][0];
+    expect(add).toHaveBeenCalledTimes(1);
+    const entry = add.mock.calls[0][0];
     expect(entry.msg).toContain('10n');
     expect(entry.nested).toBe('5n');
   });

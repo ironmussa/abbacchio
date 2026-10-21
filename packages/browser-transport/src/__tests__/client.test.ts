@@ -21,7 +21,7 @@ describe('AbbacchioClient delivery', () => {
   });
 
   const logMsgs = (i: number) =>
-    JSON.parse(calls[i].init.body as string).resourceLogs[0].scopeLogs[0].logRecords.map(
+    JSON.parse(String(calls[i].init.body)).resourceLogs[0].scopeLogs[0].logRecords.map(
       (r: { body: { stringValue: string } }) => r.body.stringValue,
     );
 
@@ -77,7 +77,7 @@ describe('AbbacchioClient delivery', () => {
     client.add({ level: 30, msg: 'hello', name: 'checkout' });
     await client.close();
 
-    const record = JSON.parse(calls[0].init.body as string).resourceLogs[0].scopeLogs[0].logRecords[0];
+    const record = JSON.parse(String(calls[0].init.body)).resourceLogs[0].scopeLogs[0].logRecords[0];
 
     expect(record.attributes).toContainEqual({ key: 'name', value: { stringValue: 'checkout' } });
   });

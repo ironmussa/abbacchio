@@ -1,15 +1,13 @@
+import { isBoolean, isNumber, type Attributes } from '@abbacchio/otlp-core';
+import { getChromeMemory } from './chrome-memory.js';
+import { isFunction, isRecord } from './guards.js';
+
 const DEFAULT_INTERVAL_MS = 30_000;
 const MIN_INTERVAL_MS = 1_000;
 const DEFAULT_MAX_SAMPLES = 1_440;
 const MAX_SAMPLE_CAPACITY = 10_000;
 const SCHEMA_VERSION = 2;
 const DEFAULT_METRIC_PREFIX = 'browser.memory';
-
-interface ChromePerformanceMemory {
-  usedJSHeapSize: number;
-  totalJSHeapSize: number;
-  jsHeapSizeLimit: number;
-}
 
 export interface MemoryHeapSample {
   usedBytes: number | null;
@@ -24,7 +22,8 @@ export interface MemoryDomSample {
   [name: string]: number;
 }
 
-export type MemoryProfilerValues = Record<string, unknown>;
+/** Application-supplied, JSON-serializable values copied into each sample. */
+export type MemoryProfilerValues = Attributes;
 
 export interface MemoryProfilerSample {
   schemaVersion: typeof SCHEMA_VERSION;
@@ -116,14 +115,12 @@ function clampInteger(
   return Math.min(max, Math.max(min, Math.floor(value!)));
 }
 
-function getChromeMemory(performanceObject: Performance): ChromePerformanceMemory | undefined {
-  return (performanceObject as Performance & { memory?: ChromePerformanceMemory }).memory;
-}
-
 function copySerializableValues(values: MemoryProfilerValues): MemoryProfilerValues {
   if (Object.keys(values).length === 0) return {};
 
   try {
+    // SAFETY: a JSON round-trip of a plain record yields a plain record with the
+    // same keys; anything that cannot round-trip throws and is reported below.
     return JSON.parse(JSON.stringify(values)) as MemoryProfilerValues;
   } catch {
     throw new TypeError('Memory profiler values must be JSON-serializable');
@@ -132,7 +129,7 @@ function copySerializableValues(values: MemoryProfilerValues): MemoryProfilerVal
 
 function createSessionId(): string {
   try {
-    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    if (typeof crypto !== 'undefined' && isFunction(crypto.randomUUID)) {
       return crypto.randomUUID();
     }
   } catch {
@@ -159,7 +156,7 @@ export function collectMemoryProfilerSample(
   nowMs: number = Date.now(),
   options: MemoryProfilerSampleContext = {},
 ): MemoryProfilerSample {
-  const memory = getChromeMemory(performance);
+  const memory = getChromeMemory();
 
   const dom: MemoryDomSample = {
     elements: document.getElementsByTagName('*').length,
@@ -223,20 +220,20 @@ function flattenNumericValues(
   for (const [key, value] of Object.entries(values)) {
     const name = `${prefix}.${toSnakeCase(key)}`;
 
-    if (typeof value === 'number') {
+    if (isNumber(value)) {
       if (Number.isFinite(value)) target.push({ name, value });
       continue;
     }
 
-    if (typeof value === 'boolean') {
+    if (isBoolean(value)) {
       target.push({ name, value: value ? 1 : 0 });
       continue;
     }
 
     // Arrays are skipped on purpose: per-entry names would make metric
     // cardinality grow without bound. Use the JSONL export for that detail.
-    if (value !== null && typeof value === 'object' && !Array.isArray(value)) {
-      flattenNumericValues(value as MemoryProfilerValues, name, target);
+    if (isRecord(value)) {
+      flattenNumericValues(value, name, target);
     }
   }
 }
@@ -271,12 +268,11 @@ export function toMemoryProfilerMetrics(
 
   flattenNumericValues(sample.values, prefix, points);
 
-  const attributes: Record<string, string> = {
-    ...options.attributes,
-    sessionId: sample.sessionId,
-    kind: sample.kind,
-    sequence: String(sample.sequence),
-  };
+  const attributes: Record<string, string> = {};
+  Object.assign(attributes, options.attributes);
+  attributes.sessionId = sample.sessionId;
+  attributes.kind = sample.kind;
+  attributes.sequence = String(sample.sequence);
 
   if (sample.label !== null) attributes.label = sample.label;
 
@@ -420,8 +416,10 @@ export function installMemoryProfiler(
   options: InstallMemoryProfilerOptions = {},
 ): MemoryProfilerApi {
   const globalName = options.globalName ?? '__abbacchioMemory';
-  const globals = globalThis as typeof globalThis & Record<string, unknown>;
-  const previous = globals[globalName] as MemoryProfilerApi | undefined;
+  // SAFETY: the profiler owns the slot named by `globalName`, so whatever it
+  // holds was installed by an earlier call; `dispose` is still probed below.
+  const globals = globalThis as typeof globalThis & Partial<Record<string, MemoryProfilerApi>>;
+  const previous = globals[globalName];
   previous?.dispose?.();
 
   const profiler = new MemoryProfiler(options);

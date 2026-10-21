@@ -1,3 +1,4 @@
+import { isNumber } from '@abbacchio/otlp-core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
@@ -6,8 +7,17 @@ import {
   installMemoryProfiler,
   serializeMemoryProfilerSamples,
   toMemoryProfilerMetrics,
+  type MemoryProfilerApi,
   type MemoryProfilerSample,
 } from '../memory-profiler.js';
+
+interface TestGlobals {
+  __testMemory?: MemoryProfilerApi;
+}
+
+// SAFETY: installMemoryProfiler({ globalName: '__testMemory' }) is the only
+// writer of that slot, and it always stores a MemoryProfilerApi there.
+const testGlobals = globalThis as typeof globalThis & TestGlobals;
 
 describe('memory profiler', () => {
   beforeEach(() => {
@@ -21,11 +31,7 @@ describe('memory profiler', () => {
   });
 
   afterEach(() => {
-    const api = (globalThis as typeof globalThis & {
-      __testMemory?: { dispose(): void };
-    }).__testMemory;
-
-    api?.dispose();
+    testGlobals.__testMemory?.dispose();
     vi.useRealTimers();
     vi.restoreAllMocks();
     document.body.innerHTML = '';
@@ -51,9 +57,9 @@ describe('memory profiler', () => {
       values: { nested: { frames: 2 } },
     });
     expect(sample.heap).toEqual({
-      usedBytes: expect.toSatisfy((value) => value === null || typeof value === 'number'),
-      totalBytes: expect.toSatisfy((value) => value === null || typeof value === 'number'),
-      limitBytes: expect.toSatisfy((value) => value === null || typeof value === 'number'),
+      usedBytes: expect.toSatisfy((value) => value === null || isNumber(value)),
+      totalBytes: expect.toSatisfy((value) => value === null || isNumber(value)),
+      limitBytes: expect.toSatisfy((value) => value === null || isNumber(value)),
     });
   });
 
@@ -70,9 +76,8 @@ describe('memory profiler', () => {
 
     const firstRead = profiler.getSamples();
     firstRead[0]!.dom.canvases = 999;
-    (
-      firstRead[0]!.values.browserPanel as { framesReceived: number }
-    ).framesReceived = 999;
+    // SAFETY: collectValues above always returns browserPanel as { framesReceived: number }.
+    (firstRead[0]!.values.browserPanel as { framesReceived: number }).framesReceived = 999;
 
     const secondRead = profiler.getSamples();
     expect(secondRead[0]!.dom.canvases).toBe(1);
@@ -208,14 +213,10 @@ describe('memory profiler', () => {
 
     const second = installMemoryProfiler({ globalName: '__testMemory', hot });
     expect(firstDispose).toHaveBeenCalledOnce();
-    expect(
-      (globalThis as typeof globalThis & { __testMemory?: unknown }).__testMemory,
-    ).toBe(second);
+    expect(testGlobals.__testMemory).toBe(second);
 
     disposeForHmr?.();
-    expect(
-      (globalThis as typeof globalThis & { __testMemory?: unknown }).__testMemory,
-    ).toBeUndefined();
+    expect(testGlobals.__testMemory).toBeUndefined();
     expect(info).toHaveBeenCalledTimes(2);
   });
 });
