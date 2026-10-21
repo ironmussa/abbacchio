@@ -43,6 +43,7 @@ async function main() {
       ...randomElement(npmTestExtras),
       namespace: options.name || randomElement(namespaces),
     };
+
     loggers[channel].log(winstonLevels[level], message, extraData);
   });
 

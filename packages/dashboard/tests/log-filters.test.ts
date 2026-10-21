@@ -13,6 +13,7 @@ const logs = [
 
 const ids = (result: LogEntry[]) => result.map((l) => Number(l.id));
 const stringify = (data: Record<string, unknown>) => JSON.stringify(data);
+
 const run = (searchQuery: string, opts: { useRegex?: boolean; caseSensitive?: boolean; timeRange?: TimeRange } = {}) =>
   ids(filterLogs(logs, { timeRange: opts.timeRange ?? 'all', searchQuery, useRegex: !!opts.useRegex, caseSensitive: !!opts.caseSensitive }, stringify));
 

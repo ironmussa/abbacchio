@@ -52,6 +52,7 @@ async function main() {
       ...generateRandomExtras(level),
       name: options.name || randomElement(namespaces),
     };
+
     loggers[channel][level](logData, message);
   });
 

@@ -38,6 +38,7 @@ async function main() {
       ...generateRandomExtras(level),
       namespace: options.name || randomElement(namespaces),
     };
+
     loggers[channel].log(winstonLevels[level], message, logData);
   });
 
