@@ -34,6 +34,9 @@ jobs:
       - name: Type check
         run: bun run --filter '!@abbacchio/desktop' build
 
+      - name: Lint
+        run: bun run lint
+
   # ============================================
   # Tests (the transports test otlp-core from source, so no build first)
   # ============================================
