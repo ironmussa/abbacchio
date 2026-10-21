@@ -47,13 +47,25 @@ interface VitalThresholds {
   description: string;
 }
 
-const VITAL_THRESHOLDS: Record<string, VitalThresholds> = {
-  LCP:  { good: 2500, needsImprovement: 4000, unit: 'ms', description: 'Largest Contentful Paint' },
-  INP:  { good: 200,  needsImprovement: 500,  unit: 'ms', description: 'Interaction to Next Paint' },
-  CLS:  { good: 0.1,  needsImprovement: 0.25, unit: '',   description: 'Cumulative Layout Shift' },
-  FCP:  { good: 1800, needsImprovement: 3000, unit: 'ms', description: 'First Contentful Paint' },
-  TTFB: { good: 800,  needsImprovement: 1800, unit: 'ms', description: 'Time to First Byte' },
-};
+const VITAL_THRESHOLDS = new Map<string, VitalThresholds>([
+  ['LCP',  { good: 2500, needsImprovement: 4000, unit: 'ms', description: 'Largest Contentful Paint' }],
+  ['INP',  { good: 200,  needsImprovement: 500,  unit: 'ms', description: 'Interaction to Next Paint' }],
+  ['CLS',  { good: 0.1,  needsImprovement: 0.25, unit: '',   description: 'Cumulative Layout Shift' }],
+  ['FCP',  { good: 1800, needsImprovement: 3000, unit: 'ms', description: 'First Contentful Paint' }],
+  ['TTFB', { good: 800,  needsImprovement: 1800, unit: 'ms', description: 'Time to First Byte' }],
+]);
+
+/** The `vital` field of a Web Vitals log entry. */
+interface VitalDetails {
+  name: string;
+  value: number;
+  rating: Rating;
+  id: string;
+  navigationType: string;
+  description: string | undefined;
+  element?: string;
+  elementId?: string;
+}
 
 function ratingLevel(rating: Rating, options: WebVitalsCaptureOptions): number {
   if (rating === 'good') return options.goodLevel ?? 30;
@@ -78,9 +90,32 @@ function buildLogEntry(
   entries: PerformanceEntry[],
   options: WebVitalsCaptureOptions,
 ): LogEntry {
-  const thresholds = VITAL_THRESHOLDS[name];
+  const thresholds = VITAL_THRESHOLDS.get(name);
   const level = ratingLevel(rating, options);
   const formatted = formatValue(name, value);
+
+  const vital: VitalDetails = {
+    name,
+    value,
+    rating,
+    id,
+    navigationType,
+    description: thresholds?.description,
+  };
+
+  if (name === 'LCP' && entries.length > 0) {
+    // SAFETY: web-vitals reports LCP entries as LargestContentfulPaint, whose
+    // `element` is declared optional here because it can be missing or null.
+    const lcpEntry = entries[entries.length - 1] as PerformanceEntry & { element?: Element | null };
+
+    if (lcpEntry.element) {
+      vital.element = lcpEntry.element.tagName?.toLowerCase();
+
+      if (lcpEntry.element.id) {
+        vital.elementId = lcpEntry.element.id;
+      }
+    }
+  }
 
   const entry: LogEntry = {
     level,
@@ -88,27 +123,8 @@ function buildLogEntry(
     msg: `${name} ${formatted} (${rating})`,
     name: options.appName || 'browser',
     source: `webvitals.${name.toLowerCase()}`,
-    vital: {
-      name,
-      value,
-      rating,
-      id,
-      navigationType,
-      description: thresholds?.description,
-    },
+    vital,
   };
-
-  if (name === 'LCP' && entries.length > 0) {
-    const lcpEntry = entries[entries.length - 1] as PerformanceEntry & { element?: Element };
-
-    if (lcpEntry.element) {
-      (entry.vital as Record<string, unknown>).element = lcpEntry.element.tagName?.toLowerCase();
-
-      if ((lcpEntry.element as HTMLElement).id) {
-        (entry.vital as Record<string, unknown>).elementId = (lcpEntry.element as HTMLElement).id;
-      }
-    }
-  }
 
   if (options.includeUrl !== false && typeof window !== 'undefined') {
     entry.url = window.location.href;
@@ -120,8 +136,8 @@ function buildLogEntry(
 function buildMetricRecord(name: string, value: number, rating: Rating): MetricRecord {
   return {
     name: `web_vital.${name.toLowerCase()}`,
-    description: VITAL_THRESHOLDS[name]?.description,
-    unit: VITAL_THRESHOLDS[name]?.unit || '',
+    description: VITAL_THRESHOLDS.get(name)?.description,
+    unit: VITAL_THRESHOLDS.get(name)?.unit || '',
     type: 'gauge',
     value,
     attributes: { rating, vital_name: name },

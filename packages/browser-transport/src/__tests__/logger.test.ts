@@ -1,49 +1,55 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { Logger, createLogger, LOG_LEVELS } from '../logger.js';
+import { describe, it, expect, vi, beforeEach, afterEach, type MockInstance } from 'vitest';
+import { Logger, createLogger, LOG_LEVELS, loggerDependencies } from '../logger.js';
 import { AbbacchioClient } from '../client.js';
-import * as networkMod from '../network.js';
 
-const mockClientInstance = {
-  add: vi.fn(),
-  addMetric: vi.fn(),
-  addSpan: vi.fn(),
-  flush: vi.fn().mockResolvedValue(undefined),
-  close: vi.fn().mockResolvedValue(undefined),
-  configure: vi.fn(),
-  getEndpoint: () => 'http://localhost/api/logs',
-};
+// A real client that never sends; the spies record what the logger hands it.
+interface ClientSpies {
+  create: MockInstance<typeof loggerDependencies.createClient>;
+  add: MockInstance<AbbacchioClient['add']>;
+  addMetric: MockInstance<AbbacchioClient['addMetric']>;
+  addSpan: MockInstance<AbbacchioClient['addSpan']>;
+}
 
-// Mock the client and network capture
-vi.mock('../client.js', () => {
-  return {
-    AbbacchioClient: vi.fn(function() { return mockClientInstance; }),
-  };
-});
+interface NetworkSpies {
+  startNetworkCapture: MockInstance<typeof loggerDependencies.startNetworkCapture>;
+  stopNetworkCapture: MockInstance<typeof loggerDependencies.stopNetworkCapture>;
+}
 
-vi.mock('../network.js', () => ({
-  startNetworkCapture: vi.fn(),
-  stopNetworkCapture: vi.fn(),
-}));
+let client: ClientSpies;
+let network: NetworkSpies;
 
 describe('Logger', () => {
   beforeEach(() => {
-    vi.clearAllMocks();
-    Object.values(mockClientInstance).forEach(mock => {
-      if (typeof mock.mockClear === 'function') mock.mockClear();
-    });
+    const instance = new AbbacchioClient({ endpoint: 'http://localhost/api/logs', enabled: false });
+
+    client = {
+      create: vi.spyOn(loggerDependencies, 'createClient').mockReturnValue(instance),
+      add: vi.spyOn(instance, 'add'),
+      addMetric: vi.spyOn(instance, 'addMetric'),
+      addSpan: vi.spyOn(instance, 'addSpan'),
+    };
+
+    network = {
+      startNetworkCapture: vi.spyOn(loggerDependencies, 'startNetworkCapture').mockImplementation(() => {}),
+      stopNetworkCapture: vi.spyOn(loggerDependencies, 'stopNetworkCapture').mockImplementation(() => {}),
+    };
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
   describe('initialization', () => {
     it('should create a logger with default options', () => {
       const logger = createLogger();
       expect(logger).toBeInstanceOf(Logger);
-      expect(AbbacchioClient).toHaveBeenCalledWith({});
+      expect(client.create).toHaveBeenCalledWith({});
     });
 
     it('should pass options to client and start network capture if enabled', () => {
       createLogger({ name: 'test-app', level: 'warn', captureFetch: true });
-      expect(AbbacchioClient).toHaveBeenCalledWith(expect.objectContaining({ name: 'test-app' }));
-      expect(networkMod.startNetworkCapture).toHaveBeenCalledWith(
+      expect(client.create).toHaveBeenCalledWith(expect.objectContaining({ name: 'test-app' }));
+      expect(network.startNetworkCapture).toHaveBeenCalledWith(
         expect.objectContaining({ captureFetch: true, name: 'test-app' }),
         expect.any(Function)
       );
@@ -61,13 +67,13 @@ describe('Logger', () => {
       logger.error('error message');
       logger.fatal('fatal message');
 
-      expect(mockClientInstance.add).toHaveBeenCalledTimes(6);
-      expect(mockClientInstance.add.mock.calls[0][0]).toMatchObject({ level: LOG_LEVELS.trace, msg: 'trace message' });
-      expect(mockClientInstance.add.mock.calls[1][0]).toMatchObject({ level: LOG_LEVELS.debug, msg: 'debug message' });
-      expect(mockClientInstance.add.mock.calls[2][0]).toMatchObject({ level: LOG_LEVELS.info, msg: 'info message' });
-      expect(mockClientInstance.add.mock.calls[3][0]).toMatchObject({ level: LOG_LEVELS.warn, msg: 'warn message' });
-      expect(mockClientInstance.add.mock.calls[4][0]).toMatchObject({ level: LOG_LEVELS.error, msg: 'error message' });
-      expect(mockClientInstance.add.mock.calls[5][0]).toMatchObject({ level: LOG_LEVELS.fatal, msg: 'fatal message' });
+      expect(client.add).toHaveBeenCalledTimes(6);
+      expect(client.add.mock.calls[0][0]).toMatchObject({ level: LOG_LEVELS.trace, msg: 'trace message' });
+      expect(client.add.mock.calls[1][0]).toMatchObject({ level: LOG_LEVELS.debug, msg: 'debug message' });
+      expect(client.add.mock.calls[2][0]).toMatchObject({ level: LOG_LEVELS.info, msg: 'info message' });
+      expect(client.add.mock.calls[3][0]).toMatchObject({ level: LOG_LEVELS.warn, msg: 'warn message' });
+      expect(client.add.mock.calls[4][0]).toMatchObject({ level: LOG_LEVELS.error, msg: 'error message' });
+      expect(client.add.mock.calls[5][0]).toMatchObject({ level: LOG_LEVELS.fatal, msg: 'fatal message' });
     });
 
     it('should respect minimum log level', () => {
@@ -77,9 +83,9 @@ describe('Logger', () => {
       logger.warn('warn message'); // Should be logged
       logger.error('error message'); // Should be logged
 
-      expect(mockClientInstance.add).toHaveBeenCalledTimes(2);
-      expect(mockClientInstance.add.mock.calls[0][0].level).toBe(LOG_LEVELS.warn);
-      expect(mockClientInstance.add.mock.calls[1][0].level).toBe(LOG_LEVELS.error);
+      expect(client.add).toHaveBeenCalledTimes(2);
+      expect(client.add.mock.calls[0][0].level).toBe(LOG_LEVELS.warn);
+      expect(client.add.mock.calls[1][0].level).toBe(LOG_LEVELS.error);
     });
 
     it('should allow changing log level at runtime', () => {
@@ -89,8 +95,8 @@ describe('Logger', () => {
       logger.setLevel('warn');
       logger.warn('logged');
 
-      expect(mockClientInstance.add).toHaveBeenCalledTimes(1);
-      expect(mockClientInstance.add.mock.calls[0][0].msg).toBe('logged');
+      expect(client.add).toHaveBeenCalledTimes(1);
+      expect(client.add.mock.calls[0][0].msg).toBe('logged');
     });
   });
 
@@ -100,8 +106,8 @@ describe('Logger', () => {
 
       logger.info('user logged in', { userId: 123 });
       
-      expect(mockClientInstance.add).toHaveBeenCalledTimes(1);
-      expect(mockClientInstance.add.mock.calls[0][0]).toMatchObject({
+      expect(client.add).toHaveBeenCalledTimes(1);
+      expect(client.add.mock.calls[0][0]).toMatchObject({
         msg: 'user logged in',
         userId: 123,
       });
@@ -112,8 +118,8 @@ describe('Logger', () => {
 
       logger.info({ userId: 123 }, 'user logged in');
       
-      expect(mockClientInstance.add).toHaveBeenCalledTimes(1);
-      expect(mockClientInstance.add.mock.calls[0][0]).toMatchObject({
+      expect(client.add).toHaveBeenCalledTimes(1);
+      expect(client.add.mock.calls[0][0]).toMatchObject({
         msg: 'user logged in',
         userId: 123,
       });
@@ -127,8 +133,8 @@ describe('Logger', () => {
       const child = parent.child({ component: 'auth' });
       child.info('login attempt');
 
-      expect(mockClientInstance.add).toHaveBeenCalledTimes(1);
-      expect(mockClientInstance.add.mock.calls[0][0]).toMatchObject({
+      expect(client.add).toHaveBeenCalledTimes(1);
+      expect(client.add.mock.calls[0][0]).toMatchObject({
         name: 'parent-app',
         msg: 'login attempt',
         component: 'auth',
@@ -142,7 +148,7 @@ describe('Logger', () => {
 
       child2.info('deep child');
 
-      expect(mockClientInstance.add.mock.calls[0][0]).toMatchObject({
+      expect(client.add.mock.calls[0][0]).toMatchObject({
         msg: 'deep child',
         level1: true,
         level2: true,
@@ -155,13 +161,13 @@ describe('Logger', () => {
       const logger = createLogger();
       
       logger.enableNetworkCapture({ captureXhr: true });
-      expect(networkMod.startNetworkCapture).toHaveBeenCalledWith(
+      expect(network.startNetworkCapture).toHaveBeenCalledWith(
         expect.objectContaining({ captureXhr: true }),
         expect.any(Function)
       );
 
       logger.disableNetworkCapture();
-      expect(networkMod.stopNetworkCapture).toHaveBeenCalled();
+      expect(network.stopNetworkCapture).toHaveBeenCalled();
     });
   });
 
@@ -172,7 +178,7 @@ describe('Logger', () => {
       const metric = { name: 'cpu', value: 50 };
       logger.metric(metric);
       
-      expect(mockClientInstance.addMetric).toHaveBeenCalledWith(metric);
+      expect(client.addMetric).toHaveBeenCalledWith(metric);
     });
 
     it('should create and end spans', () => {
@@ -181,12 +187,12 @@ describe('Logger', () => {
       const span = logger.startSpan('db.query');
       span.end('OK');
 
-      expect(mockClientInstance.addSpan).toHaveBeenCalledTimes(1);
-      const spanArg = mockClientInstance.addSpan.mock.calls[0][0];
+      expect(client.addSpan).toHaveBeenCalledTimes(1);
+      const spanArg = client.addSpan.mock.calls[0][0];
       expect(spanArg.name).toBe('db.query');
-      expect(spanArg.status.code).toBe(1); // OK
-      expect(typeof spanArg.traceId).toBe('string');
-      expect(typeof spanArg.spanId).toBe('string');
+      expect(spanArg.status?.code).toBe(1); // OK
+      expect(spanArg.traceId).toEqual(expect.any(String));
+      expect(spanArg.spanId).toEqual(expect.any(String));
     });
   });
 });

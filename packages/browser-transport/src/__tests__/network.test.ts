@@ -1,9 +1,9 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from 'vitest';
 import { startNetworkCapture, stopNetworkCapture, resetForTesting } from '../network.js';
 import type { LogEntry } from '../client.js';
 
 describe('Network Capture (Monkey Patching)', () => {
-  let logSpy: ReturnType<typeof vi.fn>;
+  let logSpy: Mock<(entry: LogEntry) => void>;
   let nativeFetch: typeof window.fetch;
   let nativeXHR: typeof window.XMLHttpRequest;
   let nativeWebSocket: typeof window.WebSocket;
@@ -18,6 +18,7 @@ describe('Network Capture (Monkey Patching)', () => {
   afterEach(() => {
     stopNetworkCapture();
     resetForTesting();
+    vi.unstubAllGlobals();
     globalThis.fetch = nativeFetch;
     globalThis.XMLHttpRequest = nativeXHR;
     globalThis.WebSocket = nativeWebSocket;
@@ -26,18 +27,14 @@ describe('Network Capture (Monkey Patching)', () => {
 
   describe('fetch', () => {
     it('should capture a basic fetch request', async () => {
-      globalThis.fetch = vi.fn().mockResolvedValue({
-        status: 200,
-        ok: true,
-        text: () => Promise.resolve('ok'),
-      } as unknown as Response);
+      globalThis.fetch = vi.fn().mockResolvedValue(new Response('ok', { status: 200 }));
 
       startNetworkCapture({ captureFetch: true, name: 'test-app' }, logSpy);
 
       await fetch('https://api.example.com/data', { method: 'POST' });
 
       expect(logSpy).toHaveBeenCalledTimes(1);
-      const entry = logSpy.mock.calls[0][0] as LogEntry;
+      const entry = logSpy.mock.calls[0][0];
       
       expect(entry.msg).toBe('fetch POST https://api.example.com/data');
       expect(entry.level).toBe(30);
@@ -49,7 +46,7 @@ describe('Network Capture (Monkey Patching)', () => {
       expect(entry.network?.method).toBe('POST');
       expect(entry.network?.url).toBe('https://api.example.com/data');
       expect(entry.network?.status).toBe(200);
-      expect(typeof entry.network?.duration).toBe('number');
+      expect(entry.network?.duration).toEqual(expect.any(Number));
     });
 
     it('should capture fetch errors as level 50', async () => {
@@ -60,14 +57,14 @@ describe('Network Capture (Monkey Patching)', () => {
       await expect(fetch('https://api.example.com/fail')).rejects.toThrow('Network failure');
 
       expect(logSpy).toHaveBeenCalledTimes(1);
-      const entry = logSpy.mock.calls[0][0] as LogEntry;
+      const entry = logSpy.mock.calls[0][0];
       
       expect(entry.level).toBe(50);
       expect(entry.error?.message).toBe('Network failure');
     });
 
     it('should ignore URLs defined in ignoreNetworkUrls', async () => {
-      globalThis.fetch = vi.fn().mockResolvedValue({ status: 200 } as Response);
+      globalThis.fetch = vi.fn().mockResolvedValue(new Response(null, { status: 200 }));
 
       startNetworkCapture({
         captureFetch: true,
@@ -94,7 +91,7 @@ describe('Network Capture (Monkey Patching)', () => {
         }
       }
 
-      (globalThis as any).XMLHttpRequest = MockXHR;
+      vi.stubGlobal('XMLHttpRequest', MockXHR);
 
       startNetworkCapture({ captureXhr: true }, logSpy);
 
@@ -105,7 +102,7 @@ describe('Network Capture (Monkey Patching)', () => {
 
         setTimeout(() => {
           expect(logSpy).toHaveBeenCalledTimes(1);
-          const entry = logSpy.mock.calls[0][0] as LogEntry;
+          const entry = logSpy.mock.calls[0][0];
           expect(entry.msg).toBe('xhr GET https://api.example.com/xhr-data');
           expect(entry.network?.type).toBe('xhr');
           expect(entry.network?.status).toBe(201);
@@ -131,7 +128,7 @@ describe('Network Capture (Monkey Patching)', () => {
         }
       }
       
-      (globalThis as any).WebSocket = MockWebSocket;
+      vi.stubGlobal('WebSocket', MockWebSocket);
 
       startNetworkCapture({ captureWebSockets: true }, logSpy);
 

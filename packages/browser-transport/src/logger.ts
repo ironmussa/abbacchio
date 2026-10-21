@@ -3,7 +3,10 @@
  * Provides a structured logging API similar to Pino
  */
 
+import { isNumber, isString, type Attributes } from '@abbacchio/otlp-core';
+import { getChromeMemory } from './chrome-memory.js';
 import { AbbacchioClient, type AbbacchioClientOptions, type LogEntry, type MetricRecord } from './client.js';
+import { isObject } from './guards.js';
 import { startNetworkCapture, stopNetworkCapture, type NetworkCaptureOptions } from './network.js';
 import { startWebVitalsCapture, stopWebVitalsCapture, type WebVitalsCaptureOptions } from './web-vitals.js';
 
@@ -20,15 +23,23 @@ export interface LoggerOptions extends AbbacchioClientOptions, NetworkCaptureOpt
   webVitalsOptions?: Omit<WebVitalsCaptureOptions, 'appName' | 'includeUrl'>;
 }
 
+interface NodeProcessGlobal {
+  process?: { memoryUsage?: () => { heapUsed: number } };
+}
+
 export function getMemoryUsageBytes(): number {
-  const nodeProcess = (globalThis as { process?: { memoryUsage?: () => { heapUsed: number } } }).process;
+  // SAFETY: every member is optional and probed before use, so this only reads
+  // Node's `process` when the code runs there (tests, SSR); browsers have none.
+  const nodeProcess = (globalThis as NodeProcessGlobal).process;
 
   if (nodeProcess?.memoryUsage) {
     return nodeProcess.memoryUsage().heapUsed;
   }
 
-  if (typeof performance !== 'undefined' && (performance as any).memory) {
-    return (performance as any).memory.usedJSHeapSize;
+  const memory = getChromeMemory();
+
+  if (memory) {
+    return memory.usedJSHeapSize;
   }
 
   return 0;
@@ -45,6 +56,21 @@ export const LOG_LEVELS = {
 
 type LogLevel = keyof typeof LOG_LEVELS;
 
+/** A started span; call `end` once the operation finishes. */
+export interface LoggerSpan {
+  end: (status?: 'OK' | 'ERROR', finalAttrs?: Record<string, string>) => void;
+}
+
+/**
+ * Collaborators reached through this object so tests can substitute them.
+ * Internal: not re-exported from the package entry point.
+ */
+export const loggerDependencies = {
+  createClient: (options: AbbacchioClientOptions): AbbacchioClient => new AbbacchioClient(options),
+  startNetworkCapture,
+  stopNetworkCapture,
+};
+
 /**
  * Browser logger for Abbacchio (OTLP native)
  */
@@ -53,10 +79,10 @@ export class Logger {
   private loggerName: string;
   private minLevel: number;
   private includeUrl: boolean;
-  private bindings: Record<string, unknown> = {};
+  private bindings: Attributes = {};
 
   constructor(options: LoggerOptions = {}) {
-    this.client = new AbbacchioClient(options);
+    this.client = loggerDependencies.createClient(options);
     this.loggerName = options.name || 'app';
     this.minLevel = this.parseLevel(options.level || 'debug');
     this.includeUrl = options.includeUrl ?? false;
@@ -76,14 +102,14 @@ export class Logger {
     // Always ignore our own endpoint, even alongside user patterns, to avoid self-capture.
     opts.ignoreNetworkUrls = [...(opts.ignoreNetworkUrls ?? []), this.client.getEndpoint()];
     opts.name = opts.name || this.loggerName;
-    startNetworkCapture(opts, (entry) => {
+    loggerDependencies.startNetworkCapture(opts, (entry) => {
       this.client.add(entry);
     });
   }
 
   /** Dynamically disable network capture */
   disableNetworkCapture(): void {
-    stopNetworkCapture();
+    loggerDependencies.stopNetworkCapture();
   }
 
   /** Dynamically enable Web Vitals capture (LCP, INP, CLS, FCP, TTFB) */
@@ -101,12 +127,12 @@ export class Logger {
   }
 
   private parseLevel(level: number | LogLevel): number {
-    if (typeof level === 'number') return level;
+    if (isNumber(level)) return level;
 
     return LOG_LEVELS[level] ?? LOG_LEVELS.info;
   }
 
-  private createEntry(level: number, msg: string, data?: Record<string, unknown>): LogEntry {
+  private createEntry(level: number, msg: string, data?: Attributes): LogEntry {
     const entry: LogEntry = {
       level,
       time: Date.now(),
@@ -123,57 +149,57 @@ export class Logger {
     return entry;
   }
 
-  private log(level: number, msgOrData: string | Record<string, unknown>, dataOrMsg?: string | Record<string, unknown>): void {
+  private log(level: number, msgOrData: string | Attributes, dataOrMsg?: string | Attributes): void {
     if (level < this.minLevel) return;
 
     let msg: string;
-    let data: Record<string, unknown> | undefined;
+    let data: Attributes | undefined;
 
-    if (typeof msgOrData === 'string') {
+    if (isString(msgOrData)) {
       msg = msgOrData;
-      data = typeof dataOrMsg === 'object' ? dataOrMsg : undefined;
+      data = isObject(dataOrMsg) ? dataOrMsg : undefined;
     } else {
       data = msgOrData;
-      msg = typeof dataOrMsg === 'string' ? dataOrMsg : '';
+      msg = isString(dataOrMsg) ? dataOrMsg : '';
     }
 
     const entry = this.createEntry(level, msg, data);
     this.client.add(entry);
   }
 
-  trace(msg: string, data?: Record<string, unknown>): void;
-  trace(data: Record<string, unknown>, msg?: string): void;
-  trace(msgOrData: string | Record<string, unknown>, dataOrMsg?: string | Record<string, unknown>): void {
+  trace(msg: string, data?: Attributes): void;
+  trace(data: Attributes, msg?: string): void;
+  trace(msgOrData: string | Attributes, dataOrMsg?: string | Attributes): void {
     this.log(LOG_LEVELS.trace, msgOrData, dataOrMsg);
   }
 
-  debug(msg: string, data?: Record<string, unknown>): void;
-  debug(data: Record<string, unknown>, msg?: string): void;
-  debug(msgOrData: string | Record<string, unknown>, dataOrMsg?: string | Record<string, unknown>): void {
+  debug(msg: string, data?: Attributes): void;
+  debug(data: Attributes, msg?: string): void;
+  debug(msgOrData: string | Attributes, dataOrMsg?: string | Attributes): void {
     this.log(LOG_LEVELS.debug, msgOrData, dataOrMsg);
   }
 
-  info(msg: string, data?: Record<string, unknown>): void;
-  info(data: Record<string, unknown>, msg?: string): void;
-  info(msgOrData: string | Record<string, unknown>, dataOrMsg?: string | Record<string, unknown>): void {
+  info(msg: string, data?: Attributes): void;
+  info(data: Attributes, msg?: string): void;
+  info(msgOrData: string | Attributes, dataOrMsg?: string | Attributes): void {
     this.log(LOG_LEVELS.info, msgOrData, dataOrMsg);
   }
 
-  warn(msg: string, data?: Record<string, unknown>): void;
-  warn(data: Record<string, unknown>, msg?: string): void;
-  warn(msgOrData: string | Record<string, unknown>, dataOrMsg?: string | Record<string, unknown>): void {
+  warn(msg: string, data?: Attributes): void;
+  warn(data: Attributes, msg?: string): void;
+  warn(msgOrData: string | Attributes, dataOrMsg?: string | Attributes): void {
     this.log(LOG_LEVELS.warn, msgOrData, dataOrMsg);
   }
 
-  error(msg: string, data?: Record<string, unknown>): void;
-  error(data: Record<string, unknown>, msg?: string): void;
-  error(msgOrData: string | Record<string, unknown>, dataOrMsg?: string | Record<string, unknown>): void {
+  error(msg: string, data?: Attributes): void;
+  error(data: Attributes, msg?: string): void;
+  error(msgOrData: string | Attributes, dataOrMsg?: string | Attributes): void {
     this.log(LOG_LEVELS.error, msgOrData, dataOrMsg);
   }
 
-  fatal(msg: string, data?: Record<string, unknown>): void;
-  fatal(data: Record<string, unknown>, msg?: string): void;
-  fatal(msgOrData: string | Record<string, unknown>, dataOrMsg?: string | Record<string, unknown>): void {
+  fatal(msg: string, data?: Attributes): void;
+  fatal(data: Attributes, msg?: string): void;
+  fatal(msgOrData: string | Attributes, dataOrMsg?: string | Attributes): void {
     this.log(LOG_LEVELS.fatal, msgOrData, dataOrMsg);
   }
 
@@ -181,7 +207,7 @@ export class Logger {
     this.client.addMetric(record);
   }
 
-  startSpan(name: string, attrs?: Record<string, string>): { end: (status?: 'OK' | 'ERROR', finalAttrs?: Record<string, string>) => void } {
+  startSpan(name: string, attrs?: Record<string, string>): LoggerSpan {
     const traceId = crypto.randomUUID().replace(/-/g, '');
     const spanId = traceId.slice(0, 16);
     const startNano = BigInt(Date.now()) * 1_000_000n;
@@ -232,7 +258,9 @@ export class Logger {
     }
   }
 
-  child(bindings: Record<string, unknown>): Logger {
+  child(bindings: Attributes): Logger {
+    // SAFETY: the object's prototype is this Logger, so it inherits every
+    // method and field; only `bindings` is shadowed on the child below.
     const child = Object.create(this) as Logger;
     child.bindings = { ...this.bindings, ...bindings };
 
@@ -244,7 +272,7 @@ export class Logger {
   }
 
   async close(): Promise<void> {
-    stopNetworkCapture();
+    loggerDependencies.stopNetworkCapture();
     stopWebVitalsCapture();
     await this.client.close();
   }

@@ -3,6 +3,7 @@
  * Intercepts fetch, XMLHttpRequest, and WebSockets
  */
 
+import { isString } from '@abbacchio/otlp-core';
 import type { LogEntry } from './client.js';
 
 export interface NetworkCaptureOptions {
@@ -34,11 +35,28 @@ let isCapturing = false;
 let options: NetworkCaptureOptions = {};
 let logCallback: ((entry: LogEntry) => void) | null = null;
 
+/** What `open` recorded about a captured XHR, read back by `send`. */
+interface XhrRequestInfo {
+  method: string;
+  url: string;
+  startTime: number;
+}
+
+const xhrRequests = new WeakMap<XMLHttpRequest, XhrRequestInfo>();
+
+/** `XMLHttpRequest.open` arguments, covering both of its overloads. */
+type XhrOpenArgs =
+  | [method: string, url: string | URL]
+  | [method: string, url: string | URL, async: boolean, username?: string | null, password?: string | null];
+
+/** `XMLHttpRequest.open` as one signature, so captured arguments can be forwarded as-is. */
+type XhrOpen = (this: XMLHttpRequest, ...args: XhrOpenArgs) => void;
+
 function shouldIgnore(url: string): boolean {
   if (!url || !options.ignoreNetworkUrls) return false;
 
   return options.ignoreNetworkUrls.some((pattern) => {
-    if (typeof pattern === 'string') return url.includes(pattern);
+    if (isString(pattern)) return url.includes(pattern);
 
     if (pattern instanceof RegExp) return pattern.test(url);
 
@@ -70,7 +88,7 @@ function patchFetch() {
   if (!originalFetch || typeof window === 'undefined') return;
 
   window.fetch = async function (...args: Parameters<typeof window.fetch>) {
-    const url = typeof args[0] === 'string' ? args[0] : (args[0] instanceof URL ? args[0].href : args[0].url);
+    const url = isString(args[0]) ? args[0] : (args[0] instanceof URL ? args[0].href : args[0].url);
     
     if (shouldIgnore(url)) {
       return originalFetch!.apply(this, args);
@@ -113,23 +131,26 @@ function patchFetch() {
 function patchXHR() {
   if (!originalXHR || typeof window === 'undefined') return;
 
-  const originalOpen = originalXHR.prototype.open;
+  // SAFETY: XhrOpenArgs is exactly the union of open's two overload parameter
+  // lists, so every argument list it admits is valid for the native method.
+  const originalOpen = originalXHR.prototype.open as XhrOpen;
   const originalSend = originalXHR.prototype.send;
 
-  window.XMLHttpRequest.prototype.open = function (...args: any[]) {
-    const method = args[0];
-    const url = args[1];
-    
+  window.XMLHttpRequest.prototype.open = function (this: XMLHttpRequest, ...args: XhrOpenArgs) {
+    const [method, rawUrl] = args;
+    const url = String(rawUrl);
+
     if (!shouldIgnore(url)) {
-      (this as any)._abbacchioXhr = { method, url, startTime: Date.now() };
+      xhrRequests.set(this, { method, url, startTime: Date.now() });
     }
-    
-    return originalOpen.apply(this, args as any);
+
+    // Forward exactly what the caller passed, whichever overload it used.
+    originalOpen.apply(this, args);
   };
 
-  window.XMLHttpRequest.prototype.send = function (...args: any[]) {
-    const reqData = (this as any)._abbacchioXhr;
-    
+  window.XMLHttpRequest.prototype.send = function (this: XMLHttpRequest, ...args: Parameters<XMLHttpRequest['send']>) {
+    const reqData = xhrRequests.get(this);
+
     if (reqData) {
       const entry = createBaseEntry(`xhr ${reqData.method} ${reqData.url}`);
       entry.network = { method: reqData.method, url: reqData.url, type: 'xhr' };
@@ -147,7 +168,7 @@ function patchXHR() {
       });
     }
 
-    return originalSend.apply(this, args as any);
+    return originalSend.apply(this, args);
   };
 }
 
@@ -207,7 +228,7 @@ function patchWebSocket() {
     }
   }
 
-  (window as any).WebSocket = AbbacchioWebSocket;
+  window.WebSocket = AbbacchioWebSocket;
 }
 
 export function startNetworkCapture(

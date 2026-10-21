@@ -11,6 +11,7 @@
  * warnings (`'message' handler took <N>ms`, `'requestAnimationFrame' handler took <N>ms`, etc.).
  */
 
+import { getChromeMemory } from './chrome-memory.js';
 import type { LogEntry } from './client.js';
 
 export interface PerfCaptureOptions {
@@ -54,6 +55,21 @@ interface EventTimingEntry extends PerformanceEntry {
   target?: Element | null;
 }
 
+/** Event Timing observer options; `durationThreshold` is missing from the DOM typings. */
+interface EventTimingObserverInit extends PerformanceObserverInit {
+  durationThreshold: number;
+}
+
+/** Result of the cross-origin-isolated `performance.measureUserAgentSpecificMemory()`. */
+interface UserAgentSpecificMemory {
+  bytes: number;
+  breakdown: unknown[];
+}
+
+interface PerformanceWithMemoryMeasurement extends Performance {
+  measureUserAgentSpecificMemory?: () => Promise<UserAgentSpecificMemory>;
+}
+
 let longTaskObserver: PerformanceObserver | null = null;
 let eventObserver: PerformanceObserver | null = null;
 let memoryIntervalId: ReturnType<typeof setInterval> | null = null;
@@ -86,6 +102,8 @@ export function startPerfCapture(
   if (options.captureLongTasks && supported.includes('longtask')) {
     try {
       longTaskObserver = new PerformanceObserver((list) => {
+        // SAFETY: this observer only subscribes to 'longtask', so every entry is a
+        // PerformanceLongTaskTiming; its `attribution` field is declared optional.
         for (const entry of list.getEntries() as LongTaskEntry[]) {
           try {
             const log = baseEntry(
@@ -121,6 +139,8 @@ export function startPerfCapture(
   if (options.captureSlowEvents && supported.includes('event')) {
     try {
       eventObserver = new PerformanceObserver((list) => {
+        // SAFETY: this observer only subscribes to 'event', so every entry is a
+        // PerformanceEventTiming; the extra fields are declared optional.
         for (const entry of list.getEntries() as EventTimingEntry[]) {
           try {
             const log = baseEntry(
@@ -148,11 +168,14 @@ export function startPerfCapture(
           } catch { /* never throw */ }
         }
       });
-      eventObserver.observe({
+
+      const init: EventTimingObserverInit = {
         type: 'event',
         buffered: true,
         durationThreshold: options.slowEventThresholdMs ?? 50,
-      } as PerformanceObserverInit & { durationThreshold: number });
+      };
+
+      eventObserver.observe(init);
     } catch { /* ignore */ }
   }
 
@@ -160,15 +183,18 @@ export function startPerfCapture(
     const intervalMs = options.memoryCaptureIntervalMs ?? 10000;
     memoryIntervalId = setInterval(async () => {
       try {
-        const perf = performance as any;
+        const memory = getChromeMemory();
+        // SAFETY: the method is declared optional and probed before it is called;
+        // the DOM typings simply do not include it yet.
+        const perf = performance as PerformanceWithMemoryMeasurement;
 
-        if (perf.memory) {
+        if (memory) {
           // Chromium non-standard API
           const log = baseEntry(options, 30, 'memory consumption snapshot', 'perf.memory');
           log.metrics = {
-            usedJSHeapSize: perf.memory.usedJSHeapSize,
-            totalJSHeapSize: perf.memory.totalJSHeapSize,
-            jsHeapSizeLimit: perf.memory.jsHeapSizeLimit,
+            usedJSHeapSize: memory.usedJSHeapSize,
+            totalJSHeapSize: memory.totalJSHeapSize,
+            jsHeapSizeLimit: memory.jsHeapSizeLimit,
           };
           onEntry(log);
         } else if (perf.measureUserAgentSpecificMemory) {

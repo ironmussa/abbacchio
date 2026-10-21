@@ -11,8 +11,12 @@ import {
   buildResourceAttributes,
   buildSpansPayload,
   endpointFromUrl,
+  isBoolean,
+  isNumber,
+  isString,
   postOtlp,
   resolveEndpoint,
+  type Attributes,
   type MetricRecord,
   type OtlpAnyValue,
   type OtlpKeyValue,
@@ -23,17 +27,18 @@ import {
 
 export type { MetricRecord, SpanRecord } from '@abbacchio/otlp-core';
 
-// oxlint-disable-next-line anti-slop/no-unknown-parameters -- converts arbitrary log attribute values to OTLP AnyValue
+// Attribute values are arbitrary by design; this is where they are decoded.
+// oxlint-disable-next-line anti-slop/no-unknown-parameters -- decoding boundary, see above
 function toOtlpAnyValue(val: unknown): OtlpAnyValue {
-  if (typeof val === 'string') {
+  if (isString(val)) {
     return { stringValue: val.length > 2000 ? val.substring(0, 2000) + '...[TRUNCATED]' : val };
   }
 
-  if (typeof val === 'number') {
+  if (isNumber(val)) {
     return Number.isInteger(val) ? { intValue: val } : { doubleValue: val };
   }
 
-  if (typeof val === 'boolean') return { boolValue: val };
+  if (isBoolean(val)) return { boolValue: val };
 
   if (val === null || val === undefined) return { stringValue: '' };
 
@@ -49,7 +54,7 @@ function toOtlpAnyValue(val: unknown): OtlpAnyValue {
   }
 }
 
-function toOtlpAttributes(obj: Record<string, unknown>): OtlpKeyValue[] {
+function toOtlpAttributes(obj: Attributes): OtlpKeyValue[] {
   const attrs: OtlpKeyValue[] = [];
 
   for (const [key, val] of Object.entries(obj)) {
@@ -124,17 +129,20 @@ export interface AbbacchioClientOptions {
   maxPointsPerSecond?: number;
 }
 
-export interface LogEntry {
+/** Error details on a log entry; extra fields are sent as-is. */
+export interface LogEntryError extends Attributes {
+  name?: string;
+  message?: string;
+  stack?: string;
+}
+
+/** A log record; fields beyond the named ones are sent as attributes. */
+export interface LogEntry extends Attributes {
   level: number;
   time: number;
   msg: string;
   name?: string;
-  error?: {
-    name?: string;
-    message?: string;
-    stack?: string;
-    [key: string]: unknown;
-  };
+  error?: LogEntryError;
   network?: {
     method?: string;
     url?: string;
@@ -152,7 +160,6 @@ export interface LogEntry {
     line?: number;
     column?: number;
   };
-  [key: string]: unknown;
 }
 
 /**
