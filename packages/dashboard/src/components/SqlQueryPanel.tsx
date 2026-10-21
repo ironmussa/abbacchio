@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Play, Loader2, Clock, AlertCircle, History, X } from 'lucide-react';
 import { tokenizeSql, type TokenType } from '@/lib/sql-tokenizer';
+import { isJsonContainer } from '@/lib/guards';
 
 const TOKEN_CLASSES: Record<TokenType, string> = {
   keyword: 'text-sql-keyword font-semibold',
@@ -210,7 +211,7 @@ export function SqlQueryPanel() {
 
                         const display = val === null
                           ? 'NULL'
-                          : typeof val === 'object'
+                          : isJsonContainer(val)
                             ? JSON.stringify(val)
                             : String(val);
 

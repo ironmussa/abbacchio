@@ -1,8 +1,9 @@
 import { useState, useCallback, useRef } from 'react';
+import type { JsonValue } from '../types';
 
 interface SqlQueryResult {
   columns: string[];
-  rows: Record<string, unknown>[];
+  rows: Record<string, JsonValue>[];
   rowCount: number;
   executionTimeMs: number;
 }

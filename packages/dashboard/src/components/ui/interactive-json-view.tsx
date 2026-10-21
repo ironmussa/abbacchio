@@ -8,9 +8,11 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from '@/components/ui/tooltip';
+import { isJsonContainer, isNumber, isString } from '@/lib/guards';
+import type { JsonObject, JsonValue } from '@/types';
 
 interface InteractiveJsonViewProps {
-  data: Record<string, unknown>;
+  data: JsonObject;
   /** Maximum number of entries to show before truncating (default: 50) */
   maxEntries?: number;
   /** Maximum depth to render before collapsing (default: 10) */
@@ -91,7 +93,7 @@ export function InteractiveJsonView({
 }
 
 interface JsonNodeProps {
-  value: unknown;
+  value: JsonValue;
   onCopy: (value: string, type: 'key' | 'value') => void;
   indent: number;
   depth: number;
@@ -201,16 +203,16 @@ function JsonCollection({
   );
 }
 
-function primitiveType(value: unknown): PrimitiveType | null {
+function primitiveType(value: string | number | boolean | null): PrimitiveType {
   if (value === null) return 'null';
 
-  const type = typeof value;
+  if (isString(value)) return 'string';
 
-  return type === 'boolean' || type === 'number' || type === 'string' ? type : null;
+  return isNumber(value) ? 'number' : 'boolean';
 }
 
 // Placeholder for a collection beyond the depth limit
-function collapsedSummary(value: unknown[] | Record<string, unknown>): string {
+function collapsedSummary(value: JsonValue[] | JsonObject): string {
   return Array.isArray(value) ? `[...${value.length} items]` : `{...${Object.keys(value).length} keys}`;
 }
 
@@ -255,10 +257,8 @@ const JsonNode = memo(function JsonNode({
   const comma = isLast ? '' : ',';
 
   // Primitives
-  const primitive = primitiveType(value);
-
-  if (primitive) {
-    return <PrimitiveValue value={value as string | number | boolean | null} onCopy={onCopy} comma={comma} type={primitive} />;
+  if (!isJsonContainer(value)) {
+    return <PrimitiveValue value={value} onCopy={onCopy} comma={comma} type={primitiveType(value)} />;
   }
 
   // Check depth limit
@@ -269,7 +269,7 @@ const JsonNode = memo(function JsonNode({
         onClick={() => setIsExpanded(!isExpanded)}
         title="Click to expand (depth limit reached)"
       >
-        {collapsedSummary(value as unknown[] | Record<string, unknown>)}{comma}
+        {collapsedSummary(value)}{comma}
       </span>
     );
   }
@@ -321,71 +321,66 @@ const JsonNode = memo(function JsonNode({
   }
 
   // Objects
-  if (typeof value === 'object') {
-    const entries = Object.entries(value as Record<string, unknown>);
+  const entries = Object.entries(value);
 
-    if (entries.length === 0) {
-      return <EmptyCollection text="{}" onCopy={onCopy} comma={comma} />;
-    }
-
-    const displayEntries = showAll ? entries : entries.slice(0, maxEntries);
-    const hiddenCount = entries.length - displayEntries.length;
-
-    return (
-      <JsonCollection
-        open="{"
-        close="}"
-        summary={`...${entries.length} keys`}
-        moreLabel="keys"
-        isExpanded={isExpanded}
-        onToggle={() => setIsExpanded(!isExpanded)}
-        hiddenCount={hiddenCount}
-        onShowAll={() => setShowAll(true)}
-        indentStr={indentStr}
-        comma={comma}
-        onClick={(e) => {
-          if ((e.target as HTMLElement).closest('[data-json-key], [data-json-value]')) {
-            return;
-          }
-
-          e.preventDefault();
-          e.stopPropagation();
-          onCopy(JSON.stringify(value, null, 2), 'value');
-        }}
-      >
-        {displayEntries.map(([key, val], i) => (
-          <span key={key}>
-            {indentStr}{'  '}
-            <span
-              data-json-key
-              className={`hover:bg-muted rounded px-0.5 cursor-pointer ${colorClasses.key}`}
-              onClick={(e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                onCopy(key, 'key');
-              }}
-            >
-              "{key}"
-            </span>
-            <span className={colorClasses.punctuation}>: </span>
-            <span data-json-value>
-              <JsonNode
-                value={val}
-                onCopy={onCopy}
-                indent={indent + 1}
-                depth={depth + 1}
-                maxEntries={maxEntries}
-                maxDepth={maxDepth}
-                isLast={i === displayEntries.length - 1 && hiddenCount === 0}
-              />
-            </span>
-            {'\n'}
-          </span>
-        ))}
-      </JsonCollection>
-    );
+  if (entries.length === 0) {
+    return <EmptyCollection text="{}" onCopy={onCopy} comma={comma} />;
   }
 
-  // Fallback for unknown types
-  return <span>{String(value)}{comma}</span>;
+  const displayEntries = showAll ? entries : entries.slice(0, maxEntries);
+  const hiddenCount = entries.length - displayEntries.length;
+
+  return (
+    <JsonCollection
+      open="{"
+      close="}"
+      summary={`...${entries.length} keys`}
+      moreLabel="keys"
+      isExpanded={isExpanded}
+      onToggle={() => setIsExpanded(!isExpanded)}
+      hiddenCount={hiddenCount}
+      onShowAll={() => setShowAll(true)}
+      indentStr={indentStr}
+      comma={comma}
+      onClick={(e) => {
+        if (e.target instanceof Element && e.target.closest('[data-json-key], [data-json-value]')) {
+          return;
+        }
+
+        e.preventDefault();
+        e.stopPropagation();
+        onCopy(JSON.stringify(value, null, 2), 'value');
+      }}
+    >
+      {displayEntries.map(([key, val], i) => (
+        <span key={key}>
+          {indentStr}{'  '}
+          <span
+            data-json-key
+            className={`hover:bg-muted rounded px-0.5 cursor-pointer ${colorClasses.key}`}
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              onCopy(key, 'key');
+            }}
+          >
+            "{key}"
+          </span>
+          <span className={colorClasses.punctuation}>: </span>
+          <span data-json-value>
+            <JsonNode
+              value={val}
+              onCopy={onCopy}
+              indent={indent + 1}
+              depth={depth + 1}
+              maxEntries={maxEntries}
+              maxDepth={maxDepth}
+              isLast={i === displayEntries.length - 1 && hiddenCount === 0}
+            />
+          </span>
+          {'\n'}
+        </span>
+      ))}
+    </JsonCollection>
+  );
 });

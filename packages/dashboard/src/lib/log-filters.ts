@@ -1,4 +1,4 @@
-import type { LogEntry, TimeRange } from '../types';
+import type { JsonObject, LogEntry, TimeRange } from '../types';
 import { TIME_RANGE_OPTIONS } from '../types';
 
 interface ClientFilters {
@@ -8,7 +8,7 @@ interface ClientFilters {
   caseSensitive: boolean;
 }
 
-type DataStringifier = (data: Record<string, unknown>) => string;
+type DataStringifier = (data: JsonObject) => string;
 
 /**
  * Predicate matching a log's message or data against the search, or null for an invalid regex (skip filtering)

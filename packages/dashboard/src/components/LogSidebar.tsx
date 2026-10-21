@@ -23,7 +23,7 @@ interface LevelCounts {
   fatal: number;
 }
 
-type NamespaceCounts = Record<string, number>;
+type NamespaceCounts = Map<string, number>;
 
 interface LogSidebarProps {
   levelFilters: FilterLevels;
@@ -160,7 +160,7 @@ export function LogSidebar({
             </div>
             {availableNamespaces.map((namespace) => {
               const isChecked = namespaceFilters.includes(namespace);
-              const count = namespaceCounts[namespace] ?? 0;
+              const count = namespaceCounts.get(namespace) ?? 0;
               const serverCount = isPartial ? serverNamespaceCounts?.[namespace] : undefined;
 
               return (

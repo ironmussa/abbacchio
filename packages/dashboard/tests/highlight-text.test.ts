@@ -1,16 +1,19 @@
 import { describe, it, expect } from 'bun:test';
-import type { ReactElement } from 'react';
+import { isValidElement, type ReactNode } from 'react';
 import { highlightText } from '../src/lib/highlight-text';
 
-type Mark = ReactElement<{ className: string; children: string }>;
+interface MarkProps {
+  className: string;
+  children: string;
+}
 
 // Flatten the result to its segments: plain strings and `[mark key, text]` pairs
-const segments = (node: unknown) => {
+const segments = (node: ReactNode) => {
   if (!Array.isArray(node)) return node;
 
   return node.map((part) => {
-    if (typeof part === 'string') return part;
-    const mark = part as Mark;
+    if (!isValidElement<MarkProps>(part)) return part;
+    const mark = part;
     expect(mark.type).toBe('mark');
     expect(mark.props.className).toBe('search-highlight');
 

@@ -1,3 +1,10 @@
+/** Any value that survives a JSON round trip: the shape of log `data` payloads from the API */
+export type JsonValue = string | number | boolean | null | JsonValue[] | JsonObject;
+
+export interface JsonObject {
+  [key: string]: JsonValue;
+}
+
 export type LogLevelLabel = 'trace' | 'debug' | 'info' | 'warn' | 'error' | 'fatal';
 
 export interface LogEntry {
@@ -9,7 +16,7 @@ export interface LogEntry {
   namespace?: string;
   /** Channel/app identifier for multi-app support */
   channel: string;
-  data: Record<string, unknown>;
+  data: JsonObject;
   /** Self-declared emitter label (e.g. hostname or service name) */
   source?: string;
   /** Self-declared unique id of the emitting process/instance */
@@ -43,11 +50,13 @@ export interface TraceSpan {
   };
 }
 
+export type MetricType = 'Sum' | 'Gauge' | 'Histogram';
+
 export interface MetricDataPoint {
   name: string;
   description?: string;
   unit?: string;
-  type: 'Sum' | 'Gauge' | 'Histogram';
+  type: MetricType;
   channel: string;
   timeUnixNano: number;
   value: number;

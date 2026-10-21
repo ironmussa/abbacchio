@@ -9,7 +9,7 @@ import {
   DialogFooter,
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
-import { FileJson, FileSpreadsheet, Database, Download, Check } from 'lucide-react';
+import { FileJson, FileSpreadsheet, Database, Download, Check, type LucideIcon } from 'lucide-react';
 import type { ExportFormat } from '@/lib/format-logs';
 import { cn } from '@/lib/utils';
 
@@ -19,6 +19,13 @@ interface ExportDialogProps {
   onExport: (format: ExportFormat) => void;
   logCount: number;
   channelName: string;
+}
+
+interface FormatOption {
+  value: ExportFormat;
+  icon: LucideIcon;
+  label: string;
+  description: string;
 }
 
 export function ExportDialog({
@@ -37,21 +44,21 @@ export function ExportDialog({
     onOpenChange(false);
   };
 
-  const formatOptions = [
+  const formatOptions: FormatOption[] = [
     {
-      value: 'json' as ExportFormat,
+      value: 'json',
       icon: FileJson,
       label: t('export.formats.json.label'),
       description: t('export.formats.json.description'),
     },
     {
-      value: 'csv' as ExportFormat,
+      value: 'csv',
       icon: FileSpreadsheet,
       label: t('export.formats.csv.label'),
       description: t('export.formats.csv.description'),
     },
     {
-      value: 'sql' as ExportFormat,
+      value: 'sql',
       icon: Database,
       label: t('export.formats.sql.label'),
       description: t('export.formats.sql.description'),
