@@ -1,0 +1,53 @@
+"$schema" = "https://raw.githubusercontent.com/fallow-rs/fallow/main/schema.json"
+
+entry = [
+  # Standalone scripts run directly with bun/node, not imported from anywhere.
+  "scripts/**/*.{ts,js}",
+  # Ambient i18next module augmentation, picked up by tsconfig, never imported.
+  "packages/dashboard/src/i18n/types.ts",
+]
+
+# Published to npm: their exported API (including class members such as
+# AbbacchioClient.enable/disable) is consumed by apps outside this repo.
+publicPackages = [
+  "@abbacchio/transport",
+  "@abbacchio/browser-transport",
+]
+
+ignorePatterns = [
+  # Agent skills, not project source.
+  ".agents/**",
+  # Vendored anti-slop Oxlint plugin, loaded by .oxlintrc.json.
+  "tools/oxlint/anti-slop/**",
+]
+
+ignoreDependencies = [
+  # CLI used by the agent gate hooks, never imported.
+  "fallow",
+  # The scripts/js smoke tests import the published package from npm.
+  "@abbacchio/transport",
+  # Used by the vendored anti-slop plugin, which is ignored above.
+  "@oxlint/plugins",
+]
+
+[rules]
+# No architecture boundaries or rule packs are configured yet.
+"boundary-violation" = "off"
+"policy-violation" = "off"
+# Opt-in API-hygiene check; type-aware mode would otherwise report it.
+"private-type-leaks" = "off"
+
+# Services are reached through getters like getDatabase(), so the syntactic
+# pass cannot see their method calls and reports them as unused members.
+[typeAware]
+enabled = true
+
+# Existing complexity and duplication debt is baselined, so the gate only
+# fails on findings a change introduces. Refresh with `fallow <health|dupes>
+# --no-package-baselines --save-baseline .fallow-baselines/<analysis>-baseline.json`.
+# Dead code needs no baseline: the new-only gate already diffs it against the
+# base branch, and a whole-project type-aware baseline is not comparable with
+# the audit's changed-files scope.
+[audit]
+healthBaseline = ".fallow-baselines/health-baseline.json"
+dupesBaseline = ".fallow-baselines/dupes-baseline.json"

@@ -43,6 +43,7 @@
     "@types/bunyan": "^1.8.11",
     "bunyan": "^1.8.15",
     "concurrently": "^9.2.1",
+    "fallow": "^3.34.1",
     "oxlint": "1.89.0",
     "pino": "^10.3.1",
     "typescript": "^5.9.3",
