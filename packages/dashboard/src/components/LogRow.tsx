@@ -7,7 +7,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from '@/components/ui/tooltip';
-import { Lock, AlertTriangle, Check, Copy, ShieldCheck } from 'lucide-react';
+import { Check, Copy, ShieldCheck } from 'lucide-react';
 import { toast } from 'sonner';
 import { highlightText } from '@/lib/highlight-text';
 
@@ -174,26 +174,6 @@ function highlightData(
 }
 
 /**
- * Lock icon shown in place of a cell's content when a log is encrypted (or failed to decrypt)
- */
-function EncryptedCellIcon({ decryptionFailed }: { decryptionFailed?: boolean }) {
-  const { t } = useTranslation('logs');
-
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <span className={`inline-flex items-center ${decryptionFailed ? 'text-destructive' : 'text-yellow-500'}`}>
-          <Lock className="w-4 h-4" />
-        </span>
-      </TooltipTrigger>
-      <TooltipContent>
-        {decryptionFailed ? t('encryption.decryptionFailed') : t('encryption.encrypted')}
-      </TooltipContent>
-    </Tooltip>
-  );
-}
-
-/**
  * Whether a regex search finds a non-empty match in `text` (invalid regex never matches)
  */
 function regexMatchesNonEmpty(text: string, query: string, caseSensitive: boolean): boolean {
@@ -210,13 +190,11 @@ function regexMatchesNonEmpty(text: string, query: string, caseSensitive: boolea
 }
 
 /**
- * Row styling based on encryption state, new status, and selection
+ * Row styling based on new status and selection
  */
-function rowClassName(isEncrypted: boolean | undefined, decryptionFailed: boolean | undefined, isNew: boolean, isSelected: boolean): string {
+function rowClassName(isNew: boolean, isSelected: boolean): string {
   return [
     'border-b border-border hover:bg-muted/50 transition-colors select-none',
-    decryptionFailed ? 'bg-destructive/5' : '',
-    isEncrypted ? 'bg-yellow-500/5' : '',
     isNew ? 'animate-highlight' : '',
     isSelected ? 'bg-primary/10' : '',
   ].filter(Boolean).join(' ');
@@ -257,56 +235,6 @@ function SourceCell({ log }: { log: LogEntry }) {
   );
 }
 
-interface MessageCellProps {
-  log: LogEntry;
-  isEncrypted: boolean | undefined;
-  decryptionFailed: boolean | undefined;
-  highlightedMsg: React.ReactNode;
-}
-
-/**
- * Message cell: the highlighted message, or the encrypted placeholder with a warning icon
- */
-function MessageCell({ log, isEncrypted, decryptionFailed, highlightedMsg }: MessageCellProps) {
-  const { t } = useTranslation('logs');
-
-  if (!isEncrypted && !decryptionFailed) {
-    return (
-      <CopyableCell value={log.msg} className="w-full">
-        <span className="truncate">{highlightedMsg}</span>
-      </CopyableCell>
-    );
-  }
-
-  return (
-    <>
-      {isEncrypted && (
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <span className="inline-flex items-center gap-1 text-yellow-500 flex-shrink-0">
-              <Lock className="w-4 h-4" />
-            </span>
-          </TooltipTrigger>
-          <TooltipContent>{t('encryption.enterKeyToDecrypt')}</TooltipContent>
-        </Tooltip>
-      )}
-      {decryptionFailed && (
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <span className="inline-flex items-center gap-1 text-destructive flex-shrink-0">
-              <AlertTriangle className="w-4 h-4" />
-            </span>
-          </TooltipTrigger>
-          <TooltipContent>{t('encryption.checkYourKey')}</TooltipContent>
-        </Tooltip>
-      )}
-      <span className={`truncate ${decryptionFailed ? 'text-destructive' : 'text-yellow-400 italic'}`}>
-        {highlightedMsg}
-      </span>
-    </>
-  );
-}
-
 export const LogRow = memo(function LogRow({
   log,
   showChannel = false,
@@ -319,9 +247,6 @@ export const LogRow = memo(function LogRow({
   onDataClick,
 }: LogRowProps) {
   const showData = hasData(log.data);
-  const isEncrypted = log.encrypted && !log.decryptionFailed;
-  const decryptionFailed = log.decryptionFailed;
-  const isLocked = isEncrypted || decryptionFailed;
   const formattedTime = formatDateTime(log.time);
   const dataString = useMemo(() => JSON.stringify(log.data), [log.data]);
 
@@ -365,7 +290,7 @@ export const LogRow = memo(function LogRow({
   }, [onSelect, log.id]);
 
   return (
-    <div className={rowClassName(isEncrypted, decryptionFailed, isNew, isSelected)}>
+    <div className={rowClassName(isNew, isSelected)}>
       {/* Main row */}
       <div className="flex items-center text-sm">
         {/* Selection area */}
@@ -390,13 +315,9 @@ export const LogRow = memo(function LogRow({
             </span>
           </CopyableCell>
 
-          {/* Level - show lock icon for encrypted logs since actual level is unknown */}
+          {/* Level */}
           <div className="w-16 flex-shrink-0">
-            {isLocked ? (
-              <EncryptedCellIcon decryptionFailed={decryptionFailed} />
-            ) : (
-              <LevelBadge level={log.levelLabel} highlight={levelMatchesSearch} />
-            )}
+            <LevelBadge level={log.levelLabel} highlight={levelMatchesSearch} />
           </div>
 
           {/* Channel (only shown when multiple channels exist) */}
@@ -406,16 +327,12 @@ export const LogRow = memo(function LogRow({
             </CopyableCell>
           )}
 
-          {/* Namespace - show lock icon for encrypted logs */}
+          {/* Namespace */}
           <div className="w-28 flex-shrink-0 font-mono text-xs">
-            {isLocked ? (
-              <EncryptedCellIcon decryptionFailed={decryptionFailed} />
-            ) : (
-              log.namespace && (
-                <CopyableCell value={log.namespace} className="w-full">
-                  <span className="text-muted-foreground truncate block">{highlightedNamespace}</span>
-                </CopyableCell>
-              )
+            {log.namespace && (
+              <CopyableCell value={log.namespace} className="w-full">
+                <span className="text-muted-foreground truncate block">{highlightedNamespace}</span>
+              </CopyableCell>
             )}
           </div>
 
@@ -426,23 +343,18 @@ export const LogRow = memo(function LogRow({
 
           {/* Message */}
           <div className="w-96 flex-shrink-0 text-foreground font-mono text-xs min-w-0">
-            <MessageCell
-              log={log}
-              isEncrypted={isEncrypted}
-              decryptionFailed={decryptionFailed}
-              highlightedMsg={highlightedMsg}
-            />
+            <CopyableCell value={log.msg} className="w-full">
+              <span className="truncate">{highlightedMsg}</span>
+            </CopyableCell>
           </div>
 
           {/* Data column */}
           <div className="flex-1 font-mono text-xs text-muted-foreground min-w-0">
-            {isLocked ? (
-              <EncryptedCellIcon decryptionFailed={decryptionFailed} />
-            ) : showData ? (
+            {showData && (
               <CopyableCell value={dataString} className="w-full">
                 <span className="truncate block">{highlightedData}</span>
               </CopyableCell>
-            ) : null}
+            )}
           </div>
         </div>
       </div>

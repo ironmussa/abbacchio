@@ -43,7 +43,6 @@
     "useRegex": "Use regular expression",
     "regexError": "Invalid regex: {{error}}",
     "clearFilters": "Clear filters",
-    "manageKey": "Manage encryption key",
     "copyLink": "Copy link",
     "enablePersistence": "Enable persistence",
     "disablePersistence": "Disable persistence",

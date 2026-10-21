@@ -139,16 +139,13 @@ function getRegexError(useRegex: boolean, searchQuery: string): string | null {
   }
 }
 
-// The command palette expects the richer channel shape of the encrypted-channel era
+// The command palette shows each channel with a connection status
 function toPaletteChannels(channels: Array<{ name: string }>) {
   return channels.map(ch => ({
     id: ch.name,
     name: ch.name,
-    secretKey: '',
     isConnected: true,
     isConnecting: false,
-    connectionError: null,
-    hasEncryptedLogs: false,
   }));
 }
 

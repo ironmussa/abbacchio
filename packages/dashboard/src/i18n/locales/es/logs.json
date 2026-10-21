@@ -3,15 +3,13 @@
     "welcome": {
       "title": "Bienvenido a Abbacchio",
       "subtitle": "Visor de logs en tiempo real para cualquier aplicación",
-      "description": "Abbacchio es un poderoso visor de logs en tiempo real con soporte oficial para Node.js (Pino, Winston) y Python, además de cualquier lenguaje o herramienta que pueda enviar peticiones HTTP. Transmite logs desde tus aplicaciones instantáneamente con cifrado de extremo a extremo opcional.",
+      "description": "Abbacchio es un poderoso visor de logs en tiempo real con soporte oficial para Node.js (Pino, Winston) y Python, además de cualquier lenguaje o herramienta que pueda enviar peticiones HTTP. Transmite logs desde tus aplicaciones instantáneamente.",
       "features": {
         "title": "Características Principales",
         "realtime": "Transmisión en tiempo real",
         "realtimeDesc": "Ve los logs en el instante en que se emiten",
         "multiChannel": "Soporte multi-canal",
         "multiChannelDesc": "Monitorea múltiples apps a la vez",
-        "encryption": "Cifrado de extremo a extremo",
-        "encryptionDesc": "Mantén los datos sensibles seguros",
         "filtering": "Filtrado avanzado",
         "filteringDesc": "Busca, filtra por nivel y namespace"
       },
@@ -52,14 +50,6 @@
     "nextPage": "Página siguiente",
     "lastPage": "Última página"
   },
-  "encryption": {
-    "encrypted": "Cifrado",
-    "notEncrypted": "Sin cifrar",
-    "encryptedAtSource": "Cifrado en origen",
-    "decryptionFailed": "Descifrado fallido",
-    "enterKeyToDecrypt": "Cifrado - Ingresa clave para descifrar",
-    "checkYourKey": "Descifrado fallido - Verifica tu clave"
-  },
   "tooltips": {
     "copyJson": "Copiar JSON"
   },
@@ -82,7 +72,6 @@
     "linkCopied": "Enlace copiado al portapapeles",
     "disconnected": "Desconectado de {{channel}}",
     "connected": "Conectado al canal: {{channel}}",
-    "keyUpdated": "Clave de cifrado actualizada",
     "logsDeleted": "Todos los logs han sido eliminados",
     "deleteError": "Error al eliminar logs",
     "invalidKeyFormat": "Formato de clave inválido",

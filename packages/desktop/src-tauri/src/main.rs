@@ -26,8 +26,6 @@ fn main() {
             database::get_namespace_counts,
             database::get_level_counts,
             database::get_database_stats,
-            database::has_encrypted_logs,
-            database::get_logs_needing_decryption,
             database::get_hourly_log_counts,
             database::get_log_time_range,
             database::get_log_index_by_time,

@@ -3,15 +3,13 @@
     "welcome": {
       "title": "Welcome to Abbacchio",
       "subtitle": "Real-time log viewer for any application",
-      "description": "Abbacchio is a powerful real-time log viewer with official support for Node.js (Pino, Winston) and Python, plus any language or tool that can send HTTP requests. Stream logs from your applications instantly with optional end-to-end encryption.",
+      "description": "Abbacchio is a powerful real-time log viewer with official support for Node.js (Pino, Winston) and Python, plus any language or tool that can send HTTP requests. Stream logs from your applications instantly.",
       "features": {
         "title": "Key Features",
         "realtime": "Real-time streaming",
         "realtimeDesc": "See logs the instant they're emitted",
         "multiChannel": "Multi-channel support",
         "multiChannelDesc": "Monitor multiple apps at once",
-        "encryption": "End-to-end encryption",
-        "encryptionDesc": "Keep sensitive data secure",
         "filtering": "Advanced filtering",
         "filteringDesc": "Search, filter by level & namespace"
       },
@@ -52,14 +50,6 @@
     "nextPage": "Next page",
     "lastPage": "Last page"
   },
-  "encryption": {
-    "encrypted": "Encrypted",
-    "notEncrypted": "Not encrypted",
-    "encryptedAtSource": "Encrypted at source",
-    "decryptionFailed": "Decryption failed",
-    "enterKeyToDecrypt": "Encrypted - Enter key to decrypt",
-    "checkYourKey": "Decryption failed - Check your key"
-  },
   "tooltips": {
     "copyJson": "Copy JSON"
   },
@@ -82,7 +72,6 @@
     "linkCopied": "Link copied to clipboard",
     "disconnected": "Disconnected from {{channel}}",
     "connected": "Connected to channel: {{channel}}",
-    "keyUpdated": "Encryption key updated",
     "logsDeleted": "All logs have been deleted",
     "deleteError": "Failed to delete logs",
     "invalidKeyFormat": "Invalid key format",

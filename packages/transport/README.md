@@ -109,7 +109,6 @@ stream.setNamespace("worker");
 | `channel`   | string  | `default`                        | Channel name for multi-app support             |
 | `namespace` | string  | -                                | Default namespace (overridden by per-log values)|
 | `enabled`   | boolean | `true`                           | Whether to send logs to the server             |
-| `secretKey` | string  | -                                | Encryption key (enables E2E encryption)        |
 | `batchSize` | number  | `10`                             | Send batch when this many logs accumulate      |
 | `interval`  | number  | `1000`                           | Send batch after this many ms                  |
 | `headers`   | object  | `{}`                             | Additional HTTP headers                        |
@@ -133,21 +132,6 @@ logger.child({ name: "db" }).info("query");     // namespace = "db" (overrides)
 ### Enabled Toggle
 
 Set `enabled: false` to prevent logs from being sent to the server. Logs are silently dropped (not buffered). All transports expose `enable()`, `disable()`, and `isEnabled()` methods for runtime control.
-
-## End-to-End Encryption
-
-Add `secretKey` to encrypt logs before sending:
-
-```typescript
-{
-  target: "@abbacchio/transport/transports/pino",
-  options: {
-    url: "http://localhost:4000/api/logs",
-    channel: "my-app",
-    secretKey: process.env.LOG_SECRET_KEY,
-  },
-}
-```
 
 ## License
 
