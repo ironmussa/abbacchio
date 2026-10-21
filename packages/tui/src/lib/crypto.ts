@@ -17,7 +17,7 @@ function deriveKey(password: string, salt: Buffer): Buffer {
  * Decrypt data encrypted with AES-256-GCM
  * Expects base64 encoded string: salt + iv + authTag + ciphertext
  */
-export function decrypt(encryptedData: string, secretKey: string): string {
+function decrypt(encryptedData: string, secretKey: string): string {
   const combined = Buffer.from(encryptedData, 'base64');
 
   // Extract components
@@ -41,15 +41,6 @@ export function decrypt(encryptedData: string, secretKey: string): string {
   ]);
 
   return decrypted.toString('utf8');
-}
-
-/**
- * Decrypt an encrypted log entry
- */
-export function decryptLog<T = unknown>(encryptedLog: { encrypted: string }, secretKey: string): T {
-  const jsonStr = decrypt(encryptedLog.encrypted, secretKey);
-
-  return JSON.parse(jsonStr);
 }
 
 /**

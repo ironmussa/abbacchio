@@ -150,10 +150,3 @@ export function deleteChannel(name: string): void {
   data.channels = data.channels.filter(ch => ch.name !== name);
   saveStorage(data);
 }
-
-/**
- * Clear the cache (useful for testing)
- */
-export function clearCache(): void {
-  cache = null;
-}
