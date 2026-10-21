@@ -6,7 +6,7 @@
         "count": 1
       },
       "crap_moderate": {
-        "count": 3
+        "count": 4
       }
     },
     "packages/api/src/lib/log-buffer.ts": {
@@ -30,12 +30,6 @@
       }
     },
     "packages/browser-transport/src/console.ts": {
-      "complexity_high": {
-        "count": 1
-      },
-      "crap_high": {
-        "count": 1
-      },
       "crap_moderate": {
         "count": 2
       }
@@ -157,13 +151,7 @@
       }
     },
     "packages/dashboard/src/components/ui/interactive-json-view.tsx": {
-      "complexity_critical": {
-        "count": 1
-      },
-      "crap_critical": {
-        "count": 1
-      },
-      "crap_moderate": {
+      "crap_high": {
         "count": 1
       }
     },
@@ -215,7 +203,7 @@
         "count": 2
       },
       "crap_moderate": {
-        "count": 1
+        "count": 2
       }
     },
     "packages/transport/src/client.ts": {
@@ -245,11 +233,6 @@
         "count": 1
       }
     },
-    "packages/tui/src/components/FilterBar.tsx": {
-      "crap_moderate": {
-        "count": 1
-      }
-    },
     "packages/tui/src/components/LogList.tsx": {
       "crap_moderate": {
         "count": 1
@@ -273,6 +256,9 @@
         "count": 1
       },
       "crap_high": {
+        "count": 1
+      },
+      "crap_moderate": {
         "count": 1
       }
     },
@@ -320,18 +306,21 @@
   "runtime_coverage_findings": [],
   "target_keys": [
     "packages/api/src/routes/logs.handlers.ts:hidden coupling",
-    "packages/browser-transport/src/client.ts:hidden coupling",
     "packages/transport/src/client.ts:hidden coupling",
+    "packages/browser-transport/src/client.ts:hidden coupling",
     "packages/api/src/server.ts:hidden coupling",
-    "packages/api/src/middleware/rate-limiter.ts:hidden coupling",
+    "packages/transport/src/transports/bunyan.ts:hidden coupling",
+    "packages/transport/src/transports/winston.ts:hidden coupling",
+    "packages/transport/src/transports/pino.ts:hidden coupling",
     "packages/dashboard/src/components/LogRow.tsx:hidden coupling",
+    "packages/api/src/middleware/rate-limiter.ts:hidden coupling",
     "packages/dashboard/src/components/LogViewer.tsx:complexity",
-    "packages/dashboard/src/hooks/usePolling.ts:complexity",
     "packages/dashboard/src/components/FilterBar.tsx:hidden coupling",
     "scripts/js/test-npm-package-winston.ts:hidden coupling",
+    "packages/dashboard/src/hooks/usePolling.ts:complexity",
     "scripts/js/insert-test-logs-winston.ts:hidden coupling",
-    "scripts/js/insert-test-logs-bunyan.ts:hidden coupling",
     "scripts/js/insert-test-logs-pino.ts:hidden coupling",
+    "scripts/js/insert-test-logs-bunyan.ts:hidden coupling",
     "scripts/js/test-npm-package-bunyan.ts:hidden coupling"
   ]
 }
