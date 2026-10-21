@@ -100,6 +100,8 @@ interface JsonNodeProps {
   isLast?: boolean;
 }
 
+type PrimitiveType = 'string' | 'number' | 'boolean' | 'null';
+
 // Memoized primitive value renderer
 const PrimitiveValue = memo(function PrimitiveValue({
   value,
@@ -110,7 +112,7 @@ const PrimitiveValue = memo(function PrimitiveValue({
   value: string | number | boolean | null;
   onCopy: (value: string, type: 'key' | 'value') => void;
   comma: string;
-  type: 'string' | 'number' | 'boolean' | 'null';
+  type: PrimitiveType;
 }) {
   const colorClass = colorClasses[type];
   const displayValue = type === 'string' ? `"${value}"` : String(value);
@@ -199,6 +201,43 @@ function JsonCollection({
   );
 }
 
+function primitiveType(value: unknown): PrimitiveType | null {
+  if (value === null) return 'null';
+
+  const type = typeof value;
+
+  return type === 'boolean' || type === 'number' || type === 'string' ? type : null;
+}
+
+// Placeholder for a collection beyond the depth limit
+function collapsedSummary(value: object): string {
+  return Array.isArray(value) ? `[...${value.length} items]` : `{...${Object.keys(value).length} keys}`;
+}
+
+// Empty array/object: click copies the literal
+function EmptyCollection({
+  text,
+  onCopy,
+  comma,
+}: {
+  text: '[]' | '{}';
+  onCopy: (value: string, type: 'key' | 'value') => void;
+  comma: string;
+}) {
+  return (
+    <span
+      className={`hover:bg-muted rounded px-0.5 cursor-pointer ${colorClasses.bracket}`}
+      onClick={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        onCopy(text, 'value');
+      }}
+    >
+      {text}{comma}
+    </span>
+  );
+}
+
 // Memoized JSON node component
 const JsonNode = memo(function JsonNode({
   value,
@@ -216,20 +255,10 @@ const JsonNode = memo(function JsonNode({
   const comma = isLast ? '' : ',';
 
   // Primitives
-  if (value === null) {
-    return <PrimitiveValue value={null} onCopy={onCopy} comma={comma} type="null" />;
-  }
+  const primitive = primitiveType(value);
 
-  if (typeof value === 'boolean') {
-    return <PrimitiveValue value={value} onCopy={onCopy} comma={comma} type="boolean" />;
-  }
-
-  if (typeof value === 'number') {
-    return <PrimitiveValue value={value} onCopy={onCopy} comma={comma} type="number" />;
-  }
-
-  if (typeof value === 'string') {
-    return <PrimitiveValue value={value} onCopy={onCopy} comma={comma} type="string" />;
+  if (primitive) {
+    return <PrimitiveValue value={value as string | number | boolean | null} onCopy={onCopy} comma={comma} type={primitive} />;
   }
 
   // Check depth limit
@@ -240,7 +269,7 @@ const JsonNode = memo(function JsonNode({
         onClick={() => setIsExpanded(!isExpanded)}
         title="Click to expand (depth limit reached)"
       >
-        {Array.isArray(value) ? `[...${value.length} items]` : `{...${Object.keys(value as object).length} keys}`}{comma}
+        {collapsedSummary(value as object)}{comma}
       </span>
     );
   }
@@ -248,18 +277,7 @@ const JsonNode = memo(function JsonNode({
   // Arrays
   if (Array.isArray(value)) {
     if (value.length === 0) {
-      return (
-        <span
-          className={`hover:bg-muted rounded px-0.5 cursor-pointer ${colorClasses.bracket}`}
-          onClick={(e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            onCopy('[]', 'value');
-          }}
-        >
-          []{comma}
-        </span>
-      );
+      return <EmptyCollection text="[]" onCopy={onCopy} comma={comma} />;
     }
 
     const displayItems = showAll ? value : value.slice(0, maxEntries);
@@ -307,18 +325,7 @@ const JsonNode = memo(function JsonNode({
     const entries = Object.entries(value as Record<string, unknown>);
 
     if (entries.length === 0) {
-      return (
-        <span
-          className={`hover:bg-muted rounded px-0.5 cursor-pointer ${colorClasses.bracket}`}
-          onClick={(e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            onCopy('{}', 'value');
-          }}
-        >
-          {'{}'}{comma}
-        </span>
-      );
+      return <EmptyCollection text="{}" onCopy={onCopy} comma={comma} />;
     }
 
     const displayEntries = showAll ? entries : entries.slice(0, maxEntries);
