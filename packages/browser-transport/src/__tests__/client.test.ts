@@ -70,4 +70,15 @@ describe('AbbacchioClient delivery', () => {
     window.dispatchEvent(new Event('pagehide'));
     expect(calls).toHaveLength(0);
   });
+
+  it('sends the logger name as an attribute, which the API uses as the namespace', async () => {
+    const client = new AbbacchioClient({ endpoint: 'http://test:4002', maxPointsPerSecond: 0 });
+
+    client.add({ level: 30, msg: 'hello', name: 'checkout' });
+    await client.close();
+
+    const record = JSON.parse(calls[0].init.body as string).resourceLogs[0].scopeLogs[0].logRecords[0];
+
+    expect(record.attributes).toContainEqual({ key: 'name', value: { stringValue: 'checkout' } });
+  });
 });
