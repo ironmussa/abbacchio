@@ -60,8 +60,8 @@ interface SpanRow {
   span_id: string;
   parent_span_id: string | null;
   name: string;
-  start_time_unix_nano: string | number | null;
-  end_time_unix_nano: string | number | null;
+  start_time_ms: number;
+  end_time_ms: number;
   channel: string;
   attributes: string | null;
   status_code: number | null;
@@ -163,17 +163,8 @@ function rowToSpanEntry(row: SpanRow): SpanEntry {
     spanId: row.span_id,
     parentSpanId: row.parent_span_id || undefined,
     name: row.name,
-    // The API server stores milliseconds; older databases stored nanoseconds.
-    startTimeMs: row.start_time_ms !== undefined
-      ? Number(row.start_time_ms)
-      : Math.floor(Number(BigInt(String(row.start_time_unix_nano || '0')) / 1_000_000n)),
-    endTimeMs: row.end_time_ms !== undefined
-      ? Number(row.end_time_ms)
-      : Math.floor(Number(BigInt(String(row.end_time_unix_nano || '0')) / 1_000_000n)),
-    // Exact fractional duration when the API server stored it.
-    durationMs: row.duration_ms ?? (row.end_time_ms !== undefined
-      ? Number(row.end_time_ms) - Number(row.start_time_ms)
-      : Number(BigInt(String(row.end_time_unix_nano || '0')) - BigInt(String(row.start_time_unix_nano || '0'))) / 1_000_000),
+    startTimeMs: row.start_time_ms,
+    endTimeMs: row.end_time_ms,
     channel: row.channel,
     attributes: JSON.parse(row.attributes || '{}'),
     statusCode: row.status_code !== null ? row.status_code : undefined,
@@ -392,7 +383,7 @@ function getTrace(traceId: string): TraceResult {
   if (!db) return { spans: [], logs: [] };
 
   try {
-    const spans = db.prepare<[string], SpanRow>('SELECT * FROM traces WHERE trace_id = ? ORDER BY start_time_unix_nano').all(traceId).map(rowToSpanEntry);
+    const spans = db.prepare<[string], SpanRow>('SELECT * FROM traces WHERE trace_id = ? ORDER BY start_time_ms').all(traceId).map(rowToSpanEntry);
     const logs = db.prepare<[string], LogRow>('SELECT * FROM logs WHERE trace_id = ? ORDER BY time').all(traceId).map(rowToLogEntry);
 
     return { spans, logs };
@@ -414,7 +405,7 @@ function searchSpans(params: SearchSpansParams): SpanEntry[] {
 
     if (params.errorOnly) { sql += ' AND status_code = 2'; } // 2 = Error in OTLP
 
-    sql += ` ORDER BY ${spanTimeColumn(db)} DESC LIMIT ?`;
+    sql += ' ORDER BY start_time_ms DESC LIMIT ?';
     sqlParams.push(params.limit || 50);
 
     return db.prepare<(string | number)[], SpanRow>(sql).all(...sqlParams).map(rowToSpanEntry);
