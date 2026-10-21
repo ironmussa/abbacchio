@@ -1,4 +1,10 @@
-import { isString } from "@abbacchio/otlp-core";
+import {
+  CONSOLE_LEVELS,
+  CONSOLE_METHODS,
+  bindConsole,
+  isString,
+  type ConsoleMethod,
+} from "@abbacchio/otlp-core";
 
 import { AbbacchioClient, type AbbacchioClientOptions } from "../client.js";
 
@@ -9,25 +15,7 @@ export interface ConsoleInterceptorOptions extends AbbacchioClientOptions {
   passthrough?: boolean;
 }
 
-const CONSOLE_METHODS = ["log", "info", "warn", "error", "debug"] as const;
-
-type ConsoleMethod = (typeof CONSOLE_METHODS)[number];
-
-const methodToLevel: Record<ConsoleMethod, number> = {
-  debug: 20,
-  log: 30,
-  info: 30,
-  warn: 40,
-  error: 50,
-};
-
-const originalConsole: Record<ConsoleMethod, (...args: unknown[]) => void> = {
-  log: console.log.bind(console),
-  info: console.info.bind(console),
-  warn: console.warn.bind(console),
-  error: console.error.bind(console),
-  debug: console.debug.bind(console),
-};
+const originalConsole = bindConsole();
 
 let activeClient: AbbacchioClient | null = null;
 
@@ -54,7 +42,7 @@ function createInterceptedMethod(
 ): (...args: unknown[]) => void {
   return (...args: unknown[]) => {
     const log = {
-      level: methodToLevel[method],
+      level: CONSOLE_LEVELS[method],
       msg: formatArgs(args),
       time: Date.now(),
       method,

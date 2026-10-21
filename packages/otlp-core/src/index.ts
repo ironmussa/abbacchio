@@ -30,6 +30,10 @@ export type {
 
 export { isBoolean, isNumber, isString } from './guards.js';
 
+export { CONSOLE_LEVELS, CONSOLE_METHODS, bindConsole } from './console.js';
+
+export type { ConsoleFn, ConsoleMethod } from './console.js';
+
 export { FlowControl } from './flow-control.js';
 
 export type { FlowControlOptions } from './flow-control.js';

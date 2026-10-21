@@ -3,7 +3,15 @@
  * Intercepts console.log, console.error, etc. and sends them via OTLP
  */
 
-import { isNumber, isString, type Attributes } from '@abbacchio/otlp-core';
+import {
+  CONSOLE_LEVELS,
+  CONSOLE_METHODS,
+  bindConsole,
+  isNumber,
+  isString,
+  type Attributes,
+  type ConsoleMethod,
+} from '@abbacchio/otlp-core';
 import { AbbacchioClient, type AbbacchioClientOptions, type LogEntry } from './client.js';
 import { isBigInt, isContainer, isFunction, isRecord, isScalar, isSymbol } from './guards.js';
 import { LOG_LEVELS } from './logger.js';
@@ -45,21 +53,7 @@ export interface ConsoleInterceptorOptions extends AbbacchioClientOptions, Netwo
   memoryCaptureIntervalMs?: number;
 }
 
-const LEVEL_MAP = {
-  debug: 20,
-  log: 30,
-  info: 30,
-  warn: 40,
-  error: 50,
-};
-
-const originalConsole = {
-  log: console.log.bind(console),
-  info: console.info.bind(console),
-  warn: console.warn.bind(console),
-  error: console.error.bind(console),
-  debug: console.debug.bind(console),
-};
+const originalConsole = bindConsole();
 
 /**
  * Collaborators reached through this object so tests can substitute them.
@@ -247,14 +241,14 @@ function createLogEntry(args: unknown[], level: number): LogEntry {
   return entry;
 }
 
-function createInterceptor(method: keyof typeof originalConsole) {
+function createInterceptor(method: ConsoleMethod) {
   return function (...args: unknown[]) {
     // The developer's own console output is never suppressed by `level`.
     if (options.passthrough !== false) {
       originalConsole[method](...args);
     }
 
-    const level = LEVEL_MAP[method];
+    const level = CONSOLE_LEVELS[method];
 
     if (isIntercepting && client && level >= minLevel) {
       try {
@@ -337,11 +331,9 @@ export function interceptConsole(opts: ConsoleInterceptorOptions = {}): void {
   client = consoleDependencies.createClient(opts);
   isIntercepting = true;
 
-  console.log = createInterceptor('log');
-  console.info = createInterceptor('info');
-  console.warn = createInterceptor('warn');
-  console.error = createInterceptor('error');
-  console.debug = createInterceptor('debug');
+  for (const method of CONSOLE_METHODS) {
+    console[method] = createInterceptor(method);
+  }
 
   for (const capture of CAPTURES) {
     if (capture.enabled(options)) capture.start();
@@ -356,11 +348,9 @@ export function stopInterceptConsole(): void {
   stopPerfCapture();
   consoleDependencies.stopNetworkCapture();
 
-  console.log = originalConsole.log;
-  console.info = originalConsole.info;
-  console.warn = originalConsole.warn;
-  console.error = originalConsole.error;
-  console.debug = originalConsole.debug;
+  for (const method of CONSOLE_METHODS) {
+    console[method] = originalConsole[method];
+  }
 
   if (client) {
     client.close();
