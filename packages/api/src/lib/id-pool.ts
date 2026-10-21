@@ -16,6 +16,12 @@ const DEFAULT_CONFIG: IdPoolConfig = {
   batchSize: 1000,
 };
 
+export interface IdPoolStats {
+  size: number;
+  isHealthy: boolean;
+  isRefilling: boolean;
+}
+
 export class IdPool {
   private pool: string[] = [];
   private config: IdPoolConfig;
@@ -131,7 +137,7 @@ export class IdPool {
   /**
    * Get pool stats
    */
-  getStats(): { size: number; isHealthy: boolean; isRefilling: boolean } {
+  getStats(): IdPoolStats {
     return {
       size: this.pool.length,
       isHealthy: this.isHealthy,

@@ -1,4 +1,4 @@
-import type { IncomingLog, MetricDataPoint, TraceSpan } from '../types.js';
+import type { Attributes, IncomingLog, MetricDataPoint, TraceSpan } from '../types.js';
 
 // --- OTLP JSON Types ---
 // Simplified types based on OTLP HTTP JSON specs
@@ -63,13 +63,19 @@ function getChannelFromResource(resource: OTLPResource | undefined, defaultChann
     return defaultChannel;
 }
 
+/** Emitter identity carried by OTLP Resource attributes. */
+interface ResourceIdentity {
+    source?: string;
+    instanceId?: string;
+}
+
 /**
  * Extract emitter identity from OTLP Resource attributes.
  * Uses the standard `service.instance.id` resource attribute for instanceId.
  * These are fallbacks; request headers (X-Source/X-Instance-Id) take precedence
  * and are applied later by the handler via stampIdentity().
  */
-function getIdentityFromResource(resource: OTLPResource | undefined): { source?: string; instanceId?: string } {
+function getIdentityFromResource(resource: OTLPResource | undefined): ResourceIdentity {
     if (!resource || !Array.isArray(resource.attributes)) return {};
     let source: string | undefined;
     let instanceId: string | undefined;
@@ -133,8 +139,8 @@ function withResourceAttributes(attributes: AttributeMap, resourceAttributes: At
 /**
  * Convert OTLP KeyValue array to a simple Record map
  */
-function parseAttributes(attributes?: OTLPKeyValue[]): Record<string, string | number | boolean> {
-    const result: Record<string, string | number | boolean> = {};
+function parseAttributes(attributes?: OTLPKeyValue[]): Attributes {
+    const result: Attributes = {};
 
     if (!Array.isArray(attributes)) return result;
 

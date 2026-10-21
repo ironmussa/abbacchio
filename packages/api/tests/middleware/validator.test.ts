@@ -40,7 +40,7 @@ describe('validateBatch', () => {
   });
 
   it('should reject non-array input', () => {
-    const result = validateBatch('not an array' as any, config);
+    const result = validateBatch('not an array', config);
     expect(result.valid).toBe(false);
     expect(result.statusCode).toBe(400);
   });

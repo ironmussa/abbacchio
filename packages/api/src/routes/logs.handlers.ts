@@ -4,8 +4,9 @@ import { getLogBuffer, DEFAULT_CHANNEL } from '../lib/log-buffer.js';
 import { getMetricBuffer } from '../lib/metric-buffer.js';
 import { getTraceBuffer } from '../lib/trace-buffer.js';
 import { getDatabase } from '../lib/database.js';
-import { getValidatedBody, isLogObject } from '../middleware/validator.js';
-import type { IncomingLog, BatchLogRequest, LogEntry } from '../types.js';
+import { isJsonObject, isString } from '../lib/guards.js';
+import { getValidatedBody } from '../middleware/validator.js';
+import type { IncomingLog, JsonValue, LogEntry } from '../types.js';
 
 /**
  * Extract channel from request (header or query param)
@@ -59,29 +60,34 @@ export async function ingestLogs(c: Context) {
   const channel = getChannel(c);
 
   // Use pre-validated body if available (from validator middleware)
-  const raw: unknown = getValidatedBody(c) ?? await c.req.json().catch(() => null);
+  const raw: JsonValue = getValidatedBody(c) ?? await c.req.json().catch(() => null);
 
-  if (!isLogObject(raw)) {
+  if (!isJsonObject(raw)) {
     return c.json({ error: 'Bad Request', message: 'Request body must be a JSON object' }, 400);
   }
-
-  const body = raw as BatchLogRequest | IncomingLog;
 
   const db = getDatabase();
   const identity = getSourceIdentity(c);
 
   // Check if it's a batch request
-  if (body && 'logs' in body && Array.isArray(body.logs)) {
-    const batchBody = body as BatchLogRequest;
-    stampIdentity(batchBody.logs, identity);
-    const entries = buffer.addBatch(batchBody.logs, channel);
+  if (Array.isArray(raw.logs)) {
+    // SAFETY: raw.logs is an array, and the validator middleware on this route
+    // rejects any element that is not a JSON object. Every IncomingLog field is
+    // optional, and normalizeLog falls back when level, source or instanceId
+    // has the wrong type.
+    const logs = raw.logs as IncomingLog[];
+    stampIdentity(logs, identity);
+    const entries = buffer.addBatch(logs, channel);
     db.insertBatch(entries);
 
     return c.json({ received: entries.length, channel }, 201);
   }
 
   // Single log
-  const log = body as IncomingLog;
+  // SAFETY: raw is a JSON object (checked above). Every IncomingLog field is
+  // optional, and normalizeLog falls back when level, source or instanceId has
+  // the wrong type.
+  const log = raw as IncomingLog;
   stampIdentity([log], identity);
   const entry = buffer.add(log, channel);
   db.insert(entry);
@@ -311,7 +317,7 @@ export async function executeSql(c: Context) {
     const body = await c.req.json();
     const sql = body?.sql;
 
-    if (!sql || typeof sql !== 'string') {
+    if (!sql || !isString(sql)) {
       return c.json({ error: 'Missing "sql" field in request body' }, 400);
     }
 

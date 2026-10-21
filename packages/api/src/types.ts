@@ -15,6 +15,33 @@ export type LogLevelNumber = keyof typeof LOG_LEVELS;
 export type LogLevelLabel = (typeof LOG_LEVELS)[LogLevelNumber];
 
 /**
+ * Any value JSON can carry: what JSON.parse returns for a request body or a
+ * stored `data` column.
+ */
+export type JsonPrimitive = string | number | boolean | null;
+
+export type JsonValue = JsonPrimitive | JsonValue[] | JsonObject;
+
+export interface JsonObject {
+  [key: string]: JsonValue;
+}
+
+/**
+ * Extra fields of a log entry. Values are JSON, or undefined where an optional
+ * ingest field was left unset (JSON serialization drops those keys).
+ */
+export interface LogData {
+  [key: string]: JsonValue | undefined;
+}
+
+/**
+ * Flattened OTLP attributes (span, metric and log record attributes)
+ */
+export interface Attributes {
+  [key: string]: string | number | boolean;
+}
+
+/**
  * Incoming log entry from HTTP POST (plain)
  */
 export interface IncomingLog {
@@ -30,7 +57,7 @@ export interface IncomingLog {
   source?: string; // Self-declared emitter label (e.g. hostname/service)
   instanceId?: string; // Self-declared unique emitter instance id
   sourceVerified?: boolean; // True only if the identity was cryptographically verified
-  [key: string]: unknown;
+  [key: string]: JsonValue | undefined;
 }
 
 /**
@@ -45,7 +72,7 @@ export interface LogEntry {
   namespace?: string;
   /** Channel/app identifier for multi-app support */
   channel: string;
-  data: Record<string, unknown>;
+  data: LogData;
   /** OTLP correlation fields */
   traceId?: string;
   spanId?: string;
@@ -55,13 +82,6 @@ export interface LogEntry {
   instanceId?: string;
   /** True only if the source identity was cryptographically verified (reserved; always false today) */
   sourceVerified?: boolean;
-}
-
-/**
- * Batch log request body
- */
-export interface BatchLogRequest {
-  logs: IncomingLog[];
 }
 
 /**
@@ -80,7 +100,7 @@ export interface TraceSpan {
   durationMs?: number;
   /** Channel/app identifier */
   channel: string;
-  attributes: Record<string, string | number | boolean>;
+  attributes: Attributes;
   status?: {
     code: number; // 0 = UNSET, 1 = OK, 2 = ERROR
     message?: string;
@@ -103,5 +123,5 @@ export interface MetricDataPoint {
   count?: number;
   bucketCounts?: number[];
   explicitBounds?: number[];
-  attributes: Record<string, string | number | boolean>;
+  attributes: Attributes;
 }

@@ -1,4 +1,6 @@
-import type { OTLPExportLogsServiceRequest, OTLPExportMetricsServiceRequest, OTLPExportTraceServiceRequest } from '../../src/lib/otlp-parser.js';
+import type { OTLPExportLogsServiceRequest, OTLPExportMetricsServiceRequest, OTLPExportTraceServiceRequest, OTLPKeyValue } from '../../src/lib/otlp-parser.js';
+import { isNumber, isString } from '../../src/lib/guards.js';
+import type { Attributes } from '../../src/types.js';
 
 /**
  * Creates an OTLP log export request matching what pino-opentelemetry-transport sends.
@@ -9,7 +11,7 @@ export function createOtlpLogRequest(overrides: {
   body?: string;
   traceId?: string;
   spanId?: string;
-  attributes?: Array<{ key: string; value: Record<string, unknown> }>;
+  attributes?: OTLPKeyValue[];
   timeUnixNano?: string;
 } = {}): OTLPExportLogsServiceRequest {
   return {
@@ -70,7 +72,7 @@ export function createPinoOtelLogRequest(pinoLog: {
   msg: string;
   level: 'trace' | 'debug' | 'info' | 'warn' | 'error' | 'fatal';
   serviceName?: string;
-  attributes?: Record<string, string | number | boolean>;
+  attributes?: Attributes;
 }): OTLPExportLogsServiceRequest {
   const severityMap = { trace: 1, debug: 5, info: 9, warn: 13, error: 17, fatal: 21 };
   const severity = severityMap[pinoLog.level];
@@ -78,9 +80,9 @@ export function createPinoOtelLogRequest(pinoLog: {
   const otlpAttributes = pinoLog.attributes
     ? Object.entries(pinoLog.attributes).map(([key, val]) => ({
         key,
-        value: typeof val === 'string'
+        value: isString(val)
           ? { stringValue: val }
-          : typeof val === 'number'
+          : isNumber(val)
             ? (Number.isInteger(val) ? { intValue: val } : { doubleValue: val })
             : { boolValue: val },
       }))
@@ -105,7 +107,7 @@ export function createOtlpMetricRequest(overrides: {
   type?: 'sum' | 'gauge';
   value?: number;
   timeUnixNano?: string;
-  attributes?: Array<{ key: string; value: Record<string, unknown> }>;
+  attributes?: OTLPKeyValue[];
 } = {}): OTLPExportMetricsServiceRequest {
   const dp = {
     timeUnixNano: overrides.timeUnixNano || '1700000000000000000',
@@ -115,17 +117,14 @@ export function createOtlpMetricRequest(overrides: {
 
   const metricType = overrides.type || 'sum';
 
-  const metric: Record<string, unknown> = {
+  const metric = {
     name: overrides.metricName || 'http.requests',
     description: overrides.description || 'Total HTTP requests',
     unit: overrides.unit || '1',
+    ...(metricType === 'sum'
+      ? { sum: { dataPoints: [dp], isMonotonic: true } }
+      : { gauge: { dataPoints: [dp] } }),
   };
-
-  if (metricType === 'sum') {
-    metric.sum = { dataPoints: [dp], isMonotonic: true };
-  } else {
-    metric.gauge = { dataPoints: [dp] };
-  }
 
   return {
     resourceMetrics: [{
@@ -134,7 +133,7 @@ export function createOtlpMetricRequest(overrides: {
           { key: 'service.name', value: { stringValue: overrides.serviceName || 'test-service' } },
         ],
       },
-      scopeMetrics: [{ metrics: [metric as any] }],
+      scopeMetrics: [{ metrics: [metric] }],
     }],
   };
 }
@@ -151,7 +150,7 @@ export function createOtlpTraceRequest(overrides: {
   startTimeUnixNano?: string;
   endTimeUnixNano?: string;
   statusCode?: number;
-  attributes?: Array<{ key: string; value: Record<string, unknown> }>;
+  attributes?: OTLPKeyValue[];
 } = {}): OTLPExportTraceServiceRequest {
   return {
     resourceSpans: [{

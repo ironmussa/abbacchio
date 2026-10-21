@@ -6,7 +6,7 @@ import { Database } from 'bun:sqlite';
 import { mkdirSync, existsSync, unlinkSync } from 'fs';
 import { dirname } from 'path';
 import type {
-  LogEntry, MetricDataPoint, TraceSpan,
+  LogEntry, LogLevelLabel, MetricDataPoint, TraceSpan,
 } from '../types.js';
 
 export interface DatabaseConfig {
@@ -57,6 +57,81 @@ export interface TraceQueryResult {
   offset: number;
 }
 
+export interface SqlResult {
+  columns: string[];
+  rows: SqlRow[];
+  rowCount: number;
+  executionTimeMs: number;
+  truncated: boolean;
+}
+
+export interface LogCounts {
+  levels: Record<string, number>;
+  namespaces: Record<string, number>;
+  total: number;
+}
+
+export interface LogPage {
+  logs: LogEntry[];
+  hasMore: boolean;
+}
+
+/** A value SQLite can bind to a named parameter. */
+type SqlBinding = string | number | null;
+
+/** Named parameters of a statement, keyed with their `$` prefix. */
+interface SqlParams {
+  [name: string]: SqlBinding;
+}
+
+/** A value SQLite can return in a result column. */
+type SqlCell = string | number | bigint | Uint8Array | null;
+
+/** A result row of an arbitrary SELECT, keyed by column name. */
+export interface SqlRow {
+  [column: string]: SqlCell;
+}
+
+/** A row of the `logs` table. */
+interface LogRow {
+  id: string;
+  level: number;
+  /** Written only from LogEntry.levelLabel */
+  level_label: LogLevelLabel;
+  time: number;
+  msg: string;
+  namespace: string | null;
+  channel: string;
+  data: string;
+  trace_id: string | null;
+  span_id: string | null;
+  source: string | null;
+  instance_id: string | null;
+  source_verified: number;
+}
+
+/** A row of the `traces` table. */
+interface TraceRow {
+  trace_id: string;
+  span_id: string;
+  parent_span_id: string | null;
+  name: string;
+  start_time_ms: number;
+  end_time_ms: number;
+  channel: string;
+  attributes: string;
+  status_code: number | null;
+  status_message: string | null;
+}
+
+interface TotalRow {
+  total: number;
+}
+
+interface CountRow {
+  count: number;
+}
+
 function buildFtsQuery(input: string): string {
   const trimmed = input.trim();
 
@@ -77,7 +152,7 @@ function buildFtsQuery(input: string): string {
 
 function addLevelAndNamespaceConditions(
   conditions: string[],
-  params: Record<string, any>,
+  params: SqlParams,
   levels?: string[],
   namespaces?: string[],
 ) {
@@ -193,7 +268,7 @@ export class LogDatabase {
     // auto_vacuum only takes effect on an empty DB or after a full VACUUM, so we
     // set it before createTables() and convert any pre-existing DB exactly once.
     if (this.config.path !== ':memory:') {
-      const current = (this.db.prepare('PRAGMA auto_vacuum').get() as { auto_vacuum: number }).auto_vacuum;
+      const current = this.db.prepare<{ auto_vacuum: number }, []>('PRAGMA auto_vacuum').get()?.auto_vacuum;
       this.db.run('PRAGMA auto_vacuum = INCREMENTAL');
 
       if (current !== 2) {
@@ -216,7 +291,7 @@ export class LogDatabase {
    * Add a column to a table if it doesn't already exist (idempotent migration).
    */
   private addColumnIfMissing(table: string, column: string, definition: string): void {
-    const cols = this.db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>;
+    const cols = this.db.prepare<{ name: string }, []>(`PRAGMA table_info(${table})`).all();
 
     if (cols.some((c) => c.name === column)) return;
     this.db.run(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
@@ -225,11 +300,11 @@ export class LogDatabase {
   /**
    * Map a raw logs row to a LogEntry.
    */
-  private rowToLog(row: any): LogEntry {
+  private rowToLog(row: LogRow): LogEntry {
     return {
       id: row.id,
       level: row.level,
-      levelLabel: row.level_label as LogEntry['levelLabel'],
+      levelLabel: row.level_label,
       time: row.time,
       msg: row.msg,
       namespace: row.namespace || undefined,
@@ -465,7 +540,7 @@ export class LogDatabase {
     const { limit, offset, order } = normalizePaging(opts);
 
     const conditions: string[] = [];
-    const params: Record<string, any> = {};
+    const params: SqlParams = {};
     let useFts = false;
 
     if (opts.channel) {
@@ -506,12 +581,13 @@ export class LogDatabase {
       ? 'logs JOIN logs_fts ON logs.rowid = logs_fts.rowid'
       : 'logs';
 
-    const countRow = this.db.prepare(`SELECT COUNT(*) as total FROM ${from} ${where}`).get(params) as { total: number };
-    const total = countRow.total;
+    const countRow = this.db.prepare<TotalRow, SqlParams>(`SELECT COUNT(*) as total FROM ${from} ${where}`).get(params);
+    // COUNT(*) without GROUP BY always returns exactly one row.
+    const total = countRow?.total ?? 0;
 
-    const rows = this.db.prepare(
+    const rows = this.db.prepare<LogRow, SqlParams>(
       `SELECT logs.* FROM ${from} ${where} ORDER BY logs.time ${order}, logs.rowid ${order} LIMIT $limit OFFSET $offset`
-    ).all({ ...params, $limit: limit, $offset: offset }) as any[];
+    ).all({ ...params, $limit: limit, $offset: offset });
 
     const logs: LogEntry[] = rows.map((row) => this.rowToLog(row));
 
@@ -522,7 +598,7 @@ export class LogDatabase {
     const { limit, offset, order } = normalizePaging(opts);
 
     const conditions: string[] = [];
-    const params: Record<string, any> = {};
+    const params: SqlParams = {};
 
     if (opts.channel) {
       conditions.push('channel = $channel');
@@ -551,12 +627,13 @@ export class LogDatabase {
 
     const where = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
 
-    const countRow = this.db.prepare(`SELECT COUNT(*) as total FROM traces ${where}`).get(params) as { total: number };
-    const total = countRow.total;
+    const countRow = this.db.prepare<TotalRow, SqlParams>(`SELECT COUNT(*) as total FROM traces ${where}`).get(params);
+    // COUNT(*) without GROUP BY always returns exactly one row.
+    const total = countRow?.total ?? 0;
 
-    const rows = this.db.prepare(
+    const rows = this.db.prepare<TraceRow, SqlParams>(
       `SELECT * FROM traces ${where} ORDER BY start_time_ms ${order} LIMIT $limit OFFSET $offset`
-    ).all({ ...params, $limit: limit, $offset: offset }) as any[];
+    ).all({ ...params, $limit: limit, $offset: offset });
 
     const spans: TraceSpan[] = rows.map((row) => ({
       traceId: row.trace_id,
@@ -717,7 +794,7 @@ export class LogDatabase {
 
   // ──────── SQL EXECUTION ────────
 
-  executeSql(sql: string): { columns: string[]; rows: Record<string, unknown>[]; rowCount: number; executionTimeMs: number; truncated: boolean } {
+  executeSql(sql: string): SqlResult {
     const stripped = sql.replace(/--[^\n]*/g, '').replace(/\/\*[\s\S]*?\*\//g, '').trim();
     const firstWord = stripped.split(/\s+/)[0]?.toUpperCase();
 
@@ -749,12 +826,12 @@ export class LogDatabase {
     // so nothing else runs on this connection while the flag is on.
     const sharesWriter = this.readonlyDb === this.db;
     const start = performance.now();
-    let rows: Record<string, unknown>[];
+    let rows: SqlRow[];
 
     if (sharesWriter) this.db.run('PRAGMA query_only = ON');
 
     try {
-      rows = this.readonlyDb.prepare(finalSql).all() as Record<string, unknown>[];
+      rows = this.readonlyDb.prepare<SqlRow, []>(finalSql).all();
     } finally {
       if (sharesWriter) this.db.run('PRAGMA query_only = OFF');
     }
@@ -767,7 +844,7 @@ export class LogDatabase {
     const MAX_RESPONSE_BYTES = 10 * 1024 * 1024;
     let truncated = false;
     let totalBytes = 0;
-    const capped: Record<string, unknown>[] = [];
+    const capped: SqlRow[] = [];
 
     for (const row of rows) {
       totalBytes += JSON.stringify(row).length;
@@ -783,21 +860,17 @@ export class LogDatabase {
     return { columns, rows: capped, rowCount: capped.length, executionTimeMs, truncated };
   }
 
-  getCounts(channel?: string): {
-    levels: Record<string, number>;
-    namespaces: Record<string, number>;
-    total: number;
-  } {
+  getCounts(channel?: string): LogCounts {
     const where = channel ? 'WHERE channel = $channel' : '';
-    const params = channel ? { $channel: channel } : {};
+    const params: SqlParams = channel ? { $channel: channel } : {};
 
-    const levelRows = this.db.prepare(
+    const levelRows = this.db.prepare<CountRow & { level_label: string }, SqlParams>(
       `SELECT level_label, COUNT(*) as count FROM logs ${where} GROUP BY level_label`
-    ).all(params as Record<string, string>) as { level_label: string; count: number }[];
+    ).all(params);
 
-    const nsRows = this.db.prepare(
+    const nsRows = this.db.prepare<CountRow & { ns: string }, SqlParams>(
       `SELECT COALESCE(namespace, '(none)') as ns, COUNT(*) as count FROM logs ${where} GROUP BY ns`
-    ).all(params as Record<string, string>) as { ns: string; count: number }[];
+    ).all(params);
 
     const levels: Record<string, number> = {};
     let total = 0;
@@ -842,7 +915,7 @@ export class LogDatabase {
    * Get logs before a given ID using cursor-based pagination (backward/older).
    * Returns logs in chronological (ASC) order for direct prepending.
    */
-  queryBeforeId(beforeId: string, channel?: string, limit = 500, levels?: string[], namespaces?: string[]): { logs: LogEntry[]; hasMore: boolean } {
+  queryBeforeId(beforeId: string, channel?: string, limit = 500, levels?: string[], namespaces?: string[]): LogPage {
     const rows = this.selectCursorRows(
       'rowid < (SELECT rowid FROM logs WHERE id = $beforeId)',
       { $beforeId: beforeId, $limit: limit + 1 },
@@ -869,12 +942,12 @@ export class LogDatabase {
    */
   private selectCursorRows(
     cursor: string,
-    params: Record<string, any>,
+    params: SqlParams,
     orderBy: string,
     channel?: string,
     levels?: string[],
     namespaces?: string[],
-  ): any[] {
+  ): LogRow[] {
     const conditions = [cursor];
 
     if (channel) {
@@ -886,13 +959,13 @@ export class LogDatabase {
 
     const where = `WHERE ${conditions.join(' AND ')}`;
 
-    return this.db.prepare(
+    return this.db.prepare<LogRow, SqlParams>(
       `SELECT * FROM logs ${where} ORDER BY ${orderBy} LIMIT $limit`
-    ).all(params) as any[];
+    ).all(params);
   }
 
   queryById(id: string): { time: number; channel: string } | null {
-    const row = this.db.prepare('SELECT time, channel FROM logs WHERE id = ?').get(id) as { time: number; channel: string } | null;
+    const row = this.db.prepare<{ time: number; channel: string }, string>('SELECT time, channel FROM logs WHERE id = ?').get(id);
 
     return row || null;
   }
@@ -900,7 +973,7 @@ export class LogDatabase {
   // ──────── COMMON ────────
 
   getChannels(): string[] {
-    const rows = this.db.prepare('SELECT DISTINCT channel FROM logs ORDER BY channel').all() as Array<{ channel: string }>;
+    const rows = this.db.prepare<{ channel: string }, []>('SELECT DISTINCT channel FROM logs ORDER BY channel').all();
 
     return rows.map((r) => r.channel);
   }
@@ -942,26 +1015,26 @@ export class LogDatabase {
     // Avoids SELECT COUNT(*) entirely by using rowid offset
     if (this.config.maxLogs > 0) {
       // Find the rowid of the oldest allowed log
-      const logLimitResult = this.db.prepare(
+      const logLimitResult = this.db.prepare<{ rowid: number }, number>(
         'SELECT rowid FROM logs ORDER BY rowid DESC LIMIT 1 OFFSET ?'
-      ).get(this.config.maxLogs) as { rowid: number } | undefined;
+      ).get(this.config.maxLogs);
 
       if (logLimitResult && logLimitResult.rowid) {
         this.db.prepare('DELETE FROM logs WHERE rowid <= ?').run(logLimitResult.rowid);
       }
 
       // Do the same for metrics and traces (assuming maxLogs applies roughly to them too)
-      const metricLimitResult = this.db.prepare(
+      const metricLimitResult = this.db.prepare<{ id: number }, number>(
         'SELECT id FROM metrics ORDER BY id DESC LIMIT 1 OFFSET ?'
-      ).get(this.config.maxLogs) as { id: number } | undefined;
+      ).get(this.config.maxLogs);
 
       if (metricLimitResult && metricLimitResult.id) {
         this.db.prepare('DELETE FROM metrics WHERE id <= ?').run(metricLimitResult.id);
       }
 
-      const traceLimitResult = this.db.prepare(
+      const traceLimitResult = this.db.prepare<{ rowid: number }, number>(
         'SELECT rowid FROM traces ORDER BY rowid DESC LIMIT 1 OFFSET ?'
-      ).get(this.config.maxLogs) as { rowid: number } | undefined;
+      ).get(this.config.maxLogs);
 
       if (traceLimitResult && traceLimitResult.rowid) {
         this.db.prepare('DELETE FROM traces WHERE rowid <= ?').run(traceLimitResult.rowid);
