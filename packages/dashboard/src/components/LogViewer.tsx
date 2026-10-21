@@ -659,6 +659,16 @@ export function LogViewer({ activeView, onViewChange }: LogViewerProps) {
     toast.success(tFilters('export.toast.success'));
   }, [logs, activeChannel, tFilters]);
 
+  // Copy a shareable link to the active channel
+  const copyChannelLink = useCallback(() => {
+    if (!activeChannel) return;
+    const params = new URLSearchParams(window.location.search);
+    params.set('channel', activeChannel);
+    const link = `${window.location.origin}${window.location.pathname}?${params.toString()}`;
+    navigator.clipboard.writeText(link);
+    toast.success(tLogs('toast.linkCopied'));
+  }, [activeChannel, tLogs]);
+
   return (
     <TooltipProvider delayDuration={300}>
       <div className="flex flex-col h-screen">
@@ -770,13 +780,7 @@ export function LogViewer({ activeView, onViewChange }: LogViewerProps) {
                     {tFilters('export.tooltip')}
                   </DropdownMenuItem>
                   <DropdownMenuItem
-                    onClick={() => {
-                      const params = new URLSearchParams(window.location.search);
-                      params.set('channel', activeChannel);
-                      const link = `${window.location.origin}${window.location.pathname}?${params.toString()}`;
-                      navigator.clipboard.writeText(link);
-                      toast.success(tLogs('toast.linkCopied'));
-                    }}
+                    onClick={copyChannelLink}
                   >
                     <Link className="w-4 h-4 mr-2" />
                     {tFilters('tooltips.copyLink')}
@@ -1174,14 +1178,7 @@ logger.info("Hello from Pino OTLP!");`}
             clearFilters,
             hasActiveFilters: levelFilters.length > 0 || namespaceFilters.length > 0 || searchQuery !== '',
             filterByLevel: toggleLevel,
-            copyChannelLink: () => {
-              if (!activeChannel) return;
-              const params = new URLSearchParams(window.location.search);
-              params.set('channel', activeChannel);
-              const link = `${window.location.origin}${window.location.pathname}?${params.toString()}`;
-              navigator.clipboard.writeText(link);
-              toast.success(tLogs('toast.linkCopied'));
-            },
+            copyChannelLink,
             hasActiveChannel: !!activeChannel,
             focusSearch: () => searchInputRef.current?.focus(),
             toggleSidebar: () => setIsSidebarOpen(!isSidebarOpen),

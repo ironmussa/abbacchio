@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { MetricDataPoint } from '@/types';
 import { TIME_RANGE_OPTIONS, type TimeRange } from '@/types';
-import { Activity, BarChart3, Calendar, Clock, Gauge, Hash, LineChart } from 'lucide-react';
+import { Activity, BarChart3, Clock, Gauge, Hash, LineChart } from 'lucide-react';
 import {
     Sidebar,
     SidebarHeader,
@@ -10,13 +10,7 @@ import {
     SidebarSection,
     SidebarSectionTitle,
 } from '@/components/ui/sidebar';
-import {
-    Select,
-    SelectContent,
-    SelectItem,
-    SelectTrigger,
-    SelectValue,
-} from '@/components/ui/select';
+import { TimeRangeSelect } from './TimeRangeSelect';
 import {
     AreaChart,
     Area,
@@ -61,6 +55,13 @@ function formatTime(ts: number) {
     return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 }
 
+/** Bucket data points by time and map each bucket (oldest first) to a chart row */
+function toTimeSeries<T extends object>(dataPoints: MetricDataPoint[], toRow: (items: MetricDataPoint[]) => T) {
+    return Array.from(bucketByTime(dataPoints).entries())
+        .sort(([a], [b]) => a - b)
+        .map(([ts, items]) => ({ time: formatTime(ts), ts, ...toRow(items) }));
+}
+
 /** Compute P50, P95, P99 from an array of numbers */
 function percentiles(values: number[]) {
     if (values.length === 0) return { p50: 0, p95: 0, p99: 0, avg: 0 };
@@ -70,8 +71,6 @@ function percentiles(values: number[]) {
 
     return { p50: p(0.5), p95: p(0.95), p99: p(0.99), avg: Math.round(avg * 100) / 100 };
 }
-
-const METRICS_TIME_RANGES: TimeRange[] = ['5m', '10m', '15m', '30m', '1h', '12h', '1d', '3d', '1w', '2w', 'all'];
 
 function filterByTimeRange(metrics: MetricDataPoint[], range: TimeRange): MetricDataPoint[] {
     const rangeMs = TIME_RANGE_OPTIONS[range];
@@ -145,15 +144,9 @@ function typeLabel(type: 'Sum' | 'Gauge' | 'Histogram') {
 /** Renders a Sum metric as a BarChart (total per time bucket) */
 function SumChart({ group }: { group: MetricGroup }) {
     const data = useMemo(() => {
-        const buckets = bucketByTime(group.dataPoints);
-
-        return Array.from(buckets.entries())
-            .sort(([a], [b]) => a - b)
-            .map(([ts, items]) => ({
-                time: formatTime(ts),
-                ts,
-                total: items.reduce((sum, i) => sum + i.value, 0),
-            }));
+        return toTimeSeries(group.dataPoints, (items) => ({
+            total: items.reduce((sum, i) => sum + i.value, 0),
+        }));
     }, [group.dataPoints]);
 
     if (data.length === 0) return null;
@@ -176,23 +169,17 @@ function SumChart({ group }: { group: MetricGroup }) {
 /** Renders a Gauge metric as an AreaChart (current value over time) */
 function GaugeChart({ group }: { group: MetricGroup }) {
     const data = useMemo(() => {
-        const buckets = bucketByTime(group.dataPoints);
+        return toTimeSeries(group.dataPoints, (items) => {
+            const avg = items.reduce((s, i) => s + i.value, 0) / items.length;
+            const min = Math.min(...items.map(i => i.value));
+            const max = Math.max(...items.map(i => i.value));
 
-        return Array.from(buckets.entries())
-            .sort(([a], [b]) => a - b)
-            .map(([ts, items]) => {
-                const avg = items.reduce((s, i) => s + i.value, 0) / items.length;
-                const min = Math.min(...items.map(i => i.value));
-                const max = Math.max(...items.map(i => i.value));
-
-                return {
-                    time: formatTime(ts),
-                    ts,
-                    avg: Math.round(avg * 100) / 100,
-                    min: Math.round(min * 100) / 100,
-                    max: Math.round(max * 100) / 100,
-                };
-            });
+            return {
+                avg: Math.round(avg * 100) / 100,
+                min: Math.round(min * 100) / 100,
+                max: Math.round(max * 100) / 100,
+            };
+        });
     }, [group.dataPoints]);
 
     if (data.length === 0) return null;
@@ -224,29 +211,23 @@ function GaugeChart({ group }: { group: MetricGroup }) {
 /** Renders a Histogram metric as a LineChart with P50/P95/P99 */
 function HistogramChart({ group }: { group: MetricGroup }) {
     const data = useMemo(() => {
-        const buckets = bucketByTime(group.dataPoints);
+        return toTimeSeries(group.dataPoints, (items) => {
+            // For histograms, use the sum/count to compute mean, and raw values for percentiles
+            const vals = items.map(i => {
+                if (i.count && i.count > 0) return i.value / i.count;
 
-        return Array.from(buckets.entries())
-            .sort(([a], [b]) => a - b)
-            .map(([ts, items]) => {
-                // For histograms, use the sum/count to compute mean, and raw values for percentiles
-                const vals = items.map(i => {
-                    if (i.count && i.count > 0) return i.value / i.count;
-
-                    return i.value;
-                });
-
-                const p = percentiles(vals);
-
-                return {
-                    time: formatTime(ts),
-                    ts,
-                    p50: Math.round(p.p50 * 100) / 100,
-                    p95: Math.round(p.p95 * 100) / 100,
-                    p99: Math.round(p.p99 * 100) / 100,
-                    avg: p.avg,
-                };
+                return i.value;
             });
+
+            const p = percentiles(vals);
+
+            return {
+                p50: Math.round(p.p50 * 100) / 100,
+                p95: Math.round(p.p95 * 100) / 100,
+                p99: Math.round(p.p99 * 100) / 100,
+                avg: p.avg,
+            };
+        });
     }, [group.dataPoints]);
 
     if (data.length === 0) return null;
@@ -345,23 +326,7 @@ export function MetricsViewer({ metrics, channelName }: MetricsViewerProps) {
                 <SidebarContent>
                     <SidebarSection>
                         <SidebarSectionTitle>{t('sidebar.timeline')}</SidebarSectionTitle>
-                        <div className="px-2">
-                            <Select value={timeRange} onValueChange={(v) => setTimeRange(v as TimeRange)}>
-                                <SelectTrigger className="w-full h-9">
-                                    <div className="flex items-center gap-2">
-                                        <Calendar className="w-4 h-4 text-muted-foreground" />
-                                        <SelectValue />
-                                    </div>
-                                </SelectTrigger>
-                                <SelectContent>
-                                    {METRICS_TIME_RANGES.map((range) => (
-                                        <SelectItem key={range} value={range}>
-                                            {t(`timeRange.${range}`)}
-                                        </SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
-                        </div>
+                        <TimeRangeSelect value={timeRange} onChange={setTimeRange} />
                     </SidebarSection>
 
                     {/* Summary stats */}

@@ -1,4 +1,4 @@
-import { useCallback, useState, memo } from 'react';
+import { useCallback, useState, memo, type MouseEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { Copy, ChevronDown, ChevronRight } from 'lucide-react';
@@ -130,6 +130,75 @@ const PrimitiveValue = memo(function PrimitiveValue({
   );
 });
 
+// Expandable array/object shell: toggle bracket, collapsed summary, rows, "show more" line
+function JsonCollection({
+  open,
+  close,
+  summary,
+  moreLabel,
+  isExpanded,
+  onToggle,
+  hiddenCount,
+  onShowAll,
+  indentStr,
+  comma,
+  onClick,
+  children,
+}: {
+  open: string;
+  close: string;
+  summary: string;
+  moreLabel: string;
+  isExpanded: boolean;
+  onToggle: () => void;
+  hiddenCount: number;
+  onShowAll: () => void;
+  indentStr: string;
+  comma: string;
+  onClick: (e: MouseEvent<HTMLSpanElement>) => void;
+  children: ReactNode;
+}) {
+  return (
+    <span className="cursor-pointer" onClick={onClick}>
+      <span
+        className={`cursor-pointer hover:bg-muted rounded ${colorClasses.bracket}`}
+        onClick={(e) => {
+          e.stopPropagation();
+          onToggle();
+        }}
+      >
+        {isExpanded ? <ChevronDown className="inline w-3 h-3" /> : <ChevronRight className="inline w-3 h-3" />}
+        {open}
+      </span>
+      {!isExpanded ? (
+        <span className={colorClasses.muted}>{summary}</span>
+      ) : (
+        <>
+          {'\n'}
+          {children}
+          {hiddenCount > 0 && (
+            <span>
+              {indentStr}{'  '}
+              <span
+                className={`cursor-pointer hover:underline ${colorClasses.muted}`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onShowAll();
+                }}
+              >
+                ...and {hiddenCount} more {moreLabel} (click to show all)
+              </span>
+              {'\n'}
+            </span>
+          )}
+          {indentStr}
+        </>
+      )}
+      <span className={colorClasses.bracket}>{close}{comma}</span>
+    </span>
+  );
+}
+
 // Memoized JSON node component
 const JsonNode = memo(function JsonNode({
   value,
@@ -197,64 +266,39 @@ const JsonNode = memo(function JsonNode({
     const hiddenCount = value.length - displayItems.length;
 
     return (
-      <span
-        className="cursor-pointer"
+      <JsonCollection
+        open="["
+        close="]"
+        summary={`...${value.length} items`}
+        moreLabel="items"
+        isExpanded={isExpanded}
+        onToggle={() => setIsExpanded(!isExpanded)}
+        hiddenCount={hiddenCount}
+        onShowAll={() => setShowAll(true)}
+        indentStr={indentStr}
+        comma={comma}
         onClick={(e) => {
           e.preventDefault();
           e.stopPropagation();
           onCopy(JSON.stringify(value, null, 2), 'value');
         }}
       >
-        <span
-          className={`cursor-pointer hover:bg-muted rounded ${colorClasses.bracket}`}
-          onClick={(e) => {
-            e.stopPropagation();
-            setIsExpanded(!isExpanded);
-          }}
-        >
-          {isExpanded ? <ChevronDown className="inline w-3 h-3" /> : <ChevronRight className="inline w-3 h-3" />}
-          {'['}
-        </span>
-        {!isExpanded ? (
-          <span className={colorClasses.muted}>{`...${value.length} items`}</span>
-        ) : (
-          <>
+        {displayItems.map((item, i) => (
+          <span key={i}>
+            {indentStr}{'  '}
+            <JsonNode
+              value={item}
+              onCopy={onCopy}
+              indent={indent + 1}
+              depth={depth + 1}
+              maxEntries={maxEntries}
+              maxDepth={maxDepth}
+              isLast={i === displayItems.length - 1 && hiddenCount === 0}
+            />
             {'\n'}
-            {displayItems.map((item, i) => (
-              <span key={i}>
-                {indentStr}{'  '}
-                <JsonNode
-                  value={item}
-                  onCopy={onCopy}
-                  indent={indent + 1}
-                  depth={depth + 1}
-                  maxEntries={maxEntries}
-                  maxDepth={maxDepth}
-                  isLast={i === displayItems.length - 1 && hiddenCount === 0}
-                />
-                {'\n'}
-              </span>
-            ))}
-            {hiddenCount > 0 && (
-              <span>
-                {indentStr}{'  '}
-                <span
-                  className={`cursor-pointer hover:underline ${colorClasses.muted}`}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setShowAll(true);
-                  }}
-                >
-                  ...and {hiddenCount} more items (click to show all)
-                </span>
-                {'\n'}
-              </span>
-            )}
-            {indentStr}
-          </>
-        )}
-        <span className={colorClasses.bracket}>]{comma}</span>
-      </span>
+          </span>
+        ))}
+      </JsonCollection>
     );
   }
 
@@ -281,8 +325,17 @@ const JsonNode = memo(function JsonNode({
     const hiddenCount = entries.length - displayEntries.length;
 
     return (
-      <span
-        className="cursor-pointer"
+      <JsonCollection
+        open="{"
+        close="}"
+        summary={`...${entries.length} keys`}
+        moreLabel="keys"
+        isExpanded={isExpanded}
+        onToggle={() => setIsExpanded(!isExpanded)}
+        hiddenCount={hiddenCount}
+        onShowAll={() => setShowAll(true)}
+        indentStr={indentStr}
+        comma={comma}
         onClick={(e) => {
           if ((e.target as HTMLElement).closest('[data-json-key], [data-json-value]')) {
             return;
@@ -293,70 +346,36 @@ const JsonNode = memo(function JsonNode({
           onCopy(JSON.stringify(value, null, 2), 'value');
         }}
       >
-        <span
-          className={`cursor-pointer hover:bg-muted rounded ${colorClasses.bracket}`}
-          onClick={(e) => {
-            e.stopPropagation();
-            setIsExpanded(!isExpanded);
-          }}
-        >
-          {isExpanded ? <ChevronDown className="inline w-3 h-3" /> : <ChevronRight className="inline w-3 h-3" />}
-          {'{'}
-        </span>
-        {!isExpanded ? (
-          <span className={colorClasses.muted}>{`...${entries.length} keys`}</span>
-        ) : (
-          <>
+        {displayEntries.map(([key, val], i) => (
+          <span key={key}>
+            {indentStr}{'  '}
+            <span
+              data-json-key
+              className={`hover:bg-muted rounded px-0.5 cursor-pointer ${colorClasses.key}`}
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                onCopy(key, 'key');
+              }}
+            >
+              "{key}"
+            </span>
+            <span className={colorClasses.punctuation}>: </span>
+            <span data-json-value>
+              <JsonNode
+                value={val}
+                onCopy={onCopy}
+                indent={indent + 1}
+                depth={depth + 1}
+                maxEntries={maxEntries}
+                maxDepth={maxDepth}
+                isLast={i === displayEntries.length - 1 && hiddenCount === 0}
+              />
+            </span>
             {'\n'}
-            {displayEntries.map(([key, val], i) => (
-              <span key={key}>
-                {indentStr}{'  '}
-                <span
-                  data-json-key
-                  className={`hover:bg-muted rounded px-0.5 cursor-pointer ${colorClasses.key}`}
-                  onClick={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    onCopy(key, 'key');
-                  }}
-                >
-                  "{key}"
-                </span>
-                <span className={colorClasses.punctuation}>: </span>
-                <span data-json-value>
-                  <JsonNode
-                    value={val}
-                    onCopy={onCopy}
-                    indent={indent + 1}
-                    depth={depth + 1}
-                    maxEntries={maxEntries}
-                    maxDepth={maxDepth}
-                    isLast={i === displayEntries.length - 1 && hiddenCount === 0}
-                  />
-                </span>
-                {'\n'}
-              </span>
-            ))}
-            {hiddenCount > 0 && (
-              <span>
-                {indentStr}{'  '}
-                <span
-                  className={`cursor-pointer hover:underline ${colorClasses.muted}`}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setShowAll(true);
-                  }}
-                >
-                  ...and {hiddenCount} more keys (click to show all)
-                </span>
-                {'\n'}
-              </span>
-            )}
-            {indentStr}
-          </>
-        )}
-        <span className={colorClasses.bracket}>{'}'}{comma}</span>
-      </span>
+          </span>
+        ))}
+      </JsonCollection>
     );
   }
 

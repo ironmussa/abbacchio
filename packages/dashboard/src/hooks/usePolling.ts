@@ -15,6 +15,26 @@ interface Channel {
   logCount: number;
 }
 
+/** Add the active level/namespace filters to a `/logs` query. */
+function setServerFilterParams(params: URLSearchParams, filters: ServerFilters | undefined): void {
+  if (filters?.levels && filters.levels.length > 0) {
+    params.set('levels', filters.levels.join(','));
+  }
+
+  if (filters?.namespaces && filters.namespaces.length > 0) {
+    params.set('namespaces', filters.namespaces.join(','));
+  }
+}
+
+/** GET `${API_BASE}/${path}?channel=` and parse the JSON body; null on a non-OK response. */
+async function fetchChannelJson(path: string, channel: string) {
+  const res = await fetch(`${API_BASE}/${path}?channel=${encodeURIComponent(channel)}`);
+
+  if (!res.ok) return null;
+
+  return res.json();
+}
+
 interface UsePollingResult {
   /** All channels discovered from the API */
   channels: Channel[];
@@ -178,15 +198,7 @@ export function usePolling(initialChannel?: string | null, initialPaused?: boole
         params.set('afterId', lastLogIdRef.current!);
       }
 
-      const filters = serverFiltersRef.current;
-
-      if (filters?.levels && filters.levels.length > 0) {
-        params.set('levels', filters.levels.join(','));
-      }
-
-      if (filters?.namespaces && filters.namespaces.length > 0) {
-        params.set('namespaces', filters.namespaces.join(','));
-      }
+      setServerFilterParams(params, serverFiltersRef.current);
 
       const res = await fetch(`${API_BASE}/logs?${params}`);
 
@@ -244,10 +256,9 @@ export function usePolling(initialChannel?: string | null, initialPaused?: boole
     if (!channel) return;
 
     try {
-      const res = await fetch(`${API_BASE}/logs/counts?channel=${encodeURIComponent(channel)}`);
+      const data = await fetchChannelJson('logs/counts', channel);
 
-      if (!res.ok) return;
-      const data = await res.json();
+      if (!data) return;
 
       if (channel !== activeChannelRef.current) return;
       setServerTotal(data.total ?? null);
@@ -265,10 +276,9 @@ export function usePolling(initialChannel?: string | null, initialPaused?: boole
     if (!channel) return;
 
     try {
-      const res = await fetch(`${API_BASE}/metrics?channel=${encodeURIComponent(channel)}`);
+      const data = await fetchChannelJson('metrics', channel);
 
-      if (!res.ok) return;
-      const data = await res.json();
+      if (!data) return;
       setMetrics(data.metrics || []);
     } catch (err) {
       console.error('Failed to fetch metrics:', err);
@@ -285,10 +295,9 @@ export function usePolling(initialChannel?: string | null, initialPaused?: boole
     if (!channel) return;
 
     try {
-      const res = await fetch(`${API_BASE}/traces?channel=${encodeURIComponent(channel)}`);
+      const data = await fetchChannelJson('traces', channel);
 
-      if (!res.ok) return;
-      const data = await res.json();
+      if (!data) return;
       const newTraces: TraceSpan[] = data.traces || [];
 
       // Build a quick fingerprint to skip setState when data is the same
@@ -321,15 +330,7 @@ export function usePolling(initialChannel?: string | null, initialPaused?: boole
         limit: '500',
       });
 
-      const filters = serverFiltersRef.current;
-
-      if (filters?.levels && filters.levels.length > 0) {
-        params.set('levels', filters.levels.join(','));
-      }
-
-      if (filters?.namespaces && filters.namespaces.length > 0) {
-        params.set('namespaces', filters.namespaces.join(','));
-      }
+      setServerFilterParams(params, serverFiltersRef.current);
 
       const res = await fetch(`${API_BASE}/logs?${params}`);
 
