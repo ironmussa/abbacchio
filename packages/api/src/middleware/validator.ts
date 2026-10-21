@@ -99,6 +99,22 @@ export function validateBatch(
 }
 
 /**
+ * Validate a parsed body: a `{ logs: [...] }` batch or a single log entry.
+ * A failure without an explicit status is a 400 for a batch, 413 for a log.
+ */
+function validateBody(body: unknown, config: ValidatorConfig): ValidationResult {
+  if (body && typeof body === 'object' && 'logs' in body) {
+    const result = validateBatch((body as { logs: unknown[] }).logs, config);
+
+    return result.valid ? result : { ...result, statusCode: result.statusCode || 400 };
+  }
+
+  const result = validateLogEntry(body, config.maxSingleLogSize);
+
+  return result.valid ? result : { ...result, statusCode: result.statusCode || 413 };
+}
+
+/**
  * Create validation middleware for log ingestion
  */
 export function createValidatorMiddleware(
@@ -112,18 +128,13 @@ export function createValidatorMiddleware(
       return next();
     }
 
+    const payloadTooLarge = () => c.json({ error: 'Payload Too Large' }, 413);
+
     // Check Content-Length header if present
     const contentLength = c.req.header('content-length');
 
-    if (contentLength) {
-      const length = parseInt(contentLength, 10);
-
-      if (length > cfg.maxPayloadSize) {
-        return c.json(
-          { error: 'Payload Too Large' },
-          413
-        );
-      }
+    if (contentLength && parseInt(contentLength, 10) > cfg.maxPayloadSize) {
+      return payloadTooLarge();
     }
 
     // Clone request to read body for validation
@@ -143,37 +154,18 @@ export function createValidatorMiddleware(
     const bodyStr = JSON.stringify(body);
 
     if (bodyStr.length > cfg.maxPayloadSize) {
-      return c.json(
-        { error: 'Payload Too Large' },
-        413
-      );
+      return payloadTooLarge();
     }
 
-    // Check if it's a batch request
-    if (body && typeof body === 'object' && 'logs' in body) {
-      const batchBody = body as { logs: unknown[] };
-      const result = validateBatch(batchBody.logs, cfg);
+    const result = validateBody(body, cfg);
 
-      if (!result.valid) {
-        const status = (result.statusCode || 400) as ContentfulStatusCode;
+    if (!result.valid) {
+      const status = result.statusCode as ContentfulStatusCode;
 
-        return c.json(
-          { error: status === 413 ? 'Payload Too Large' : 'Bad Request', message: result.error },
-          status
-        );
-      }
-    } else {
-      // Single log validation
-      const result = validateLogEntry(body, cfg.maxSingleLogSize);
-
-      if (!result.valid) {
-        const status = (result.statusCode || 413) as ContentfulStatusCode;
-
-        return c.json(
-          { error: status === 413 ? 'Payload Too Large' : 'Bad Request', message: result.error },
-          status
-        );
-      }
+      return c.json(
+        { error: status === 413 ? 'Payload Too Large' : 'Bad Request', message: result.error },
+        status
+      );
     }
 
     // Store parsed body for handler to use (avoid re-parsing)

@@ -113,64 +113,73 @@ export function clearLogs(c: Context) {
  *   - limit: max number of logs to return (default: 1000 for initial, 500 for cursors)
  */
 export function getLogs(c: Context) {
-  const buffer = getLogBuffer();
-  const db = getDatabase();
-  const channel = c.req.query('channel');
-  const afterId = c.req.query('afterId');
-  const beforeId = c.req.query('beforeId');
-  const limitParam = c.req.query('limit');
-  const limit = limitParam ? Math.min(Math.max(parseInt(limitParam, 10), 1), 10_000) : undefined;
+  const query = parseLogQuery(c);
 
+  if (query.afterId) return c.json(logsAfter(query.afterId, query));
+
+  if (query.beforeId) return c.json(logsBefore(query.beforeId, query));
+
+  return c.json(initialLogs(query, c.req.query('search') || undefined));
+}
+
+interface LogQuery {
+  channel?: string;
+  afterId?: string;
+  beforeId?: string;
+  limit?: number;
+  levels?: string[];
+  namespaces?: string[];
+}
+
+function parseLogQuery(c: Context): LogQuery {
+  const limitParam = c.req.query('limit');
   const levelsParam = c.req.query('levels');
   const namespacesParam = c.req.query('namespaces');
-  const levels = levelsParam ? levelsParam.split(',').filter(Boolean) : undefined;
-  const namespaces = namespacesParam ? namespacesParam.split(',').filter(Boolean) : undefined;
-  const hasServerFilters = !!(levels || namespaces);
 
-  // --- Forward pagination (polling for newer logs) ---
-  if (afterId) {
-    // Skip in-memory buffer when server-side filters are active (buffer can't filter)
-    if (!hasServerFilters) {
-      const logs = buffer.getSince(afterId, channel || undefined);
+  return {
+    channel: c.req.query('channel') || undefined,
+    afterId: c.req.query('afterId'),
+    beforeId: c.req.query('beforeId'),
+    limit: limitParam ? Math.min(Math.max(parseInt(limitParam, 10), 1), 10_000) : undefined,
+    levels: levelsParam ? levelsParam.split(',').filter(Boolean) : undefined,
+    namespaces: namespacesParam ? namespacesParam.split(',').filter(Boolean) : undefined,
+  };
+}
 
-      if (logs !== null) {
-        return c.json({
-          logs,
-          count: logs.length,
-          channel: channel || 'all',
-        });
-      }
+/** Forward pagination (polling for newer logs). */
+function logsAfter(afterId: string, { channel, limit, levels, namespaces }: LogQuery) {
+  // Skip in-memory buffer when server-side filters are active (buffer can't filter)
+  if (!levels && !namespaces) {
+    const logs = getLogBuffer().getSince(afterId, channel);
+
+    if (logs !== null) {
+      return { logs, count: logs.length, channel: channel || 'all' };
     }
-
-    db.flush();
-    const dbLogs = db.queryAfterId(afterId, channel || undefined, limit, levels, namespaces);
-
-    return c.json({
-      logs: dbLogs,
-      count: dbLogs.length,
-      channel: channel || 'all',
-    });
   }
 
-  // --- Backward pagination (loading older logs on scroll-up) ---
-  if (beforeId) {
-    db.flush();
-    const { logs, hasMore } = db.queryBeforeId(beforeId, channel || undefined, limit || 500, levels, namespaces);
-
-    return c.json({
-      logs,
-      count: logs.length,
-      hasMore,
-      channel: channel || 'all',
-    });
-  }
-
-  // --- Initial load: fetch NEWEST logs, return in chronological order ---
+  const db = getDatabase();
   db.flush();
-  const search = c.req.query('search') || undefined;
+  const dbLogs = db.queryAfterId(afterId, channel, limit, levels, namespaces);
+
+  return { logs: dbLogs, count: dbLogs.length, channel: channel || 'all' };
+}
+
+/** Backward pagination (loading older logs on scroll-up). */
+function logsBefore(beforeId: string, { channel, limit, levels, namespaces }: LogQuery) {
+  const db = getDatabase();
+  db.flush();
+  const { logs, hasMore } = db.queryBeforeId(beforeId, channel, limit || 500, levels, namespaces);
+
+  return { logs, count: logs.length, hasMore, channel: channel || 'all' };
+}
+
+/** Initial load: fetch the NEWEST logs, returned in chronological order. */
+function initialLogs({ channel, limit, levels, namespaces }: LogQuery, search: string | undefined) {
+  const db = getDatabase();
+  db.flush();
 
   const result = db.query({
-    channel: channel || undefined,
+    channel,
     order: 'desc',
     limit: limit || 1000,
     levels,
@@ -181,12 +190,7 @@ export function getLogs(c: Context) {
   // Reverse to chronological order (oldest-to-newest) for display
   result.logs.reverse();
 
-  return c.json({
-    logs: result.logs,
-    count: result.count,
-    total: result.total,
-    channel: channel || 'all',
-  });
+  return { logs: result.logs, count: result.count, total: result.total, channel: channel || 'all' };
 }
 
 /**
