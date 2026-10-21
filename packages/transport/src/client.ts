@@ -8,10 +8,14 @@ import {
   buildMetricsPayload,
   buildResourceAttributes,
   buildSpansPayload,
+  isBoolean,
+  isNumber,
+  isString,
   postOtlp,
   resolveEndpoint,
   wrapMetrics,
   type MetricRecord,
+  type Attributes,
   type OtlpAnyValue,
   type OtlpHistogramDataPoint,
   type OtlpKeyValue,
@@ -24,8 +28,13 @@ import {
 
 export type { MetricRecord, SpanRecord } from "@abbacchio/otlp-core";
 
+interface EmitterIdentity {
+  source: string | undefined;
+  instanceId: string | undefined;
+}
+
 /** Best-effort default emitter identity for a Node/Bun process. */
-function defaultIdentity(): { source: string | undefined; instanceId: string | undefined } {
+function defaultIdentity(): EmitterIdentity {
   try {
     const hostname = os.hostname();
     const pid = typeof process !== "undefined" ? process.pid : undefined;
@@ -42,7 +51,7 @@ function defaultIdentity(): { source: string | undefined; instanceId: string | u
 /**
  * Convert a flat Record to OTLP KeyValue[] attributes.
  */
-function toOtlpAttributes(obj: Record<string, unknown>): OtlpKeyValue[] {
+function toOtlpAttributes(obj: Attributes): OtlpKeyValue[] {
   const attrs: OtlpKeyValue[] = [];
 
   for (const [key, val] of Object.entries(obj)) {
@@ -53,15 +62,16 @@ function toOtlpAttributes(obj: Record<string, unknown>): OtlpKeyValue[] {
   return attrs;
 }
 
-// oxlint-disable-next-line anti-slop/no-unknown-parameters -- converts arbitrary log attribute values to OTLP AnyValue
+// Attribute values are arbitrary by design; this is where they are decoded.
+// oxlint-disable-next-line anti-slop/no-unknown-parameters -- decoding boundary, see above
 function toOtlpAnyValue(val: unknown): OtlpAnyValue {
-  if (typeof val === 'string') return { stringValue: val };
+  if (isString(val)) return { stringValue: val };
 
-  if (typeof val === 'number') {
+  if (isNumber(val)) {
     return Number.isInteger(val) ? { intValue: val } : { doubleValue: val };
   }
 
-  if (typeof val === 'boolean') return { boolValue: val };
+  if (isBoolean(val)) return { boolValue: val };
 
   return { stringValue: stringifyValue(val) };
 }
@@ -71,6 +81,7 @@ function toOtlpAnyValue(val: unknown): OtlpAnyValue {
  * becoming "[object Object]". Errors keep their name, message and stack, which
  * JSON.stringify would drop; values JSON cannot encode fall back to String().
  */
+// oxlint-disable-next-line anti-slop/no-unknown-parameters -- part of the decoding boundary above
 function stringifyValue(val: unknown): string {
   const value = val instanceof Error ? { name: val.name, message: val.message, stack: val.stack } : val;
 
@@ -141,12 +152,11 @@ export interface AbbacchioClientOptions {
 /**
  * A log entry in the format the transports produce before OTLP conversion.
  */
-export interface LogRecord {
+export interface LogRecord extends Attributes {
   level?: number;
   msg?: string;
   message?: string;
   time?: number;
-  [key: string]: unknown;
 }
 
 /**
@@ -161,7 +171,7 @@ export interface HistogramRecord {
   unit?: string;
   /** The observed value (e.g. request duration in ms) */
   value: number;
-  attributes?: Record<string, unknown>;
+  attributes?: Attributes;
   /**
    * Explicit bucket boundaries. Defaults to a standard latency distribution:
    * [5, 10, 25, 50, 75, 100, 250, 500, 750, 1000, 2500, 5000, 10000]
@@ -287,7 +297,7 @@ export class AbbacchioClient {
   private armTimer(fn: () => void, retry: boolean): ReturnType<typeof setTimeout> {
     const timer = setTimeout(fn, this.interval);
 
-    if (retry) (timer as { unref?: () => void }).unref?.();
+    if (retry) timer.unref?.();
 
     return timer;
   }
@@ -320,18 +330,17 @@ export class AbbacchioClient {
   // ─── Logs ──────────────────────────────────────────
 
   /** Add a log record to the buffer */
-  // oxlint-disable-next-line anti-slop/no-unknown-parameters -- public API: accepts any logger record shape (pino/winston/bunyan objects)
-  add(log: LogRecord | unknown): void {
-    if (this.enabled) this.logs.add(log as LogRecord);
+  add(log: LogRecord): void {
+    if (this.enabled) this.logs.add(log);
   }
 
   /** Add multiple log records at once */
-  addBatch(logs: (LogRecord | unknown)[]): void {
-    if (this.enabled) this.logs.addAll(logs as LogRecord[]);
+  addBatch(logs: LogRecord[]): void {
+    if (this.enabled) this.logs.addAll(logs);
   }
 
   /** Send logs immediately without batching */
-  async send(logs: (LogRecord | unknown)[]): Promise<void> {
+  async send(logs: LogRecord[]): Promise<void> {
     if (!this.enabled) return;
 
     if (this.flow.isPaused()) {
@@ -340,10 +349,8 @@ export class AbbacchioClient {
       return;
     }
 
-    const batch = logs as LogRecord[];
-
-    if (await this.post('/v1/logs', () => buildLogsPayload(batch, this.payloadContext()))) {
-      this.logs.retryLater(batch);
+    if (await this.post('/v1/logs', () => buildLogsPayload(logs, this.payloadContext()))) {
+      this.logs.retryLater(logs);
     }
   }
 

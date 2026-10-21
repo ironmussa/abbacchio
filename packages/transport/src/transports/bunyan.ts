@@ -1,5 +1,8 @@
 import { Writable } from "stream";
-import { AbbacchioClient, type AbbacchioClientOptions } from "../client.js";
+import { isNumber, type Attributes } from "@abbacchio/otlp-core";
+
+import { AbbacchioClient, type AbbacchioClientOptions, type LogRecord } from "../client.js";
+import { isTimestamp, toError } from "./record.js";
 
 export interface BunyanStreamOptions extends AbbacchioClientOptions {
   /** Bunyan log level (optional) */
@@ -39,7 +42,7 @@ export class AbbacchioBunyanStream extends Writable {
   }
 
   _write(
-    chunk: Record<string, unknown>,
+    chunk: Attributes,
     _encoding: BufferEncoding,
     callback: (error?: Error | null) => void
   ): void {
@@ -48,17 +51,17 @@ export class AbbacchioBunyanStream extends Writable {
       this.client.add(log);
       callback();
     } catch (err) {
-      callback(err as Error);
+      callback(toError(err));
     }
   }
 
-  private transformLog(record: Record<string, unknown>): Record<string, unknown> {
+  private transformLog(record: Attributes): LogRecord {
     const { name, hostname, pid, level, msg, time, v: _v, ...rest } = record;
 
     return {
-      level: level as number,
-      msg,
-      time: time ? new Date(time as string).getTime() : Date.now(),
+      level: isNumber(level) ? level : undefined,
+      msg: msg === undefined ? undefined : String(msg),
+      time: time && isTimestamp(time) ? new Date(time).getTime() : Date.now(),
       name,
       hostname,
       pid,
@@ -77,7 +80,14 @@ export class AbbacchioBunyanStream extends Writable {
   }
 }
 
-export function bunyanStream(opts?: BunyanStreamOptions): { stream: AbbacchioBunyanStream; level?: number | string; type: "raw" } {
+/** A bunyan stream entry: pass it in the logger's `streams` array. */
+export interface BunyanStreamEntry {
+  stream: AbbacchioBunyanStream;
+  level?: number | string;
+  type: "raw";
+}
+
+export function bunyanStream(opts?: BunyanStreamOptions): BunyanStreamEntry {
   const stream = new AbbacchioBunyanStream(opts);
 
   return {

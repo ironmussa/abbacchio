@@ -1,15 +1,12 @@
+import { isString, type Attributes } from '@abbacchio/otlp-core';
+
 import type { AbbacchioClient, SpanRecord } from './client.js';
 
+/** Heap in use, or 0 on a runtime without process.memoryUsage. */
 export function getMemoryUsageBytes(): number {
-  if (typeof process !== 'undefined' && process.memoryUsage) {
-    return process.memoryUsage().heapUsed;
-  }
+  if (typeof process === 'undefined') return 0;
 
-  if (typeof performance !== 'undefined' && (performance as any).memory) {
-    return (performance as any).memory.usedJSHeapSize;
-  }
-
-  return 0;
+  return process.memoryUsage?.().heapUsed ?? 0;
 }
 
 function randomHex(bytes: number): string {
@@ -26,7 +23,7 @@ export interface TraceOptions {
   name: string;
   traceId?: string;
   parentSpanId?: string;
-  attributes?: Record<string, unknown>;
+  attributes?: Attributes;
 }
 
 /** Monotonic nanoseconds: process.hrtime in Node/Bun, performance.now() elsewhere. */
@@ -47,10 +44,9 @@ export async function traceWithMemory<T>(
   options: string | TraceOptions,
   operation: () => Promise<T> | T
 ): Promise<T> {
-  const name = typeof options === 'string' ? options : options.name;
-  const traceId = (typeof options !== 'string' && options.traceId) ? options.traceId : randomHex(16);
-  const parentSpanId = typeof options !== 'string' ? options.parentSpanId : undefined;
-  const baseAttributes = typeof options !== 'string' ? options.attributes : undefined;
+  const opts: TraceOptions = isString(options) ? { name: options } : options;
+  const { name, parentSpanId, attributes: baseAttributes } = opts;
+  const traceId = opts.traceId || randomHex(16);
 
   const startMemory = getMemoryUsageBytes();
   // Wall clock for the span's position in time; monotonic clock for its

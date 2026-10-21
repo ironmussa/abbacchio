@@ -1,6 +1,9 @@
 import build from "pino-abstract-transport";
-import { AbbacchioClient, type AbbacchioClientOptions } from "../client.js";
+import { isString } from "@abbacchio/otlp-core";
 import { Transform } from "stream";
+
+import { AbbacchioClient, type AbbacchioClientOptions } from "../client.js";
+import { toError } from "./record.js";
 
 export interface PinoTransportOptions extends AbbacchioClientOptions {}
 
@@ -87,24 +90,24 @@ export function createPinoStream(opts: PinoTransportOptions = {}): AbbacchioPino
     objectMode: true,
     transform(chunk, _encoding, callback) {
       try {
-        const log = typeof chunk === "string" ? JSON.parse(chunk) : chunk;
+        const log = isString(chunk) ? JSON.parse(chunk) : chunk;
         client.add(log);
         callback();
       } catch (err) {
-        callback(err as Error);
+        callback(toError(err));
       }
     },
     flush(callback) {
       client.flush().then(() => callback()).catch(callback);
     },
-  }) as AbbacchioPinoStream;
+  });
 
-  stream.setServiceName = (name: string) => client.setServiceName(name);
-  stream.getServiceName = () => client.getServiceName();
-  stream.enable = () => client.enable();
-  stream.disable = () => client.disable();
-  stream.isEnabled = () => client.isEnabled();
-  stream.close = async () => { await client.close(); };
-
-  return stream;
+  return Object.assign(stream, {
+    setServiceName: (name: string) => client.setServiceName(name),
+    getServiceName: () => client.getServiceName(),
+    enable: () => client.enable(),
+    disable: () => client.disable(),
+    isEnabled: () => client.isEnabled(),
+    close: async () => { await client.close(); },
+  });
 }
