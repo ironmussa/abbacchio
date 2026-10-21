@@ -10,6 +10,7 @@ entry = [
 # Published to npm: their exported API (including class members such as
 # AbbacchioClient.enable/disable) is consumed by apps outside this repo.
 publicPackages = [
+  "@abbacchio/otlp-core",
   "@abbacchio/transport",
   "@abbacchio/browser-transport",
 ]

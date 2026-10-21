@@ -33,6 +33,7 @@
       "name": "@abbacchio/browser-transport",
       "version": "0.3.0",
       "dependencies": {
+        "@abbacchio/otlp-core": "^0.1.0",
         "web-vitals": "^5.2.0",
       },
       "devDependencies": {
@@ -117,10 +118,18 @@
         "typescript": "^5.9.3",
       },
     },
+    "packages/otlp-core": {
+      "name": "@abbacchio/otlp-core",
+      "version": "0.1.0",
+      "devDependencies": {
+        "typescript": "^5.9.3",
+      },
+    },
     "packages/transport": {
       "name": "@abbacchio/transport",
       "version": "0.2.0",
       "dependencies": {
+        "@abbacchio/otlp-core": "^0.1.0",
         "pino-abstract-transport": "^3.0.0",
         "winston-transport": "^4.9.0",
       },
@@ -168,6 +177,8 @@
     "@abbacchio/desktop": ["@abbacchio/desktop@workspace:packages/desktop"],
 
     "@abbacchio/mcp": ["@abbacchio/mcp@workspace:packages/mcp"],
+
+    "@abbacchio/otlp-core": ["@abbacchio/otlp-core@workspace:packages/otlp-core"],
 
     "@abbacchio/transport": ["@abbacchio/transport@workspace:packages/transport"],
 

@@ -31,7 +31,7 @@
   "scripts": {
     "build": "tsc",
     "dev": "tsc --watch",
-    "test": "bun test src/tests"
+    "test": "bun test --conditions source src/tests"
   },
   "keywords": [
     "pino",
@@ -45,6 +45,7 @@
   "author": "",
   "license": "MIT",
   "dependencies": {
+    "@abbacchio/otlp-core": "^0.1.0",
     "pino-abstract-transport": "^3.0.0",
     "winston-transport": "^4.9.0"
   },

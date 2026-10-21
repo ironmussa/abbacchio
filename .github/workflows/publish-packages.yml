@@ -5,6 +5,7 @@ on:
   push:
     branches: [master]
     paths:
+      - 'packages/otlp-core/**'
       - 'packages/transport/**'
       - 'packages/browser-transport/**'
 
@@ -16,6 +17,7 @@ on:
         required: true
         type: choice
         options:
+          - otlp-core
           - transport
           - browser-transport
           - all
@@ -35,6 +37,8 @@ jobs:
   check-versions:
     runs-on: ubuntu-latest
     outputs:
+      otlp_core: ${{ steps.check.outputs.otlp_core }}
+      otlp_core_version: ${{ steps.check.outputs.otlp_core_version }}
       transport: ${{ steps.check.outputs.transport }}
       browser_transport: ${{ steps.check.outputs.browser_transport }}
       transport_version: ${{ steps.check.outputs.transport_version }}
@@ -46,18 +50,22 @@ jobs:
         id: check
         run: |
           # Obtener versiones actuales
+          CORE_VERSION=$(node -p "require('./packages/otlp-core/package.json').version")
           TRANSPORT_VERSION=$(node -p "require('./packages/transport/package.json').version")
           BROWSER_VERSION=$(node -p "require('./packages/browser-transport/package.json').version")
 
+          echo "otlp_core_version=$CORE_VERSION" >> $GITHUB_OUTPUT
           echo "transport_version=$TRANSPORT_VERSION" >> $GITHUB_OUTPUT
           echo "browser_version=$BROWSER_VERSION" >> $GITHUB_OUTPUT
 
           # Workflow manual
           if [ "${{ github.event_name }}" == "workflow_dispatch" ]; then
             case "${{ github.event.inputs.package }}" in
+              otlp-core) echo "otlp_core=true" >> $GITHUB_OUTPUT ;;
               transport) echo "transport=true" >> $GITHUB_OUTPUT ;;
               browser-transport) echo "browser_transport=true" >> $GITHUB_OUTPUT ;;
               all)
+                echo "otlp_core=true" >> $GITHUB_OUTPUT
                 echo "transport=true" >> $GITHUB_OUTPUT
                 echo "browser_transport=true" >> $GITHUB_OUTPUT
                 ;;
@@ -66,6 +74,11 @@ jobs:
           fi
 
           # Push automático - verificar si versión ya existe en npm
+          if ! npm view @abbacchio/otlp-core@$CORE_VERSION version 2>/dev/null; then
+            echo "otlp_core=true" >> $GITHUB_OUTPUT
+            echo "::notice::📦 @abbacchio/otlp-core@$CORE_VERSION will be published"
+          fi
+
           if ! npm view @abbacchio/transport@$TRANSPORT_VERSION version 2>/dev/null; then
             echo "transport=true" >> $GITHUB_OUTPUT
             echo "::notice::📦 @abbacchio/transport@$TRANSPORT_VERSION will be published"
@@ -77,11 +90,11 @@ jobs:
           fi
 
   # ============================================
-  # Publicar @abbacchio/transport
+  # Publicar @abbacchio/otlp-core (dependencia de ambos transports)
   # ============================================
-  publish-transport:
+  publish-otlp-core:
     needs: check-versions
-    if: needs.check-versions.outputs.transport == 'true'
+    if: needs.check-versions.outputs.otlp_core == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -101,6 +114,52 @@ jobs:
       - name: Install & Build
         run: |
           bun install --frozen-lockfile
+          bun run --filter @abbacchio/otlp-core build
+
+      - name: Publish
+        if: ${{ github.event.inputs.dry_run != 'true' }}
+        run: |
+          cd packages/otlp-core
+          npm publish --access public --provenance
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+
+      - name: Dry run
+        if: ${{ github.event.inputs.dry_run == 'true' }}
+        run: |
+          cd packages/otlp-core
+          npm publish --access public --dry-run
+
+  # ============================================
+  # Publicar @abbacchio/transport
+  # ============================================
+  publish-transport:
+    # Waits for otlp-core so a new core version is on npm before its dependents.
+    needs: [check-versions, publish-otlp-core]
+    if: |
+      always() &&
+      needs.check-versions.outputs.transport == 'true' &&
+      (needs.publish-otlp-core.result == 'success' || needs.publish-otlp-core.result == 'skipped')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          registry-url: 'https://registry.npmjs.org'
+
+      - name: Install & Build
+        run: |
+          bun install --frozen-lockfile
+          bun run --filter @abbacchio/otlp-core build
           bun run --filter @abbacchio/transport build
 
       - name: Publish
@@ -121,8 +180,12 @@ jobs:
   # Publicar @abbacchio/browser-transport
   # ============================================
   publish-browser-transport:
-    needs: check-versions
-    if: needs.check-versions.outputs.browser_transport == 'true'
+    # Waits for otlp-core so a new core version is on npm before its dependents.
+    needs: [check-versions, publish-otlp-core]
+    if: |
+      always() &&
+      needs.check-versions.outputs.browser_transport == 'true' &&
+      (needs.publish-otlp-core.result == 'success' || needs.publish-otlp-core.result == 'skipped')
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -142,6 +205,7 @@ jobs:
       - name: Install & Build
         run: |
           bun install --frozen-lockfile
+          bun run --filter @abbacchio/otlp-core build
           bun run --filter @abbacchio/browser-transport build
 
       - name: Publish
@@ -162,7 +226,7 @@ jobs:
   # Notificar resultado
   # ============================================
   notify:
-    needs: [check-versions, publish-transport, publish-browser-transport]
+    needs: [check-versions, publish-otlp-core, publish-transport, publish-browser-transport]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -170,6 +234,14 @@ jobs:
         run: |
           echo "## 📦 Publish Results" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
+
+          if [ "${{ needs.publish-otlp-core.result }}" == "success" ]; then
+            echo "✅ @abbacchio/otlp-core@${{ needs.check-versions.outputs.otlp_core_version }} published" >> $GITHUB_STEP_SUMMARY
+          elif [ "${{ needs.check-versions.outputs.otlp_core }}" == "true" ]; then
+            echo "❌ @abbacchio/otlp-core failed to publish" >> $GITHUB_STEP_SUMMARY
+          else
+            echo "⏭️ @abbacchio/otlp-core skipped (no version change)" >> $GITHUB_STEP_SUMMARY
+          fi
 
           if [ "${{ needs.publish-transport.result }}" == "success" ]; then
             echo "✅ @abbacchio/transport@${{ needs.check-versions.outputs.transport_version }} published" >> $GITHUB_STEP_SUMMARY

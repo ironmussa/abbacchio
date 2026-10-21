@@ -87,6 +87,9 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
+      - name: Build otlp-core
+        run: bun run --filter @abbacchio/otlp-core build
+
       - name: Build transport
         run: bun run --filter @abbacchio/transport build
 
