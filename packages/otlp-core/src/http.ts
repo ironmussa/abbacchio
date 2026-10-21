@@ -25,14 +25,12 @@ export async function postOtlp(options: PostOtlpOptions): Promise<boolean> {
   try {
     const body = JSON.stringify(options.buildPayload());
 
-    const headers: Record<string, string> = {
-      'Content-Type': 'application/json',
-      ...options.headers,
-    };
+    // Caller headers may override Content-Type; the identity headers always win
+    const headers = new Headers({ 'Content-Type': 'application/json', ...options.headers });
 
-    if (options.source) headers['X-Source'] = options.source;
+    if (options.source) headers.set('X-Source', options.source);
 
-    if (options.instanceId) headers['X-Instance-Id'] = options.instanceId;
+    if (options.instanceId) headers.set('X-Instance-Id', options.instanceId);
 
     const init: RequestInit = { method: 'POST', headers, body };
 
