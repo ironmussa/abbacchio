@@ -1,0 +1,287 @@
+/** Default Abbacchio API base URL when the caller configures none. */
+export const DEFAULT_ENDPOINT = 'http://localhost:4000';
+
+export interface OtlpAnyValue {
+  stringValue?: string;
+  intValue?: number;
+  doubleValue?: number;
+  boolValue?: boolean;
+}
+
+export interface OtlpKeyValue {
+  key: string;
+  value: OtlpAnyValue;
+}
+
+/**
+ * Turns a flat record into OTLP attributes. Each transport supplies its own,
+ * because Node and the browser encode nested values and nulls differently.
+ */
+export type AttributeEncoder = (obj: Record<string, unknown>) => OtlpKeyValue[];
+
+/** Everything a payload builder needs besides the records themselves. */
+export interface PayloadContext {
+  /** Resource attributes, e.g. from buildResourceAttributes. */
+  resource: OtlpKeyValue[];
+  /** Instrumentation scope name, i.e. the sending package. */
+  scope: string;
+  toAttributes: AttributeEncoder;
+}
+
+export interface OtlpLogRecord {
+  timeUnixNano: string;
+  observedTimeUnixNano: string;
+  severityNumber: number;
+  severityText: string;
+  body: OtlpAnyValue;
+  attributes: OtlpKeyValue[];
+}
+
+export interface OtlpNumberDataPoint {
+  timeUnixNano: string;
+  asDouble: number;
+  attributes: OtlpKeyValue[];
+}
+
+export interface OtlpHistogramDataPoint {
+  timeUnixNano: string;
+  count: number;
+  sum: number;
+  min: number;
+  max: number;
+  bucketCounts: string[];
+  explicitBounds: number[];
+  attributes: OtlpKeyValue[];
+}
+
+export interface OtlpMetric {
+  name: string;
+  description: string;
+  unit: string;
+  sum?: { dataPoints: OtlpNumberDataPoint[]; aggregationTemporality: number; isMonotonic: boolean };
+  gauge?: { dataPoints: OtlpNumberDataPoint[] };
+  histogram?: { dataPoints: OtlpHistogramDataPoint[]; aggregationTemporality: number };
+}
+
+export interface OtlpSpan {
+  traceId: string;
+  spanId: string;
+  parentSpanId?: string;
+  name: string;
+  kind: number;
+  startTimeUnixNano: string;
+  endTimeUnixNano: string;
+  attributes: OtlpKeyValue[];
+  status?: { code: number; message?: string };
+}
+
+interface OtlpResource {
+  attributes: OtlpKeyValue[];
+}
+
+/** ExportLogsServiceRequest */
+export interface OtlpLogsPayload {
+  resourceLogs: { resource: OtlpResource; scopeLogs: { scope: { name: string }; logRecords: OtlpLogRecord[] }[] }[];
+}
+
+/** ExportMetricsServiceRequest */
+export interface OtlpMetricsPayload {
+  resourceMetrics: { resource: OtlpResource; scopeMetrics: { scope: { name: string }; metrics: OtlpMetric[] }[] }[];
+}
+
+/** ExportTraceServiceRequest */
+export interface OtlpTracesPayload {
+  resourceSpans: { resource: OtlpResource; scopeSpans: { scope: { name: string }; spans: OtlpSpan[] }[] }[];
+}
+
+/**
+ * A metric data point to send via OTLP.
+ */
+export interface MetricRecord {
+  name: string;
+  description?: string;
+  unit?: string;
+  type: 'sum' | 'gauge';
+  value: number;
+  attributes?: Record<string, unknown>;
+  isMonotonic?: boolean;
+}
+
+/**
+ * A trace span to send via OTLP.
+ */
+export interface SpanRecord {
+  traceId: string;
+  spanId: string;
+  parentSpanId?: string;
+  name: string;
+  kind?: number;
+  startTimeUnixNano: string;
+  endTimeUnixNano: string;
+  attributes?: Record<string, unknown>;
+  status?: { code: number; message?: string };
+}
+
+/**
+ * OTLP severity numbers per OpenTelemetry spec.
+ * https://opentelemetry.io/docs/specs/otel/logs/data-model/#severity-fields
+ */
+const PINO_TO_OTLP_SEVERITY: Record<number, { number: number; text: string }> = {
+  10: { number: 1, text: 'TRACE' },
+  20: { number: 5, text: 'DEBUG' },
+  30: { number: 9, text: 'INFO' },
+  40: { number: 13, text: 'WARN' },
+  50: { number: 17, text: 'ERROR' },
+  60: { number: 21, text: 'FATAL' },
+};
+
+/**
+ * Resolve the base URL from the `endpoint` option or the deprecated full `url`
+ * option, whose path is stripped.
+ */
+export function resolveEndpoint(options: { endpoint?: string; url?: string }): string {
+  if (options.url && !options.endpoint) return endpointFromUrl(options.url);
+
+  return options.endpoint || DEFAULT_ENDPOINT;
+}
+
+/** Strip the path from a full ingestion URL, keeping protocol and host. */
+export function endpointFromUrl(url: string): string {
+  try {
+    const u = new URL(url);
+
+    return `${u.protocol}//${u.host}`;
+  } catch {
+    return url;
+  }
+}
+
+export function buildResourceAttributes(
+  serviceName: string,
+  resourceAttributes: Record<string, string>,
+): OtlpKeyValue[] {
+  const attrs: OtlpKeyValue[] = [
+    { key: 'service.name', value: { stringValue: serviceName } },
+  ];
+
+  for (const [key, val] of Object.entries(resourceAttributes)) {
+    attrs.push({ key, value: { stringValue: val } });
+  }
+
+  return attrs;
+}
+
+/** Build an ExportLogsServiceRequest from pino-shaped log records. */
+export function buildLogsPayload(
+  logs: Record<string, unknown>[],
+  { resource, scope, toAttributes }: PayloadContext,
+): OtlpLogsPayload {
+  const logRecords = logs.map((log): OtlpLogRecord => {
+    const { level, msg, message, time, ...extra } = log;
+    const pinoLevel = typeof level === 'number' ? level : 30;
+    const severity = PINO_TO_OTLP_SEVERITY[pinoLevel] || PINO_TO_OTLP_SEVERITY[30];
+    const body = msg || message || '';
+    const timeNano = String(((time as number) || Date.now()) * 1_000_000);
+
+    return {
+      timeUnixNano: timeNano,
+      observedTimeUnixNano: timeNano,
+      severityNumber: severity.number,
+      severityText: severity.text,
+      body: { stringValue: String(body) },
+      attributes: toAttributes(extra),
+    };
+  });
+
+  return {
+    resourceLogs: [{
+      resource: { attributes: resource },
+      scopeLogs: [{ scope: { name: scope }, logRecords }],
+    }],
+  };
+}
+
+/** Wrap already-encoded OTLP metrics in an ExportMetricsServiceRequest. */
+export function wrapMetrics(
+  metrics: OtlpMetric[],
+  { resource, scope }: Pick<PayloadContext, 'resource' | 'scope'>,
+): OtlpMetricsPayload {
+  return {
+    resourceMetrics: [{
+      resource: { attributes: resource },
+      scopeMetrics: [{ scope: { name: scope }, metrics }],
+    }],
+  };
+}
+
+/** Build an ExportMetricsServiceRequest, one OTLP metric per metric name. */
+export function buildMetricsPayload(
+  metrics: MetricRecord[],
+  context: PayloadContext,
+): OtlpMetricsPayload {
+  const { toAttributes } = context;
+  const byName = new Map<string, MetricRecord[]>();
+
+  for (const m of metrics) {
+    const arr = byName.get(m.name) || [];
+    arr.push(m);
+    byName.set(m.name, arr);
+  }
+
+  const otlpMetrics: OtlpMetric[] = [];
+
+  for (const [name, records] of byName) {
+    const first = records[0];
+
+    const dataPoints = records.map((r): OtlpNumberDataPoint => ({
+      timeUnixNano: String(Date.now() * 1_000_000),
+      asDouble: r.value,
+      attributes: r.attributes ? toAttributes(r.attributes) : [],
+    }));
+
+    const metric: OtlpMetric = {
+      name,
+      description: first.description || '',
+      unit: first.unit || '',
+    };
+
+    if (first.type === 'sum') {
+      metric.sum = {
+        dataPoints,
+        aggregationTemporality: 2, // CUMULATIVE
+        isMonotonic: first.isMonotonic ?? true,
+      };
+    } else {
+      metric.gauge = { dataPoints };
+    }
+
+    otlpMetrics.push(metric);
+  }
+
+  return wrapMetrics(otlpMetrics, context);
+}
+
+/** Build an ExportTraceServiceRequest. */
+export function buildSpansPayload(
+  spans: SpanRecord[],
+  { resource, scope, toAttributes }: PayloadContext,
+): OtlpTracesPayload {
+  const otlpSpans = spans.map((s): OtlpSpan => ({
+    traceId: s.traceId,
+    spanId: s.spanId,
+    parentSpanId: s.parentSpanId,
+    name: s.name,
+    kind: s.kind ?? 1, // SPAN_KIND_INTERNAL
+    startTimeUnixNano: s.startTimeUnixNano,
+    endTimeUnixNano: s.endTimeUnixNano,
+    attributes: s.attributes ? toAttributes(s.attributes) : [],
+    status: s.status,
+  }));
+
+  return {
+    resourceSpans: [{
+      resource: { attributes: resource },
+      scopeSpans: [{ scope: { name: scope }, spans: otlpSpans }],
+    }],
+  };
+}

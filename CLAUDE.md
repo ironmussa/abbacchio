@@ -13,6 +13,7 @@ packages/
 ├── api/          # Hono-based HTTP server (Bun runtime, SQLite persistence)
 ├── dashboard/    # React frontend (Vite + TailwindCSS)
 ├── transport/    # Node.js transports for Pino, Winston, Bunyan
+├── otlp-core/    # OTLP encoding, flow control, HTTP export shared by both transports
 ├── browser-transport/  # Browser-side transport for sending logs
 ├── tui/          # Terminal UI for viewing logs (Ink + React)
 ├── desktop/      # Tauri desktop app wrapper
@@ -68,6 +69,7 @@ The API passes `{ encrypted: ... }` payloads through unchanged. Only the TUI dec
 - Main package publishes to npm as `abbacchio`
 - API server publishes as `@abbacchio/api` (bundled `dist/cli.js` + `dist/dashboard`, no runtime deps, run with `bunx @abbacchio/api`)
 - Transport package publishes as `@abbacchio/transport`
+- Shared core publishes as `@abbacchio/otlp-core` (publish it before the transports when its version changes)
 - TUI publishes as `@abbacchio/tui`
 - Python package publishes to PyPI as `abbacchio-transport`
 
@@ -81,7 +83,8 @@ The API passes `{ encrypted: ... }` payloads through unchanged. Only the TUI dec
 - `packages/api/src/lib/database.ts` - SQLite persistence layer
 - `packages/dashboard/src/App.tsx` - Dashboard main component
 - `packages/dashboard/src/hooks/usePolling.ts` - Initial load, SSE stream, pagination, and channel management
-- `packages/transport/src/client.ts` - Shared OTLP client (batching, 429 backoff, buffer caps)
+- `packages/otlp-core/src/` - OTLP payloads, flow control (intake throttle, buffer caps, 429 backoff) and HTTP export shared by both transports
+- `packages/transport/src/client.ts` - Node OTLP client (batching, timers, Node attribute encoding)
 - `packages/transport/src/transports/pino.ts` - Pino transport implementation
 
 ## Conventions

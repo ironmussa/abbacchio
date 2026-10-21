@@ -3,36 +3,24 @@
  * Sends logs to POST /v1/logs, metrics to POST /v1/metrics, traces to POST /v1/traces
  */
 
+import {
+  FlowControl,
+  SignalBuffer,
+  buildLogsPayload,
+  buildMetricsPayload,
+  buildResourceAttributes,
+  buildSpansPayload,
+  endpointFromUrl,
+  postOtlp,
+  resolveEndpoint,
+  type MetricRecord,
+  type OtlpAnyValue,
+  type OtlpKeyValue,
+  type PayloadContext,
+  type SpanRecord,
+} from '@abbacchio/otlp-core';
 
-/**
- * OTLP severity numbers per OpenTelemetry spec.
- */
-const PINO_TO_OTLP_SEVERITY: Record<number, { number: number; text: string }> = {
-  10: { number: 1, text: 'TRACE' },
-  20: { number: 5, text: 'DEBUG' },
-  30: { number: 9, text: 'INFO' },
-  40: { number: 13, text: 'WARN' },
-  50: { number: 17, text: 'ERROR' },
-  60: { number: 21, text: 'FATAL' },
-};
-
-interface OtlpAnyValue {
-  stringValue?: string;
-  intValue?: number;
-  doubleValue?: number;
-  boolValue?: boolean;
-}
-
-/** Body of an OTLP/HTTP JSON export request (logs, metrics or traces). */
-type OtlpExportRequest =
-  | { resourceLogs: readonly object[] }
-  | { resourceMetrics: readonly object[] }
-  | { resourceSpans: readonly object[] };
-
-interface OtlpKeyValue {
-  key: string;
-  value: OtlpAnyValue;
-}
+export type { MetricRecord, SpanRecord } from '@abbacchio/otlp-core';
 
 // oxlint-disable-next-line anti-slop/no-unknown-parameters -- converts arbitrary log attribute values to OTLP AnyValue
 function toOtlpAnyValue(val: unknown): OtlpAnyValue {
@@ -167,38 +155,13 @@ export interface LogEntry {
 }
 
 /**
- * A metric data point to send via OTLP.
- */
-export interface MetricRecord {
-  name: string;
-  description?: string;
-  unit?: string;
-  type: 'sum' | 'gauge';
-  value: number;
-  attributes?: Record<string, unknown>;
-  isMonotonic?: boolean;
-}
-
-/**
- * A trace span to send via OTLP.
- */
-export interface SpanRecord {
-  traceId: string;
-  spanId: string;
-  parentSpanId?: string;
-  name: string;
-  kind?: number;
-  startTimeUnixNano: string;
-  endTimeUnixNano: string;
-  attributes?: Record<string, unknown>;
-  status?: { code: number; message?: string };
-}
-
-/**
  * Browser HTTP client for Abbacchio (OTLP native).
  * Sends logs via POST /v1/logs in ExportLogsServiceRequest format.
  */
 export class AbbacchioClient {
+  private static SCOPE = '@abbacchio/browser-transport';
+  private static KEEPALIVE_MAX_BYTES = 60_000;
+
   private endpoint: string;
   private serviceName: string;
   private source?: string;
@@ -208,30 +171,11 @@ export class AbbacchioClient {
   private flushInterval: number;
   private headers: Record<string, string>;
   private enabled: boolean;
-  private maxBufferSize: number;
+  private flow: FlowControl;
 
-  // Intake throttle (token bucket) — caps points accepted per second.
-  private maxPointsPerSecond: number;
-  private intakeTokens: number;
-  private intakeLastRefill: number = Date.now();
-
-  // 429 backoff — while paused, flushes are deferred instead of hammering.
-  private pausedUntil = 0;
-  private static BASE_BACKOFF_MS = 1000;
-  private static MAX_BACKOFF_MS = 30000;
-  private static KEEPALIVE_MAX_BYTES = 60_000;
-  private backoffMs = AbbacchioClient.BASE_BACKOFF_MS;
-
-  // Throttled drop reporting.
-  private droppedSinceWarn = 0;
-  private lastDropWarn = 0;
-
-  private buffer: LogEntry[] = [];
-  private metricBuffer: MetricRecord[] = [];
-  private spanBuffer: SpanRecord[] = [];
-  private timer: ReturnType<typeof setTimeout> | null = null;
-  private metricTimer: ReturnType<typeof setTimeout> | null = null;
-  private spanTimer: ReturnType<typeof setTimeout> | null = null;
+  private logs: SignalBuffer<LogEntry>;
+  private metrics: SignalBuffer<MetricRecord>;
+  private spans: SignalBuffer<SpanRecord>;
   private isClosed = false;
   // Set once the page starts unloading: sends switch to keepalive and ignore 429 pauses.
   private unloading = false;
@@ -241,17 +185,7 @@ export class AbbacchioClient {
   };
 
   constructor(options: AbbacchioClientOptions = {}) {
-    if (options.url && !options.endpoint) {
-      try {
-        const u = new URL(options.url);
-        this.endpoint = `${u.protocol}//${u.host}`;
-      } catch {
-        this.endpoint = options.url;
-      }
-    } else {
-      this.endpoint = options.endpoint || 'http://localhost:4000';
-    }
-
+    this.endpoint = resolveEndpoint(options);
     this.serviceName = options.serviceName || 'default';
     this.source = options.source;
     this.instanceId = options.instanceId ?? defaultBrowserInstanceId();
@@ -260,15 +194,36 @@ export class AbbacchioClient {
     this.flushInterval = options.flushInterval || 2000;
     this.headers = options.headers || {};
     this.enabled = options.enabled ?? true;
-    this.maxBufferSize = options.maxBufferSize ?? 10000;
-    this.maxPointsPerSecond = options.maxPointsPerSecond ?? 2000;
-    this.intakeTokens = this.maxPointsPerSecond;
+
+    this.flow = new FlowControl({
+      maxBufferSize: options.maxBufferSize ?? 10000,
+      maxPointsPerSecond: options.maxPointsPerSecond ?? 2000,
+    });
+
+    // A full log batch or the log timer flushes every signal, not just logs.
+    this.logs = this.buffer(
+      (batch) => this.post('/v1/logs', () => buildLogsPayload(batch, this.payloadContext())),
+      () => void this.flush(),
+    );
+    this.metrics = this.buffer((batch) => this.post('/v1/metrics', () => buildMetricsPayload(batch, this.payloadContext())));
+    this.spans = this.buffer((batch) => this.post('/v1/traces', () => buildSpansPayload(batch, this.payloadContext())));
 
     // Flush on page unload
     if (typeof window !== 'undefined') {
       window.addEventListener('beforeunload', this.onUnload);
       window.addEventListener('pagehide', this.onUnload);
     }
+  }
+
+  private buffer<T>(send: (batch: T[]) => Promise<boolean>, onFlushDue?: () => void): SignalBuffer<T> {
+    return new SignalBuffer<T>({
+      flow: this.flow,
+      batchSize: () => this.batchSize,
+      send,
+      armTimer: (fn) => setTimeout(fn, this.flushInterval),
+      isClosed: () => this.isClosed,
+      onFlushDue,
+    });
   }
 
   /** Base URL telemetry is sent to (network capture must ignore it to avoid self-capture). */
@@ -278,103 +233,9 @@ export class AbbacchioClient {
   disable(): void { this.enabled = false; }
   isEnabled(): boolean { return this.enabled; }
 
-  /** Token-bucket intake check. Returns false when over the per-second cap. */
-  private intakeOK(): boolean {
-    if (this.maxPointsPerSecond <= 0) return true;
-    const now = Date.now();
-    const elapsedSec = (now - this.intakeLastRefill) / 1000;
-
-    if (elapsedSec > 0) {
-      this.intakeTokens = Math.min(
-        this.maxPointsPerSecond,
-        this.intakeTokens + elapsedSec * this.maxPointsPerSecond,
-      );
-      this.intakeLastRefill = now;
-    }
-
-    if (this.intakeTokens >= 1) {
-      this.intakeTokens -= 1;
-
-      return true;
-    }
-
-    return false;
-  }
-
-  /** Whether outbound sends are paused due to a recent 429. */
-  private isPaused(): boolean {
-    return Date.now() < this.pausedUntil;
-  }
-
-  /** Record a dropped record and emit a single warning at most every 5s. */
-  private noteDropped(count = 1): void {
-    this.droppedSinceWarn += count;
-    const now = Date.now();
-
-    if (now - this.lastDropWarn > 5000) {
-      console.warn(
-        `[abbacchio] dropped ${this.droppedSinceWarn} telemetry records (intake rate limit or buffer cap)`,
-      );
-      this.droppedSinceWarn = 0;
-      this.lastDropWarn = now;
-    }
-  }
-
-  /** True if the record may be buffered; otherwise it is dropped + counted. */
-  private admit(bufferLength: number): boolean {
-    if (!this.intakeOK() || bufferLength >= this.maxBufferSize) {
-      this.noteDropped();
-
-      return false;
-    }
-
-    return true;
-  }
-
-  /**
-   * Put a rate-limited batch back in front of whatever arrived meanwhile,
-   * keeping the newest records within maxBufferSize. After close() the batch
-   * is dropped instead, since no timer will retry it.
-   */
-  private requeue<T>(batch: T[], current: T[]): T[] {
-    if (this.isClosed) {
-      this.noteDropped(batch.length);
-
-      return current;
-    }
-
-    const merged = batch.concat(current);
-    const excess = merged.length - this.maxBufferSize;
-
-    if (excess > 0) {
-      this.noteDropped(excess);
-
-      return merged.slice(excess);
-    }
-
-    return merged;
-  }
-
   /** Add a log to the buffer and trigger send if needed */
   add(log: LogEntry): void {
-    if (!this.enabled || this.isClosed) return;
-
-    if (!this.admit(this.buffer.length)) return;
-    this.buffer.push(log);
-
-    if (this.buffer.length >= this.batchSize) {
-      this.flush();
-    } else {
-      this.scheduleSend();
-    }
-  }
-
-  private scheduleSend(): void {
-    if (this.timer) return;
-    this.timer = setTimeout(() => {
-      this.timer = null;
-      this.flush();
-    }, this.flushInterval);
+    if (this.enabled && !this.isClosed) this.logs.add(log);
   }
 
   /** Flush all buffers (logs, metrics, traces) */
@@ -392,250 +253,29 @@ export class AbbacchioClient {
   }
 
   async flushLogs(force = false): Promise<void> {
-    if (this.buffer.length === 0) return;
-
-    if (this.isPaused() && !force) {
-      this.scheduleSend();
-
-      return;
-    }
-
-    const toSend = this.buffer;
-    this.buffer = [];
-
-    if (this.timer) {
-      clearTimeout(this.timer);
-      this.timer = null;
-    }
-
-    if (await this.sendLogs(toSend)) {
-      this.buffer = this.requeue(toSend, this.buffer);
-
-      if (!this.isClosed) this.scheduleSend();
-    }
-  }
-
-  /** Returns true when the server rate-limited the batch (429). */
-  private async sendLogs(logs: LogEntry[]): Promise<boolean> {
-    try {
-      const logRecords = logs.map((log) => {
-        const { level, msg, message, time, ...extra } = log;
-        const pinoLevel = typeof level === 'number' ? level : 30;
-        const severity = PINO_TO_OTLP_SEVERITY[pinoLevel] || PINO_TO_OTLP_SEVERITY[30];
-        const body = msg || (message as string) || '';
-        const timeNano = String((time || Date.now()) * 1_000_000);
-
-        return {
-          timeUnixNano: timeNano,
-          observedTimeUnixNano: timeNano,
-          severityNumber: severity.number,
-          severityText: severity.text,
-          body: { stringValue: String(body) },
-          attributes: toOtlpAttributes(extra as Record<string, unknown>),
-        };
-      });
-
-      const payload = {
-        resourceLogs: [{
-          resource: { attributes: this.buildResourceAttributes() },
-          scopeLogs: [{
-            scope: { name: '@abbacchio/browser-transport' },
-            logRecords,
-          }],
-        }],
-      };
-
-      return await this.post('/v1/logs', payload);
-    } catch {
-      // Silently fail
-      return false;
-    }
+    await this.logs.flush(force);
   }
 
   // ─── Metrics ───────────────────────────────────────
 
   /** Add a metric data point to the buffer */
   addMetric(metric: MetricRecord): void {
-    if (!this.enabled || this.isClosed) return;
-
-    if (!this.admit(this.metricBuffer.length)) return;
-    this.metricBuffer.push(metric);
-
-    if (this.metricBuffer.length >= this.batchSize) {
-      this.flushMetrics();
-    } else {
-      this.scheduleMetricFlush();
-    }
-  }
-
-  private scheduleMetricFlush(): void {
-    if (this.metricTimer) return;
-    this.metricTimer = setTimeout(() => {
-      this.metricTimer = null;
-      this.flushMetrics();
-    }, this.flushInterval);
+    if (this.enabled && !this.isClosed) this.metrics.add(metric);
   }
 
   async flushMetrics(force = false): Promise<void> {
-    if (this.metricBuffer.length === 0) return;
-
-    if (this.isPaused() && !force) {
-      this.scheduleMetricFlush();
-
-      return;
-    }
-
-    const batch = this.metricBuffer;
-    this.metricBuffer = [];
-
-    if (this.metricTimer) {
-      clearTimeout(this.metricTimer);
-      this.metricTimer = null;
-    }
-
-    if (await this.sendMetrics(batch)) {
-      this.metricBuffer = this.requeue(batch, this.metricBuffer);
-
-      if (!this.isClosed) this.scheduleMetricFlush();
-    }
-  }
-
-  /** Returns true when the server rate-limited the batch (429). */
-  private async sendMetrics(metrics: MetricRecord[]): Promise<boolean> {
-    try {
-      const byName = new Map<string, MetricRecord[]>();
-
-      for (const m of metrics) {
-        const arr = byName.get(m.name) || [];
-        arr.push(m);
-        byName.set(m.name, arr);
-      }
-
-      const otlpMetrics: unknown[] = [];
-
-      for (const [name, records] of byName) {
-        const first = records[0];
-
-        const dataPoints = records.map((r) => ({
-          timeUnixNano: String(Date.now() * 1_000_000),
-          asDouble: r.value,
-          attributes: r.attributes ? toOtlpAttributes(r.attributes) : [],
-        }));
-
-        const metric: Record<string, unknown> = {
-          name,
-          description: first.description || '',
-          unit: first.unit || '',
-        };
-
-        if (first.type === 'sum') {
-          metric.sum = {
-            dataPoints,
-            aggregationTemporality: 2,
-            isMonotonic: first.isMonotonic ?? true,
-          };
-        } else {
-          metric.gauge = { dataPoints };
-        }
-
-        otlpMetrics.push(metric);
-      }
-
-      const payload = {
-        resourceMetrics: [{
-          resource: { attributes: this.buildResourceAttributes() },
-          scopeMetrics: [{
-            scope: { name: '@abbacchio/browser-transport' },
-            metrics: otlpMetrics,
-          }],
-        }],
-      };
-
-      return await this.post('/v1/metrics', payload);
-    } catch {
-      // Silently fail
-      return false;
-    }
+    await this.metrics.flush(force);
   }
 
   // ─── Traces ────────────────────────────────────────
 
   /** Add a trace span to the buffer */
   addSpan(span: SpanRecord): void {
-    if (!this.enabled || this.isClosed) return;
-
-    if (!this.admit(this.spanBuffer.length)) return;
-    this.spanBuffer.push(span);
-
-    if (this.spanBuffer.length >= this.batchSize) {
-      this.flushSpans();
-    } else {
-      this.scheduleSpanFlush();
-    }
-  }
-
-  private scheduleSpanFlush(): void {
-    if (this.spanTimer) return;
-    this.spanTimer = setTimeout(() => {
-      this.spanTimer = null;
-      this.flushSpans();
-    }, this.flushInterval);
+    if (this.enabled && !this.isClosed) this.spans.add(span);
   }
 
   async flushSpans(force = false): Promise<void> {
-    if (this.spanBuffer.length === 0) return;
-
-    if (this.isPaused() && !force) {
-      this.scheduleSpanFlush();
-
-      return;
-    }
-
-    const batch = this.spanBuffer;
-    this.spanBuffer = [];
-
-    if (this.spanTimer) {
-      clearTimeout(this.spanTimer);
-      this.spanTimer = null;
-    }
-
-    if (await this.sendSpans(batch)) {
-      this.spanBuffer = this.requeue(batch, this.spanBuffer);
-
-      if (!this.isClosed) this.scheduleSpanFlush();
-    }
-  }
-
-  /** Returns true when the server rate-limited the batch (429). */
-  private async sendSpans(spans: SpanRecord[]): Promise<boolean> {
-    try {
-      const otlpSpans = spans.map((s) => ({
-        traceId: s.traceId,
-        spanId: s.spanId,
-        parentSpanId: s.parentSpanId,
-        name: s.name,
-        kind: s.kind ?? 1,
-        startTimeUnixNano: s.startTimeUnixNano,
-        endTimeUnixNano: s.endTimeUnixNano,
-        attributes: s.attributes ? toOtlpAttributes(s.attributes) : [],
-        status: s.status,
-      }));
-
-      const payload = {
-        resourceSpans: [{
-          resource: { attributes: this.buildResourceAttributes() },
-          scopeSpans: [{
-            scope: { name: '@abbacchio/browser-transport' },
-            spans: otlpSpans,
-          }],
-        }],
-      };
-
-      return await this.post('/v1/traces', payload);
-    } catch {
-      // Silently fail
-      return false;
-    }
+    await this.spans.flush(force);
   }
 
   // ─── Shared ────────────────────────────────────────
@@ -648,91 +288,41 @@ export class AbbacchioClient {
       window.removeEventListener('pagehide', this.onUnload);
     }
 
-    if (this.timer) {
-      clearTimeout(this.timer);
-      this.timer = null;
-    }
-
-    if (this.metricTimer) {
-      clearTimeout(this.metricTimer);
-      this.metricTimer = null;
-    }
-
-    if (this.spanTimer) {
-      clearTimeout(this.spanTimer);
-      this.spanTimer = null;
-    }
+    for (const buffer of [this.logs, this.metrics, this.spans]) buffer.cancelTimer();
 
     await this.flushAll(true);
   }
 
-  private buildResourceAttributes(): OtlpKeyValue[] {
-    const attrs: OtlpKeyValue[] = [
-      { key: 'service.name', value: { stringValue: this.serviceName } },
-    ];
-
-    for (const [key, val] of Object.entries(this.resourceAttributes)) {
-      attrs.push({ key, value: { stringValue: val } });
-    }
-
-    return attrs;
+  private payloadContext(): PayloadContext {
+    return {
+      resource: buildResourceAttributes(this.serviceName, this.resourceAttributes),
+      scope: AbbacchioClient.SCOPE,
+      toAttributes: toOtlpAttributes,
+    };
   }
 
   /** Returns true when the server rate-limited the request (429). */
-  private async post(path: string, payload: OtlpExportRequest): Promise<boolean> {
-    const body = JSON.stringify(payload);
-
-    const headers: Record<string, string> = {
-      'Content-Type': 'application/json',
-      ...this.headers,
-    };
-
-    if (this.source) headers['X-Source'] = this.source;
-
-    if (this.instanceId) headers['X-Instance-Id'] = this.instanceId;
-
-    const res = await fetch(`${this.endpoint}${path}`, {
-      method: 'POST',
-      headers,
-      body,
+  private post(path: string, buildPayload: () => unknown): Promise<boolean> {
+    return postOtlp({
+      endpoint: this.endpoint,
+      path,
+      buildPayload,
+      headers: this.headers,
+      source: this.source,
+      instanceId: this.instanceId,
+      flow: this.flow,
       // keepalive lets the request outlive the page, but browsers reject
       // keepalive bodies over ~64KB, so larger final batches use a plain fetch.
-      keepalive: this.unloading && new TextEncoder().encode(body).length < AbbacchioClient.KEEPALIVE_MAX_BYTES,
+      keepalive: (body) =>
+        this.unloading && new TextEncoder().encode(body).length < AbbacchioClient.KEEPALIVE_MAX_BYTES,
     });
-
-    if (res.status === 429) {
-      // Honor Retry-After when present; otherwise exponential backoff (capped).
-      const retryAfter = Number(res.headers.get('retry-after'));
-
-      const backoff = Number.isFinite(retryAfter) && retryAfter > 0
-        ? retryAfter * 1000
-        : this.backoffMs;
-
-      this.pausedUntil = Date.now() + backoff;
-      this.backoffMs = Math.min(this.backoffMs * 2, AbbacchioClient.MAX_BACKOFF_MS);
-
-      return true;
-    }
-
-    if (res.ok) {
-      this.backoffMs = AbbacchioClient.BASE_BACKOFF_MS;
-    }
-
-    return false;
   }
 
   /** Update client configuration */
   configure(options: Partial<AbbacchioClientOptions>): void {
     if (options.endpoint !== undefined) this.endpoint = options.endpoint;
 
-    if (options.url !== undefined && !options.endpoint) {
-      try {
-        const u = new URL(options.url);
-        this.endpoint = `${u.protocol}//${u.host}`;
-      } catch {
-        this.endpoint = options.url;
-      }
-    }
+    if (options.url !== undefined && !options.endpoint) this.endpoint = endpointFromUrl(options.url);
 
     if (options.serviceName !== undefined) this.serviceName = options.serviceName;
 
@@ -750,12 +340,10 @@ export class AbbacchioClient {
 
     if (options.headers !== undefined) this.headers = options.headers;
 
-    if (options.maxBufferSize !== undefined) this.maxBufferSize = options.maxBufferSize;
-
-    if (options.maxPointsPerSecond !== undefined) {
-      this.maxPointsPerSecond = options.maxPointsPerSecond;
-      this.intakeTokens = options.maxPointsPerSecond;
-    }
+    this.flow.setLimits({
+      maxBufferSize: options.maxBufferSize,
+      maxPointsPerSecond: options.maxPointsPerSecond,
+    });
   }
 }
 

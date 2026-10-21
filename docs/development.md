@@ -92,6 +92,8 @@ Update the version in all packages using the `/bump-version` command or manually
 - `packages/desktop/src-tauri/tauri.conf.json`
 - `python/pyproject.toml`
 
+`packages/otlp-core/package.json` is versioned on its own and is not bumped with the rest. When you change it, also update the `@abbacchio/otlp-core` range in both transports' `dependencies`: on 0.x, `^0.1.0` does not accept `0.2.0`.
+
 ### 2. Commit and tag
 
 ```bash
@@ -107,6 +109,7 @@ The tag triggers GitHub Actions workflows that automatically publish:
 
 | Package | Registry | Install |
 |---------|----------|---------|
+| `@abbacchio/otlp-core` | npm | Installed with the transports (published first) |
 | `@abbacchio/transport` | npm | `npm install @abbacchio/transport` |
 | `@abbacchio/browser-transport` | npm | `npm install @abbacchio/browser-transport` |
 | `@abbacchio/tui` | npm | `npm install -g @abbacchio/tui` |
