@@ -3,7 +3,7 @@
  * Manages log, metric, and trace persistence using Bun's native SQLite
  */
 import { Database } from 'bun:sqlite';
-import { mkdirSync, statSync, existsSync, unlinkSync } from 'fs';
+import { mkdirSync, existsSync, unlinkSync } from 'fs';
 import { dirname } from 'path';
 import type {
   LogEntry, MetricDataPoint, TraceSpan,
@@ -38,25 +38,6 @@ export interface QueryResult {
   offset: number;
 }
 
-export interface MetricQueryOpts {
-  limit?: number;
-  offset?: number;
-  channel?: string;
-  name?: string;
-  type?: string;
-  since?: number;
-  until?: number;
-  order?: 'asc' | 'desc';
-}
-
-export interface MetricQueryResult {
-  metrics: MetricDataPoint[];
-  count: number;
-  total: number;
-  limit: number;
-  offset: number;
-}
-
 export interface TraceQueryOpts {
   limit?: number;
   offset?: number;
@@ -74,101 +55,6 @@ export interface TraceQueryResult {
   total: number;
   limit: number;
   offset: number;
-}
-
-export interface ChannelStats {
-  name: string;
-  count: number;
-  lastActivity: number;
-}
-
-/** Identifies one "run" of telemetry to compare: a channel, a version, or both, optionally bounded in time. */
-export interface RunSelector {
-  channel?: string;
-  /** Matches the `service.version` resource attribute. */
-  version?: string;
-  /** Inclusive lower bound, Unix epoch milliseconds. */
-  since?: number;
-  /** Inclusive upper bound, Unix epoch milliseconds. */
-  until?: number;
-  /** Several inclusive [since, until] epoch-ms windows, OR-ed together (used by `abbacchio bench` rounds). */
-  windows?: TimeWindow[];
-}
-
-export interface TimeWindow {
-  since: number;
-  until: number;
-}
-
-export interface SpanSample {
-  durationMs: number;
-  error: boolean;
-}
-
-export interface MetricSample {
-  type: string;
-  unit: string | null;
-  value: number;
-  count: number | null;
-  bucketCounts: number[] | null;
-  explicitBounds: number[] | null;
-}
-
-export interface VersionInfo {
-  channel: string;
-  version: string;
-  spans: number;
-  metricPoints: number;
-  logs: number;
-  firstSeen: number | null;
-  lastSeen: number | null;
-}
-
-/** Observations selected for one side of a comparison. */
-export interface SampleSet<T> {
-  samples: T[];
-  /** True when more rows matched than were returned. */
-  truncated: boolean;
-}
-
-interface RunFilter {
-  sql: string;
-  params: Array<string | number>;
-}
-
-interface SpanSampleRow {
-  duration: number;
-  status_code: number | null;
-}
-
-interface MetricSampleRow {
-  type: string;
-  unit: string | null;
-  value: number;
-  count: number | null;
-  bucket_counts: string | null;
-  explicit_bounds: string | null;
-}
-
-interface VersionRow {
-  channel: string;
-  version: string | number;
-  spans: number;
-  metricPoints: number;
-  logs: number;
-  firstSeen: number | null;
-  lastSeen: number | null;
-}
-
-/** Upper bound on rows pulled into memory for one side of a comparison. */
-export const MAX_COMPARE_SAMPLES = 200_000;
-
-const VERSION_EXPR = `json_extract(attributes, '$."service.version"')`;
-
-export interface DbStats {
-  totalLogs: number;
-  dbSizeBytes: number;
-  channels: ChannelStats[];
 }
 
 function buildFtsQuery(input: string): string {
@@ -482,26 +368,10 @@ export class LogDatabase {
     if (this.logQueue.length >= this.maxBufferSize) this.flush();
   }
 
-  // ──────── METRICS ────────
-
-  queueMetric(metric: MetricDataPoint): void {
-    this.metricQueue.push(metric);
-
-    if (this.metricQueue.length >= this.maxBufferSize) this.flush();
-  }
-
   queueMetricBatch(metrics: MetricDataPoint[]): void {
     this.metricQueue.push(...metrics);
 
     if (this.metricQueue.length >= this.maxBufferSize) this.flush();
-  }
-
-  // ──────── TRACES ────────
-
-  queueSpan(span: TraceSpan): void {
-    this.spanQueue.push(span);
-
-    if (this.spanQueue.length >= this.maxBufferSize) this.flush();
   }
 
   queueSpanBatch(spans: TraceSpan[]): void {
@@ -637,72 +507,6 @@ export class LogDatabase {
     const logs: LogEntry[] = rows.map((row) => this.rowToLog(row));
 
     return { logs, count: logs.length, total, limit, offset };
-  }
-
-  queryMetrics(opts: MetricQueryOpts = {}): MetricQueryResult {
-    const limit = Math.min(Math.max(opts.limit || 100, 1), 1000);
-    const offset = Math.max(opts.offset || 0, 0);
-    const order = opts.order === 'asc' ? 'ASC' : 'DESC';
-
-    const conditions: string[] = [];
-    const params: Record<string, any> = {};
-
-    if (opts.channel) {
-      conditions.push('channel = $channel');
-      params.$channel = opts.channel;
-    }
-
-    if (opts.name) {
-      conditions.push('name = $name');
-      params.$name = opts.name;
-    }
-
-    if (opts.type) {
-      conditions.push('type = $type');
-      params.$type = opts.type;
-    }
-
-    if (opts.since !== undefined) {
-      conditions.push('time_unix_nano >= $since');
-      params.$since = opts.since;
-    }
-
-    if (opts.until !== undefined) {
-      conditions.push('time_unix_nano <= $until');
-      params.$until = opts.until;
-    }
-
-    const where = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
-
-    const countRow = this.db.prepare(`SELECT COUNT(*) as total FROM metrics ${where}`).get(params) as { total: number };
-    const total = countRow.total;
-
-    const rows = this.db.prepare(
-      `SELECT * FROM metrics ${where} ORDER BY time_unix_nano ${order} LIMIT $limit OFFSET $offset`
-    ).all({ ...params, $limit: limit, $offset: offset }) as any[];
-
-    const metrics: MetricDataPoint[] = rows.map((row) => {
-      const metric: MetricDataPoint = {
-        name: row.name,
-        description: row.description || undefined,
-        unit: row.unit || undefined,
-        type: row.type,
-        channel: row.channel,
-        timeUnixNano: row.time_unix_nano,
-        value: row.value,
-        attributes: JSON.parse(row.attributes),
-      };
-
-      if (row.count !== null && row.count !== undefined) metric.count = row.count;
-
-      if (row.bucket_counts) metric.bucketCounts = JSON.parse(row.bucket_counts);
-
-      if (row.explicit_bounds) metric.explicitBounds = JSON.parse(row.explicit_bounds);
-
-      return metric;
-    });
-
-    return { metrics, count: metrics.length, total, limit, offset };
   }
 
   queryTraces(opts: TraceQueryOpts = {}): TraceQueryResult {
@@ -1078,35 +882,6 @@ export class LogDatabase {
     const rows = this.db.prepare('SELECT DISTINCT channel FROM logs ORDER BY channel').all() as Array<{ channel: string }>;
 
     return rows.map((r) => r.channel);
-  }
-
-  getStats(): DbStats {
-    const totalRow = this.db.prepare('SELECT COUNT(*) as total FROM logs').get() as { total: number };
-
-    const channelRows = this.db.prepare(`
-      SELECT channel, COUNT(*) as count, MAX(time) as lastActivity
-      FROM logs GROUP BY channel ORDER BY lastActivity DESC
-    `).all() as Array<{ channel: string; count: number; lastActivity: number }>;
-
-    let dbSizeBytes = 0;
-
-    try {
-      dbSizeBytes = statSync(this.config.path).size;
-    } catch {
-      // DB file might not exist yet
-    }
-
-    const channels: ChannelStats[] = channelRows.map((r) => ({
-      name: r.channel,
-      count: r.count,
-      lastActivity: r.lastActivity,
-    }));
-
-    return {
-      totalLogs: totalRow.total,
-      dbSizeBytes,
-      channels,
-    };
   }
 
   clear(channel?: string): void {
