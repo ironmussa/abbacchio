@@ -13,6 +13,7 @@ import {
   wrapMetrics,
   type MetricRecord,
   type OtlpAnyValue,
+  type OtlpHistogramDataPoint,
   type OtlpKeyValue,
   type OtlpMetric,
   type OtlpMetricsPayload,
@@ -151,6 +152,59 @@ export interface HistogramRecord {
    * [5, 10, 25, 50, 75, 100, 250, 500, 750, 1000, 2500, 5000, 10000]
    */
   explicitBounds?: number[];
+}
+
+interface HistogramGroup {
+  records: HistogramRecord[];
+  bounds: number[];
+}
+
+/** Group observations by name + attributes; each group becomes one data point. */
+function groupHistograms(records: HistogramRecord[], defaultBounds: number[]): HistogramGroup[] {
+  const groups = new Map<string, HistogramGroup>();
+
+  for (const r of records) {
+    const key = JSON.stringify({ name: r.name, attributes: r.attributes });
+    let group = groups.get(key);
+
+    if (!group) {
+      group = { records: [], bounds: r.explicitBounds || defaultBounds };
+      groups.set(key, group);
+    }
+
+    group.records.push(r);
+  }
+
+  return [...groups.values()];
+}
+
+/** Count, sum, min, max and bucket counts of a non-empty group of observations. */
+function histogramDataPoint({ records, bounds }: HistogramGroup): OtlpHistogramDataPoint {
+  const bucketCounts = Array.from({ length: bounds.length + 1 }, () => 0);
+  let sum = 0;
+  let min = Infinity;
+  let max = -Infinity;
+
+  for (const { value } of records) {
+    sum += value;
+    min = Math.min(min, value);
+    max = Math.max(max, value);
+
+    // The last bucket holds values above every bound
+    const bucket = bounds.findIndex((bound) => value <= bound);
+    bucketCounts[bucket === -1 ? bounds.length : bucket]++;
+  }
+
+  return {
+    timeUnixNano: String(Date.now() * 1_000_000),
+    count: records.length,
+    sum,
+    min,
+    max,
+    bucketCounts: bucketCounts.map(String),
+    explicitBounds: bounds,
+    attributes: records[0].attributes ? toOtlpAttributes(records[0].attributes) : [],
+  };
 }
 
 /**
@@ -308,71 +362,19 @@ export class AbbacchioClient {
 
   /** Aggregate observations into one OTLP histogram data point per name + attributes. */
   private encodeHistograms(records: HistogramRecord[]): OtlpMetricsPayload {
-    // Group by name+attributes key to aggregate observations into OTLP histogram data points
-    const groups = new Map<string, { records: HistogramRecord[]; bounds: number[] }>();
-
-    for (const r of records) {
-      const key = JSON.stringify({ name: r.name, attributes: r.attributes });
-      let group = groups.get(key);
-
-      if (!group) {
-        group = { records: [], bounds: r.explicitBounds || AbbacchioClient.DEFAULT_BOUNDS };
-        groups.set(key, group);
-      }
-
-      group.records.push(r);
-    }
-
-    const otlpMetrics: OtlpMetric[] = [];
-
-    for (const [, group] of groups) {
+    const otlpMetrics = groupHistograms(records, AbbacchioClient.DEFAULT_BOUNDS).map((group): OtlpMetric => {
       const first = group.records[0];
-      const bounds = group.bounds;
-      const bucketCounts = Array.from({ length: bounds.length + 1 }, () => 0);
-      let sum = 0;
-      let min = Infinity;
-      let max = -Infinity;
 
-      for (const r of group.records) {
-        sum += r.value;
-
-        if (r.value < min) min = r.value;
-
-        if (r.value > max) max = r.value;
-
-        // Find the bucket
-        let placed = false;
-
-        for (let i = 0; i < bounds.length; i++) {
-          if (r.value <= bounds[i]) {
-            bucketCounts[i]++;
-            placed = true;
-            break;
-          }
-        }
-
-        if (!placed) bucketCounts[bounds.length]++;
-      }
-
-      otlpMetrics.push({
+      return {
         name: first.name,
         description: first.description || '',
         unit: first.unit || '',
         histogram: {
-          dataPoints: [{
-            timeUnixNano: String(Date.now() * 1_000_000),
-            count: group.records.length,
-            sum,
-            min: min === Infinity ? 0 : min,
-            max: max === -Infinity ? 0 : max,
-            bucketCounts: bucketCounts.map(String),
-            explicitBounds: bounds,
-            attributes: first.attributes ? toOtlpAttributes(first.attributes) : [],
-          }],
+          dataPoints: [histogramDataPoint(group)],
           aggregationTemporality: 1, // DELTA
         },
-      });
-    }
+      };
+    });
 
     return wrapMetrics(otlpMetrics, this.payloadContext());
   }
