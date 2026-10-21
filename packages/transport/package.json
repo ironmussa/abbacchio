@@ -29,8 +29,8 @@
     }
   },
   "scripts": {
-    "build": "tsc",
-    "dev": "tsc --watch",
+    "build": "tsrs",
+    "dev": "tsrs --watch",
     "test": "bun test --conditions source src/tests"
   },
   "keywords": [
@@ -60,6 +60,7 @@
   "devDependencies": {
     "@types/node": "^22.19.18",
     "pino": "^9.14.0",
+    "tsrs": "0.18.0-ts7.1.0-dev.20260929",
     "typescript": "^5.9.3"
   },
   "engines": {

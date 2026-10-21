@@ -202,7 +202,7 @@ bun test --watch
 bun run build
 
 # Type check
-bunx tsc --noEmit
+bunx tsrs --noEmit
 ```
 
 ## Architecture

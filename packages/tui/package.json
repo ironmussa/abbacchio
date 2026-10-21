@@ -10,7 +10,7 @@
   "types": "./dist/index.d.ts",
   "scripts": {
     "dev": "tsx src/cli.ts",
-    "build": "tsc",
+    "build": "tsrs",
     "start": "node dist/cli.js"
   },
   "keywords": [
@@ -33,6 +33,7 @@
   "devDependencies": {
     "@types/node": "^22.19.18",
     "@types/react": "^18.3.28",
+    "tsrs": "0.18.0-ts7.1.0-dev.20260929",
     "tsx": "^4.21.0",
     "typescript": "^5.9.3"
   },

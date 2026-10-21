@@ -21,8 +21,9 @@ export interface LoggerOptions extends AbbacchioClientOptions, NetworkCaptureOpt
 }
 
 export function getMemoryUsageBytes(): number {
-  if (typeof process !== 'undefined' && process.memoryUsage) {
-    return process.memoryUsage().heapUsed;
+  const nodeProcess = (globalThis as { process?: { memoryUsage?: () => { heapUsed: number } } }).process;
+  if (nodeProcess?.memoryUsage) {
+    return nodeProcess.memoryUsage().heapUsed;
   }
 
   if (typeof performance !== 'undefined' && (performance as any).memory) {

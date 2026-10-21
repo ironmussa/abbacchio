@@ -21,7 +21,7 @@ This file gives coding agents project-specific context. Keep it short and update
 - Install: bun install
 - Build:
 - Test: Vitest
-- Typecheck or lint: tsc --noEmit
+- Typecheck or lint: tsrs --noEmit
 
 ## Fallow
 
