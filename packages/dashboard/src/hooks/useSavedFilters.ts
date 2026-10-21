@@ -13,7 +13,7 @@ export interface SavedFilter {
   createdAt: number;
 }
 
-export interface SavedFiltersPerChannel {
+interface SavedFiltersPerChannel {
   [channelId: string]: SavedFilter[];
 }
 

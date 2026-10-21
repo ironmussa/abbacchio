@@ -22,21 +22,6 @@ export function LevelBadge({ level, highlight = false }: LevelBadgeProps) {
   );
 }
 
-interface NamespaceBadgeProps {
-  namespace: string;
-}
-
-export function NamespaceBadge({ namespace }: NamespaceBadgeProps) {
-  return (
-    <Badge
-      variant="secondary"
-      className="border-0"
-    >
-      {namespace}
-    </Badge>
-  );
-}
-
 interface ChannelBadgeProps {
   channel: string;
 }

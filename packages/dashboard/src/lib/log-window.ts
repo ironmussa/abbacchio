@@ -4,7 +4,7 @@ import type { LogEntry } from '../types';
  * Max logs held in memory for the active channel. Beyond this the oldest are
  * dropped; they stay on the server and come back via "load older" pagination.
  */
-export const MAX_LOGS_IN_MEMORY = 50_000;
+const MAX_LOGS_IN_MEMORY = 50_000;
 
 /**
  * Duplicates only come from overlapping recent deliveries (initial load vs SSE
