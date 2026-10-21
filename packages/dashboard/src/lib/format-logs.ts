@@ -24,7 +24,7 @@ export function formatLogsForClipboard(logs: LogEntry[]): string {
 /**
  * Format logs as JSON for clipboard
  */
-export function formatLogsAsJson(logs: LogEntry[]): string {
+function formatLogsAsJson(logs: LogEntry[]): string {
   const cleanLogs = logs.map(log => ({
     time: new Date(log.time).toISOString(),
     level: log.levelLabel,
@@ -60,7 +60,7 @@ function escapeSqlValue(value: string): string {
 /**
  * Format logs as CSV for export
  */
-export function formatLogsAsCsv(logs: LogEntry[]): string {
+function formatLogsAsCsv(logs: LogEntry[]): string {
   const headers = ['timestamp', 'level', 'namespace', 'channel', 'message', 'data'];
 
   const rows = logs.map(log => [
@@ -78,7 +78,7 @@ export function formatLogsAsCsv(logs: LogEntry[]): string {
 /**
  * Format logs as SQL INSERT statements for export
  */
-export function formatLogsAsSql(logs: LogEntry[], tableName: string = 'logs'): string {
+function formatLogsAsSql(logs: LogEntry[], tableName: string = 'logs'): string {
   if (logs.length === 0) return '';
 
   const statements = logs.map(log => {

@@ -1,4 +1,4 @@
-export const LOG_LEVELS = {
+const LOG_LEVELS = {
   10: 'trace',
   20: 'debug',
   30: 'info',
@@ -67,8 +67,6 @@ export interface MetricDataPoint {
   explicitBounds?: number[];
   attributes: Record<string, string | number | boolean>;
 }
-
-export type FilterLevel = 'all' | LogLevelLabel;
 
 /** Array of selected log levels for multi-select filtering */
 export type FilterLevels = LogLevelLabel[];

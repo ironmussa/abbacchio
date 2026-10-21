@@ -42,37 +42,6 @@ const BreadcrumbItem = React.forwardRef<
 
 BreadcrumbItem.displayName = 'BreadcrumbItem';
 
-const BreadcrumbLink = React.forwardRef<
-  HTMLAnchorElement,
-  React.ComponentPropsWithoutRef<'a'> & {
-    asChild?: boolean;
-  }
->(({ className, ...props }, ref) => (
-  <a
-    ref={ref}
-    className={cn('transition-colors hover:text-foreground', className)}
-    {...props}
-  />
-));
-
-BreadcrumbLink.displayName = 'BreadcrumbLink';
-
-const BreadcrumbPage = React.forwardRef<
-  HTMLSpanElement,
-  React.ComponentPropsWithoutRef<'span'>
->(({ className, ...props }, ref) => (
-  <span
-    ref={ref}
-    role="link"
-    aria-disabled="true"
-    aria-current="page"
-    className={cn('font-normal text-foreground', className)}
-    {...props}
-  />
-));
-
-BreadcrumbPage.displayName = 'BreadcrumbPage';
-
 const BreadcrumbSeparator = ({
   children,
   className,
@@ -94,7 +63,5 @@ export {
   Breadcrumb,
   BreadcrumbList,
   BreadcrumbItem,
-  BreadcrumbLink,
-  BreadcrumbPage,
   BreadcrumbSeparator,
 };

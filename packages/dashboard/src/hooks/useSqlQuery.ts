@@ -1,13 +1,13 @@
 import { useState, useCallback, useRef } from 'react';
 
-export interface SqlQueryResult {
+interface SqlQueryResult {
   columns: string[];
   rows: Record<string, unknown>[];
   rowCount: number;
   executionTimeMs: number;
 }
 
-export interface SqlHistoryEntry {
+interface SqlHistoryEntry {
   sql: string;
   timestamp: number;
   success: boolean;

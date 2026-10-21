@@ -33,14 +33,14 @@ import {
 } from 'lucide-react'
 import type { LogLevelLabel } from '@/types'
 
-export interface Channel {
+interface Channel {
   id: string
   name: string
   isConnected: boolean
   isConnecting: boolean
 }
 
-export interface CommandPaletteActions {
+interface CommandPaletteActions {
   togglePause: () => void
   isPaused: boolean
   toggleTheme: () => void
