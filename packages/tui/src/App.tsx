@@ -5,6 +5,7 @@ import { useLogStore } from './hooks/useLogStore.js';
 import { usePolling } from './hooks/usePolling.js';
 import { useKeyBindings } from './hooks/useKeyBindings.js';
 import { useChannelConfig } from './hooks/useChannelConfig.js';
+import { useScroll } from './hooks/useScroll.js';
 import { Header } from './components/Header.js';
 import { LogList } from './components/LogList.js';
 import { FilterBar } from './components/FilterBar.js';
@@ -22,8 +23,6 @@ export function App({ options }: AppProps): React.ReactElement {
   const [showHelp, setShowHelp] = useState(false);
   const [showChannelSelector, setShowChannelSelector] = useState(false);
   const [isSearching, setIsSearching] = useState(false);
-  const [scrollOffset, setScrollOffset] = useState(0);
-  const [autoScroll, setAutoScroll] = useState(true);
 
   // Channel configuration with SQLite persistence
   const channelConfig = useChannelConfig(options.channel);
@@ -46,6 +45,9 @@ export function App({ options }: AppProps): React.ReactElement {
   }, [options.key, currentChannel, channelConfig.isInitialized]);
 
   const store = useLogStore(encryptionKey);
+
+  const { scrollOffset, setScrollOffset, autoScroll, setAutoScroll, scrollUp, scrollDown, scrollTop, scrollBottom } =
+    useScroll(store.filteredLogs.length);
 
   const { status } = usePolling({
     apiUrl: options.apiUrl,
@@ -95,33 +97,6 @@ export function App({ options }: AppProps): React.ReactElement {
     setShowHelp(h => !h);
   }, []);
 
-  const handleScrollUp = useCallback(() => {
-    setAutoScroll(false);
-    setScrollOffset(o => Math.max(0, o - 1));
-  }, []);
-
-  const handleScrollDown = useCallback(() => {
-    setScrollOffset(o => {
-      const maxOffset = Math.max(0, store.filteredLogs.length - 10);
-
-      if (o >= maxOffset - 1) {
-        setAutoScroll(true);
-      }
-
-      return Math.min(maxOffset, o + 1);
-    });
-  }, [store.filteredLogs.length]);
-
-  const handleScrollTop = useCallback(() => {
-    setAutoScroll(false);
-    setScrollOffset(0);
-  }, []);
-
-  const handleScrollBottom = useCallback(() => {
-    setAutoScroll(true);
-    setScrollOffset(Math.max(0, store.filteredLogs.length - 10));
-  }, [store.filteredLogs.length]);
-
   const handleSearch = useCallback(() => {
     setIsSearching(true);
   }, []);
@@ -143,10 +118,10 @@ export function App({ options }: AppProps): React.ReactElement {
     onQuit: handleQuit,
     onTogglePause: handleTogglePause,
     onToggleHelp: handleToggleHelp,
-    onScrollUp: handleScrollUp,
-    onScrollDown: handleScrollDown,
-    onScrollTop: handleScrollTop,
-    onScrollBottom: handleScrollBottom,
+    onScrollUp: scrollUp,
+    onScrollDown: scrollDown,
+    onScrollTop: scrollTop,
+    onScrollBottom: scrollBottom,
     onSearch: handleSearch,
     onLevelFilter: store.setLevelFilter,
     onClear: handleClear,
@@ -154,16 +129,20 @@ export function App({ options }: AppProps): React.ReactElement {
     disabled: isSearching || showHelp || showChannelSelector,
   });
 
+  const header = (
+    <Header
+      channel={currentChannel}
+      status={status}
+      logCount={store.logs.length}
+      filteredCount={store.filteredLogs.length}
+      paused={store.paused}
+    />
+  );
+
   if (showHelp) {
     return (
       <Box flexDirection="column">
-        <Header
-          channel={currentChannel}
-          status={status}
-          logCount={store.logs.length}
-          filteredCount={store.filteredLogs.length}
-          paused={store.paused}
-        />
+        {header}
         <HelpOverlay onClose={handleToggleHelp} />
       </Box>
     );
@@ -172,13 +151,7 @@ export function App({ options }: AppProps): React.ReactElement {
   if (showChannelSelector) {
     return (
       <Box flexDirection="column">
-        <Header
-          channel={currentChannel}
-          status={status}
-          logCount={store.logs.length}
-          filteredCount={store.filteredLogs.length}
-          paused={store.paused}
-        />
+        {header}
         <ChannelSelector
           apiUrl={options.apiUrl}
           currentChannel={currentChannel}
@@ -193,13 +166,7 @@ export function App({ options }: AppProps): React.ReactElement {
 
   return (
     <Box flexDirection="column">
-      <Header
-        channel={currentChannel}
-        status={status}
-        logCount={store.logs.length}
-        filteredCount={store.filteredLogs.length}
-        paused={store.paused}
-      />
+      {header}
 
       <FilterBar
         levelFilter={store.filter.level}
