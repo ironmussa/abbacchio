@@ -1,5 +1,19 @@
 import TransportStream from "winston-transport";
-import { AbbacchioClient, type AbbacchioClientOptions } from "../client.js";
+import { isString, type Attributes } from "@abbacchio/otlp-core";
+
+import { AbbacchioClient, type AbbacchioClientOptions, type LogRecord } from "../client.js";
+import { isTimestamp } from "./record.js";
+
+/** Winston's npm levels mapped to pino level numbers. */
+const WINSTON_TO_PINO_LEVEL = new Map<string, number>([
+  ["error", 50],
+  ["warn", 40],
+  ["info", 30],
+  ["http", 30],
+  ["verbose", 20],
+  ["debug", 20],
+  ["silly", 10],
+]);
 
 export interface WinstonTransportOptions extends AbbacchioClientOptions {
   /** Winston log level (optional) */
@@ -35,7 +49,7 @@ export class AbbacchioWinstonTransport extends TransportStream {
     this.client = new AbbacchioClient(opts);
   }
 
-  log(info: Record<string, unknown>, callback: () => void): void {
+  log(info: Attributes, callback: () => void): void {
     setImmediate(() => {
       this.emit("logged", info);
     });
@@ -45,29 +59,19 @@ export class AbbacchioWinstonTransport extends TransportStream {
     callback();
   }
 
-  private transformLog(info: Record<string, unknown>): Record<string, unknown> {
+  private transformLog(info: Attributes): LogRecord {
     const { level, message, timestamp, ...rest } = info;
 
     return {
-      level: this.levelToNumber(level as string),
-      msg: message,
-      time: timestamp ? new Date(timestamp as string).getTime() : Date.now(),
+      level: isString(level) ? this.levelToNumber(level) : 30,
+      msg: message === undefined ? undefined : String(message),
+      time: timestamp && isTimestamp(timestamp) ? new Date(timestamp).getTime() : Date.now(),
       ...rest,
     };
   }
 
   private levelToNumber(level: string): number {
-    const levels: Record<string, number> = {
-      error: 50,
-      warn: 40,
-      info: 30,
-      http: 30,
-      verbose: 20,
-      debug: 20,
-      silly: 10,
-    };
-
-    return levels[level] || 30;
+    return WINSTON_TO_PINO_LEVEL.get(level) || 30;
   }
 
   setServiceName(name: string): void { this.client.setServiceName(name); }

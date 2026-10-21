@@ -28,6 +28,8 @@ export type {
   SpanRecord,
 } from './otlp.js';
 
+export { isBoolean, isNumber, isString } from './guards.js';
+
 export { FlowControl } from './flow-control.js';
 
 export type { FlowControlOptions } from './flow-control.js';

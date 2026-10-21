@@ -1,3 +1,5 @@
+import { isNumber } from './guards.js';
+
 /** Default Abbacchio API base URL when the caller configures none. */
 export const DEFAULT_ENDPOINT = 'http://localhost:4000';
 
@@ -154,9 +156,6 @@ const PINO_TO_OTLP_SEVERITY = new Map<number, OtlpSeverity>([
   [60, { number: 21, text: 'FATAL' }],
 ]);
 
-function isNumber(value: unknown): value is number {
-  return typeof value === 'number';
-}
 
 /**
  * Resolve the base URL from the `endpoint` option or the deprecated full `url`

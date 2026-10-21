@@ -12,7 +12,7 @@ import { createClient } from '../index.js';
 describe('AbbacchioClient runaway-producer protections', () => {
   let calls: { url: string; body: any }[] = [];
   let nextStatus = 200;
-  let nextHeaders: Record<string, string> = {};
+  let nextHeaders: HeadersInit = {};
 
   beforeEach(() => {
     calls = [];

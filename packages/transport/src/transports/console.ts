@@ -1,3 +1,5 @@
+import { isString } from "@abbacchio/otlp-core";
+
 import { AbbacchioClient, type AbbacchioClientOptions } from "../client.js";
 
 export interface ConsoleInterceptorOptions extends AbbacchioClientOptions {
@@ -7,7 +9,9 @@ export interface ConsoleInterceptorOptions extends AbbacchioClientOptions {
   passthrough?: boolean;
 }
 
-type ConsoleMethod = "log" | "info" | "warn" | "error" | "debug";
+const CONSOLE_METHODS = ["log", "info", "warn", "error", "debug"] as const;
+
+type ConsoleMethod = (typeof CONSOLE_METHODS)[number];
 
 const methodToLevel: Record<ConsoleMethod, number> = {
   debug: 20,
@@ -30,7 +34,7 @@ let activeClient: AbbacchioClient | null = null;
 function formatArgs(args: unknown[]): string {
   return args
     .map((arg) => {
-      if (typeof arg === "string") return arg;
+      if (isString(arg)) return arg;
 
       if (arg instanceof Error) return `${arg.name}: ${arg.message}\n${arg.stack}`;
 
@@ -87,7 +91,7 @@ export function interceptConsole(opts: ConsoleInterceptorOptions = {}): void {
     restoreConsole();
   }
 
-  const methods = opts.methods || ["log", "info", "warn", "error", "debug"];
+  const methods = opts.methods || CONSOLE_METHODS;
   const passthrough = opts.passthrough !== false;
 
   activeClient = new AbbacchioClient(opts);
@@ -102,7 +106,7 @@ export function interceptConsole(opts: ConsoleInterceptorOptions = {}): void {
 }
 
 export function restoreConsole(): void {
-  for (const method of Object.keys(originalConsole) as ConsoleMethod[]) {
+  for (const method of CONSOLE_METHODS) {
     console[method] = originalConsole[method];
   }
 

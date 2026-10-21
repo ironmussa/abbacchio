@@ -1,11 +1,11 @@
 import { describe, expect, it, spyOn } from 'bun:test';
 
-import { createClient } from '../index.js';
+import { createClient, type LogRecord } from '../index.js';
 
 const ENDPOINT = 'http://nested-attributes.test';
 
 /** Attributes of the single log record sent to this test's endpoint. */
-async function sentAttributes(log: Record<string, unknown>): Promise<Record<string, unknown>> {
+async function sentAttributes(log: LogRecord): Promise<Record<string, string | undefined>> {
   const fetchSpy = spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{}'));
   const client = createClient({ endpoint: ENDPOINT, batchSize: 100 });
 
@@ -39,7 +39,9 @@ describe('AbbacchioClient nested attributes', () => {
   });
 
   it('falls back to String() for values JSON cannot encode', async () => {
-    const circular: Record<string, unknown> = {};
+    interface Circular { self?: Circular }
+
+    const circular: Circular = {};
     circular.self = circular;
 
     const attrs = await sentAttributes({ circular, big: 10n });
