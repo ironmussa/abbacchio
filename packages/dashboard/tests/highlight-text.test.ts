@@ -4,8 +4,8 @@ import { highlightText } from '../src/lib/highlight-text';
 
 type Mark = ReactElement<{ className: string; children: string }>;
 
-// Flatten the result to plain strings and `[mark key, text]` pairs
-const shape = (node: unknown) => {
+// Flatten the result to its segments: plain strings and `[mark key, text]` pairs
+const segments = (node: unknown) => {
   if (!Array.isArray(node)) return node;
 
   return node.map((part) => {
@@ -27,21 +27,21 @@ describe('highlightText', () => {
   });
 
   it('highlights every plain match case-insensitively by default', () => {
-    expect(shape(highlightText('Foo bar foo', 'foo'))).toEqual([['0', 'Foo'], ' bar ', ['1', 'foo']]);
+    expect(segments(highlightText('Foo bar foo', 'foo'))).toEqual([['0', 'Foo'], ' bar ', ['1', 'foo']]);
   });
 
   it('respects case sensitivity', () => {
-    expect(shape(highlightText('Foo bar foo', 'foo', true))).toEqual(['Foo bar ', ['0', 'foo']]);
+    expect(segments(highlightText('Foo bar foo', 'foo', true))).toEqual(['Foo bar ', ['0', 'foo']]);
     expect(highlightText('Foo', 'foo', true)).toBe('Foo');
   });
 
   it('escapes regex characters in plain mode', () => {
-    expect(shape(highlightText('a.b axb', 'a.b'))).toEqual([['0', 'a.b'], ' axb']);
+    expect(segments(highlightText('a.b axb', 'a.b'))).toEqual([['0', 'a.b'], ' axb']);
   });
 
   it('supports regex queries and skips empty matches', () => {
-    expect(shape(highlightText('err 42 ok 7', '\\d+', false, true))).toEqual(['err ', ['0', '42'], ' ok ', ['1', '7']]);
-    expect(shape(highlightText('xfoo', 'foo|', false, true))).toEqual(['x', ['0', 'foo']]);
+    expect(segments(highlightText('err 42 ok 7', '\\d+', false, true))).toEqual(['err ', ['0', '42'], ' ok ', ['1', '7']]);
+    expect(segments(highlightText('xfoo', 'foo|', false, true))).toEqual(['x', ['0', 'foo']]);
     expect(highlightText('abc', 'z*', false, true)).toBe('abc');
   });
 

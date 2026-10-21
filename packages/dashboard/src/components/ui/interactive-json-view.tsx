@@ -210,7 +210,7 @@ function primitiveType(value: unknown): PrimitiveType | null {
 }
 
 // Placeholder for a collection beyond the depth limit
-function collapsedSummary(value: object): string {
+function collapsedSummary(value: unknown[] | Record<string, unknown>): string {
   return Array.isArray(value) ? `[...${value.length} items]` : `{...${Object.keys(value).length} keys}`;
 }
 
@@ -269,7 +269,7 @@ const JsonNode = memo(function JsonNode({
         onClick={() => setIsExpanded(!isExpanded)}
         title="Click to expand (depth limit reached)"
       >
-        {collapsedSummary(value as object)}{comma}
+        {collapsedSummary(value as unknown[] | Record<string, unknown>)}{comma}
       </span>
     );
   }
