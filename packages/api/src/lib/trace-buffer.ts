@@ -90,14 +90,6 @@ export class TraceBuffer extends EventEmitter {
     getChannels(): string[] {
         return Array.from(this.channels.keys());
     }
-
-    clear(channel?: string): void {
-        if (channel) {
-            this.channels.set(channel, []);
-        } else {
-            this.channels.clear();
-        }
-    }
 }
 
 let instance: TraceBuffer | null = null;

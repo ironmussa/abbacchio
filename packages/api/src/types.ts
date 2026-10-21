@@ -33,7 +33,6 @@ export interface IncomingLog {
   [key: string]: unknown;
 }
 
-
 /**
  * Normalized log entry stored in buffer
  */
@@ -63,16 +62,6 @@ export interface LogEntry {
  */
 export interface BatchLogRequest {
   logs: IncomingLog[];
-}
-
-/**
- * Server configuration
- */
-export interface ServerConfig {
-  port: number;
-  bufferSize: number;
-  apiKey?: string;
-  corsOrigin: string;
 }
 
 /**
@@ -115,44 +104,4 @@ export interface MetricDataPoint {
   bucketCounts?: number[];
   explicitBounds?: number[];
   attributes: Record<string, string | number | boolean>;
-}
-
-/**
- * API event types
- */
-export type APIEventType = 'log' | 'batch' | 'ping' | 'channels' | 'channel:added' | 'metric' | 'trace';
-
-/**
- * Server statistics response
- */
-export interface ServerStats {
-  connections: {
-    totalConnections: number;
-    connectionsByChannel: Record<string, number>;
-    oldestConnection: number | null;
-    totalBytesSent: number;
-    totalMessagesSent: number;
-    totalMessagesDropped: number;
-  };
-  channels: {
-    channelCount: number;
-    maxChannels: number;
-    channels: Array<{
-      name: string;
-      createdAt: number;
-      lastActivity: number;
-      logCount: number;
-    }>;
-  };
-}
-
-/**
- * Health check response
- */
-export interface HealthResponse {
-  status: 'ok';
-  uptime: number;
-  connections: number;
-  maxConnections: number;
-  channels: number;
 }
