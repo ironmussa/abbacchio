@@ -11,6 +11,7 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import {
   CallToolRequestSchema,
   ListToolsRequestSchema,
+  type CallToolRequest,
   type Tool,
 } from '@modelcontextprotocol/sdk/types.js';
 import Database from 'better-sqlite3';
@@ -27,6 +28,68 @@ const API_URL = (process.env.ABBACCHIO_URL || 'http://localhost:4000').replace(/
 const API_KEY = process.env.ABBACCHIO_API_KEY || process.env.API_KEY;
 
 // Types
+type JsonValue = string | number | boolean | null | JsonValue[] | JsonObject;
+
+interface JsonObject {
+  [key: string]: JsonValue;
+}
+
+/** A value SQLite hands back for a column. */
+type SqlValue = string | number | bigint | Buffer | null;
+
+interface SqlRow {
+  [column: string]: SqlValue;
+}
+
+// Rows as stored by the Abbacchio API (packages/api/src/lib/database.ts)
+interface LogRow {
+  id: string;
+  level: number;
+  level_label: string;
+  time: number;
+  msg: string;
+  namespace: string | null;
+  channel: string;
+  data: string | null;
+  trace_id: string | null;
+  span_id: string | null;
+}
+
+interface SpanRow {
+  trace_id: string;
+  span_id: string;
+  parent_span_id: string | null;
+  name: string;
+  start_time_unix_nano: string | number | null;
+  end_time_unix_nano: string | number | null;
+  channel: string;
+  attributes: string | null;
+  status_code: number | null;
+  status_message: string | null;
+}
+
+interface MetricRow {
+  name: string;
+  description: string | null;
+  unit: string | null;
+  type: string;
+  channel: string;
+  time_unix_nano: string | number;
+  value: number;
+  attributes: string | null;
+}
+
+interface MetricSummary {
+  name: string;
+  type: string;
+  unit: string | null;
+  channel: string;
+}
+
+interface ChannelRow {
+  channel: string;
+}
+
 interface LogEntry {
   id: string;
   level: number;
@@ -35,7 +98,7 @@ interface LogEntry {
   msg: string;
   namespace: string | null;
   channel: string;
-  data: Record<string, unknown>;
+  data: JsonObject;
   traceId?: string;
   spanId?: string;
 }
@@ -49,7 +112,7 @@ interface SpanEntry {
   endTimeMs: number;
   durationMs: number;
   channel: string;
-  attributes: Record<string, unknown>;
+  attributes: JsonObject;
   statusCode?: number;
   statusMessage?: string;
 }
@@ -62,7 +125,7 @@ interface MetricEntry {
   channel: string;
   timeUnixNano: number;
   value: number;
-  attributes: Record<string, unknown>;
+  attributes: JsonObject;
 }
 
 const MAX_SQL_ROWS = 500;
@@ -79,7 +142,7 @@ function getDatabase(): Database.Database | null {
   return new Database(DB_PATH, { readonly: true });
 }
 
-function rowToLogEntry(row: any): LogEntry {
+function rowToLogEntry(row: LogRow): LogEntry {
   return {
     id: row.id,
     level: row.level,
@@ -94,7 +157,7 @@ function rowToLogEntry(row: any): LogEntry {
   };
 }
 
-function rowToSpanEntry(row: any): SpanEntry {
+function rowToSpanEntry(row: SpanRow): SpanEntry {
   return {
     traceId: row.trace_id,
     spanId: row.span_id,
@@ -118,7 +181,7 @@ function rowToSpanEntry(row: any): SpanEntry {
   };
 }
 
-function rowToMetricEntry(row: any): MetricEntry {
+function rowToMetricEntry(row: MetricRow): MetricEntry {
   return {
     name: row.name,
     description: row.description || undefined,
@@ -260,82 +323,45 @@ const tools: Tool[] = [
 ];
 
 // Handlers
-
-/** Column that orders spans by start time: `start_time_ms` (API server) or `start_time_unix_nano` (legacy). */
-function spanTimeColumn(db: Database.Database): string {
-  // SAFETY: PRAGMA table_info always returns one row per column with a string `name`.
-  const cols = db.prepare('PRAGMA table_info(traces)').all() as Array<{ name: string }>;
-
-  return cols.some((c) => c.name === 'start_time_ms') ? 'start_time_ms' : 'start_time_unix_nano';
+interface SearchLogsParams {
+  query?: string;
+  channel?: string;
+  level?: string;
+  traceId?: string;
+  limit?: number;
 }
 
-type QueryValue = string | number | boolean | undefined | null;
-
-/** JSON object returned by the Abbacchio HTTP API (shape depends on the endpoint). */
-type ApiResponse = object;
-
-async function callApi(path: string, params: Record<string, QueryValue>): Promise<ApiResponse> {
-  const qs = new URLSearchParams();
-
-  for (const [k, v] of Object.entries(params)) {
-    if (v !== undefined && v !== null && v !== '') qs.set(k, String(v));
-  }
-
-  const url = `${API_URL}${path}${qs.size ? `?${qs}` : ''}`;
-  let res: Response;
-
-  try {
-    res = await fetch(url, { headers: API_KEY ? { 'X-API-KEY': API_KEY } : {} });
-  } catch (err: any) {
-    throw new Error(`Could not reach the Abbacchio API at ${API_URL} (${err.message}). Start it or set ABBACCHIO_URL.`);
-  }
-
-  const body: unknown = await res.json().catch(() => null);
-  const error = body !== null && typeof body === 'object' && 'error' in body ? String(body.error) : undefined;
-
-  if (!res.ok) throw new Error(error || `HTTP ${res.status} from ${path}`);
-
-  if (body === null || typeof body !== 'object') throw new Error(`Unexpected non-JSON response from ${path}`);
-
-  return body;
+interface SearchSpansParams {
+  name?: string;
+  channel?: string;
+  errorOnly?: boolean;
+  limit?: number;
 }
 
-function compareRuns(args: any): Promise<ApiResponse> {
-  return callApi('/api/compare', {
-    source: args.source,
-    name: args.name,
-    channel: args.channel,
-    baselineVersion: args.baselineVersion,
-    candidateVersion: args.candidateVersion,
-    baselineChannel: args.baselineChannel,
-    candidateChannel: args.candidateChannel,
-    baselineSince: args.baselineSince,
-    baselineUntil: args.baselineUntil,
-    candidateSince: args.candidateSince,
-    candidateUntil: args.candidateUntil,
-    stat: args.stat,
-    threshold: args.threshold,
-    direction: args.direction,
-    minSamples: args.minSamples,
-  });
-}
+const LEVEL_THRESHOLDS = new Map<string, number>([
+  ['trace', 10],
+  ['debug', 20],
+  ['info', 30],
+  ['warn', 40],
+  ['error', 50],
+  ['fatal', 60],
+]);
 
-function searchLogs(params: any): LogEntry[] {
+function searchLogs(params: SearchLogsParams): LogEntry[] {
   const db = getDatabase();
 
   if (!db) return [];
 
   try {
     let sql = 'SELECT * FROM logs WHERE 1=1';
-    const sqlParams: any[] = [];
+    const sqlParams: (string | number)[] = [];
 
     if (params.channel) { sql += ' AND channel = ?'; sqlParams.push(params.channel); }
 
     if (params.traceId) { sql += ' AND trace_id = ?'; sqlParams.push(params.traceId); }
 
     if (params.level) {
-      const levelMap: Record<string, number> = { trace: 10, debug: 20, info: 30, warn: 40, error: 50, fatal: 60 };
-      sql += ' AND level >= ?'; sqlParams.push(levelMap[params.level] || 30);
+      sql += ' AND level >= ?'; sqlParams.push(LEVEL_THRESHOLDS.get(params.level) || 30);
     }
 
     if (params.query) {
@@ -351,31 +377,36 @@ function searchLogs(params: any): LogEntry[] {
     sql += ' ORDER BY time DESC LIMIT ?';
     sqlParams.push(params.limit || 50);
 
-    return (db.prepare(sql).all(...sqlParams) as any[]).map(rowToLogEntry);
+    return db.prepare<(string | number)[], LogRow>(sql).all(...sqlParams).map(rowToLogEntry);
   } finally { db.close(); }
 }
 
-function getTrace(traceId: string): { spans: SpanEntry[]; logs: LogEntry[] } {
+interface TraceResult {
+  spans: SpanEntry[];
+  logs: LogEntry[];
+}
+
+function getTrace(traceId: string): TraceResult {
   const db = getDatabase();
 
   if (!db) return { spans: [], logs: [] };
 
   try {
-    const spans = (db.prepare(`SELECT * FROM traces WHERE trace_id = ? ORDER BY ${spanTimeColumn(db)}`).all(traceId) as any[]).map(rowToSpanEntry);
-    const logs = (db.prepare('SELECT * FROM logs WHERE trace_id = ? ORDER BY time').all(traceId) as any[]).map(rowToLogEntry);
+    const spans = db.prepare<[string], SpanRow>('SELECT * FROM traces WHERE trace_id = ? ORDER BY start_time_unix_nano').all(traceId).map(rowToSpanEntry);
+    const logs = db.prepare<[string], LogRow>('SELECT * FROM logs WHERE trace_id = ? ORDER BY time').all(traceId).map(rowToLogEntry);
 
     return { spans, logs };
   } finally { db.close(); }
 }
 
-function searchSpans(params: any): SpanEntry[] {
+function searchSpans(params: SearchSpansParams): SpanEntry[] {
   const db = getDatabase();
 
   if (!db) return [];
 
   try {
     let sql = 'SELECT * FROM traces WHERE 1=1';
-    const sqlParams: any[] = [];
+    const sqlParams: (string | number)[] = [];
 
     if (params.name) { sql += ' AND name LIKE ?'; sqlParams.push(`%${params.name}%`); }
 
@@ -386,11 +417,11 @@ function searchSpans(params: any): SpanEntry[] {
     sql += ` ORDER BY ${spanTimeColumn(db)} DESC LIMIT ?`;
     sqlParams.push(params.limit || 50);
 
-    return (db.prepare(sql).all(...sqlParams) as any[]).map(rowToSpanEntry);
+    return db.prepare<(string | number)[], SpanRow>(sql).all(...sqlParams).map(rowToSpanEntry);
   } finally { db.close(); }
 }
 
-function listMetrics(channel?: string): any[] {
+function listMetrics(channel?: string): MetricSummary[] {
   const db = getDatabase();
 
   if (!db) return [];
@@ -398,9 +429,9 @@ function listMetrics(channel?: string): any[] {
   try {
     let sql = 'SELECT DISTINCT name, type, unit, channel FROM metrics';
 
-    if (channel) return db.prepare(sql + ' WHERE channel = ?').all(channel);
+    if (channel) return db.prepare<[string], MetricSummary>(sql + ' WHERE channel = ?').all(channel);
 
-    return db.prepare(sql).all();
+    return db.prepare<[], MetricSummary>(sql).all();
   } finally { db.close(); }
 }
 
@@ -411,18 +442,23 @@ function getMetricData(name: string, channel?: string, limit = 100): MetricEntry
 
   try {
     let sql = 'SELECT * FROM metrics WHERE name = ?';
-    const params: any[] = [name];
+    const params: (string | number)[] = [name];
 
     if (channel) { sql += ' AND channel = ?'; params.push(channel); }
 
     sql += ' ORDER BY time_unix_nano DESC LIMIT ?';
     params.push(limit);
 
-    return (db.prepare(sql).all(...params) as any[]).map(rowToMetricEntry);
+    return db.prepare<(string | number)[], MetricRow>(sql).all(...params).map(rowToMetricEntry);
   } finally { db.close(); }
 }
 
-function querySql(sql: string): { rows: unknown[]; truncated: boolean } {
+interface SqlResult {
+  rows: SqlRow[];
+  truncated: boolean;
+}
+
+function querySql(sql: string): SqlResult {
   const db = getDatabase();
 
   if (!db) return { rows: [], truncated: false };
@@ -432,13 +468,13 @@ function querySql(sql: string): { rows: unknown[]; truncated: boolean } {
     // false for anything that writes (incl. WITH ... DELETE and mutating
     // PRAGMAs), and `reader` is false for statements that return no rows.
     // PRAGMA/ATTACH/DETACH are refused outright as they act on the connection.
-    const stmt = db.prepare(sql);
+    const stmt = db.prepare<[], SqlRow>(sql);
 
     if (/^\s*(PRAGMA|ATTACH|DETACH)\b/i.test(sql) || !stmt.readonly || !stmt.reader) {
       throw new Error('Only read-only SELECT queries are allowed.');
     }
 
-    const rows: unknown[] = [];
+    const rows: SqlRow[] = [];
 
     for (const row of stmt.iterate()) {
       if (rows.length === MAX_SQL_ROWS) return { rows, truncated: true };
@@ -449,22 +485,25 @@ function querySql(sql: string): { rows: unknown[]; truncated: boolean } {
   } finally { db.close(); }
 }
 
-function getChannels(): any[] {
+function getChannels(): ChannelRow[] {
   const db = getDatabase();
 
   if (!db) return [];
 
   try {
-    const logs = db.prepare('SELECT DISTINCT channel FROM logs').all() as any[];
-    const traces = db.prepare('SELECT DISTINCT channel FROM traces').all() as any[];
-    const metrics = db.prepare('SELECT DISTINCT channel FROM metrics').all() as any[];
-    const all = new Set([...logs, ...traces, ...metrics].map(r => r.channel));
+    const channelsOf = (table: string) => db.prepare<[], ChannelRow>(`SELECT DISTINCT channel FROM ${table}`).all();
+    const all = new Set(['logs', 'traces', 'metrics'].flatMap(channelsOf).map(r => r.channel));
 
     return Array.from(all).map(channel => ({ channel }));
   } finally { db.close(); }
 }
 
-function analyzeError(error: string, channel?: string): any {
+interface ErrorAnalysis {
+  relatedLogs: LogEntry[];
+  summary: string;
+}
+
+function analyzeError(error: string, channel?: string): ErrorAnalysis {
   const keywords = error.split(/[\s\n:,()[\]{}]+/).filter(w => w.length > 3).slice(0, 5);
   const logs: LogEntry[] = [];
 
@@ -472,10 +511,71 @@ function analyzeError(error: string, channel?: string): any {
     logs.push(...searchLogs({ query: kw, channel, limit: 10 }));
   }
 
-  const seen = new Set();
+  const seen = new Set<string>();
   const dedupedLogs = logs.filter(l => seen.has(l.id) ? false : seen.add(l.id)).sort((a, b) => b.time - a.time);
 
   return { relatedLogs: dedupedLogs.slice(0, 20), summary: `Found ${dedupedLogs.length} logs for keywords ${keywords.join(', ')}` };
+}
+
+// Tool arguments arrive as untyped JSON; decode each one by name
+type ToolArguments = NonNullable<CallToolRequest['params']['arguments']>;
+
+function isString(value: unknown): value is string {
+  return typeof value === 'string';
+}
+
+function isNumber(value: unknown): value is number {
+  return typeof value === 'number';
+}
+
+function stringArg(args: ToolArguments, key: string): string | undefined {
+  const value = args[key];
+
+  return isString(value) ? value : undefined;
+}
+
+function numberArg(args: ToolArguments, key: string): number | undefined {
+  const value = args[key];
+
+  return isNumber(value) ? value : undefined;
+}
+
+type ToolResult =
+  | LogEntry[]
+  | SpanEntry[]
+  | MetricSummary[]
+  | MetricEntry[]
+  | ChannelRow[]
+  | SqlResult
+  | ErrorAnalysis
+  | TraceResult;
+
+/** Run a tool by name; undefined for an unknown tool. */
+function runTool(name: string, args: ToolArguments): ToolResult | undefined {
+  switch (name) {
+    case 'search_logs':
+      return searchLogs({
+        query: stringArg(args, 'query'),
+        channel: stringArg(args, 'channel'),
+        level: stringArg(args, 'level'),
+        traceId: stringArg(args, 'traceId'),
+        limit: numberArg(args, 'limit'),
+      });
+    case 'get_trace': return getTrace(stringArg(args, 'traceId') ?? '');
+    case 'search_spans':
+      return searchSpans({
+        name: stringArg(args, 'name'),
+        channel: stringArg(args, 'channel'),
+        errorOnly: args.errorOnly === true,
+        limit: numberArg(args, 'limit'),
+      });
+    case 'list_metrics': return listMetrics(stringArg(args, 'channel'));
+    case 'get_metric_data': return getMetricData(stringArg(args, 'name') ?? '', stringArg(args, 'channel'), numberArg(args, 'limit'));
+    case 'query_sql': return querySql(stringArg(args, 'sql') ?? '');
+    case 'get_channels': return getChannels();
+    case 'analyze_error': return analyzeError(stringArg(args, 'error') ?? '', stringArg(args, 'channel'));
+    default: return undefined;
+  }
 }
 
 // Server setup
@@ -490,19 +590,11 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
     return { content: [{ type: 'text', text: `Database not found at ${DB_PATH}.` }] };
   }
 
-  let result: any;
-
   try {
-    switch (name) {
-      case 'search_logs': result = searchLogs(args); break;
-      case 'get_trace': result = getTrace((args as any).traceId); break;
-      case 'search_spans': result = searchSpans(args); break;
-      case 'list_metrics': result = listMetrics((args as any).channel); break;
-      case 'get_metric_data': result = getMetricData((args as any).name, (args as any).channel, (args as any).limit); break;
-      case 'query_sql': result = querySql((args as any).sql); break;
-      case 'get_channels': result = getChannels(); break;
-      case 'analyze_error': result = analyzeError((args as any).error, (args as any).channel); break;
-      default: return { content: [{ type: 'text', text: `Unknown tool: ${name}` }], isError: true };
+    const result = runTool(name, args ?? {});
+
+    if (result === undefined) {
+      return { content: [{ type: 'text', text: `Unknown tool: ${name}` }], isError: true };
     }
 
     let text = JSON.stringify(result, null, 2);
@@ -512,8 +604,10 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
     }
 
     return { content: [{ type: 'text', text }] };
-  } catch (err: any) {
-    return { content: [{ type: 'text', text: `Error executing ${name}: ${err.message}` }], isError: true };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+
+    return { content: [{ type: 'text', text: `Error executing ${name}: ${message}` }], isError: true };
   }
 });
 
