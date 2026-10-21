@@ -43,7 +43,6 @@
     "useRegex": "Usar expresión regular",
     "regexError": "Regex inválida: {{error}}",
     "clearFilters": "Limpiar filtros",
-    "manageKey": "Gestionar clave de cifrado",
     "copyLink": "Copiar enlace",
     "enablePersistence": "Habilitar persistencia",
     "disablePersistence": "Deshabilitar persistencia",

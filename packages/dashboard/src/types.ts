@@ -23,14 +23,6 @@ export interface LogEntry {
   instanceId?: string;
   /** True only if the source identity was cryptographically verified */
   sourceVerified?: boolean;
-  /** If true, the log is encrypted and needs client-side decryption */
-  encrypted?: boolean;
-  /** The encrypted payload (only present if encrypted=true) */
-  encryptedData?: string;
-  /** Set to true after decryption fails */
-  decryptionFailed?: boolean;
-  /** True if the message was originally sent encrypted (persists after decryption) */
-  wasEncrypted?: boolean;
 }
 
 export interface TraceSpan {

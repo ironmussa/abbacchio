@@ -36,8 +36,6 @@ bun test --watch      # bun test watch mode
 
 2. **Channel-Based Isolation**: Logs are namespaced by channel to support multi-app scenarios.
 
-3. **Encrypted payloads pass through**: Server accepts `{ encrypted: "base64-string" }` payloads and stores them unchanged. Only the TUI currently decrypts them.
-
 ### Core Components
 
 | File | Purpose |
@@ -72,8 +70,6 @@ Dashboard ← GET /api/logs (initial, ?beforeId=) + GET /api/stream (SSE)
   namespace?: string;
   channel: string;
   data: Record<string, any>;
-  encrypted?: boolean;
-  encryptedData?: string;
 }
 ```
 

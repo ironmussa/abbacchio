@@ -49,13 +49,6 @@ pub struct LogEntry {
     pub namespace: Option<String>,
     pub channel: String,
     pub data: serde_json::Value,
-    #[serde(default)]
-    pub encrypted: bool,
-    pub encrypted_data: Option<String>,
-    #[serde(default)]
-    pub decryption_failed: bool,
-    #[serde(default)]
-    pub was_encrypted: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -180,11 +173,7 @@ pub fn init_database(db: State<Database>) -> Result<(), String> {
             msg TEXT NOT NULL,
             namespace TEXT,
             channel TEXT NOT NULL,
-            data TEXT NOT NULL,
-            encrypted INTEGER DEFAULT 0,
-            encrypted_data TEXT,
-            decryption_failed INTEGER DEFAULT 0,
-            was_encrypted INTEGER DEFAULT 0
+            data TEXT NOT NULL
         );
 
         CREATE INDEX IF NOT EXISTS idx_logs_time ON logs(time DESC);
@@ -231,8 +220,8 @@ pub fn insert_logs(db: State<Database>, logs: Vec<LogEntry>) -> Result<(), Strin
         conn.execute(
             r#"
             INSERT OR REPLACE INTO logs
-            (id, level, level_label, time, msg, namespace, channel, data, encrypted, encrypted_data, decryption_failed, was_encrypted)
-            VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)
+            (id, level, level_label, time, msg, namespace, channel, data)
+            VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
             "#,
             params![
                 log.id,
@@ -243,10 +232,6 @@ pub fn insert_logs(db: State<Database>, logs: Vec<LogEntry>) -> Result<(), Strin
                 log.namespace,
                 log.channel,
                 data_str,
-                log.encrypted as i32,
-                log.encrypted_data,
-                log.decryption_failed as i32,
-                log.was_encrypted as i32,
             ],
         ).map_err(|e| e.to_string())?;
     }
@@ -289,10 +274,6 @@ fn row_to_log_entry(row: &rusqlite::Row) -> rusqlite::Result<LogEntry> {
         namespace: row.get(5)?,
         channel: row.get(6)?,
         data,
-        encrypted: row.get::<_, i32>(8)? == 1,
-        encrypted_data: row.get(9)?,
-        decryption_failed: row.get::<_, i32>(10)? == 1,
-        was_encrypted: row.get::<_, i32>(11)? == 1,
     })
 }
 
@@ -301,7 +282,7 @@ pub fn query_logs(db: State<Database>, options: QueryOptions) -> Result<Vec<LogE
     let conn = db.conn.lock().map_err(|e| e.to_string())?;
 
     let mut sql = String::from(
-        "SELECT id, level, level_label, time, msg, namespace, channel, data, encrypted, encrypted_data, decryption_failed, was_encrypted FROM logs WHERE 1=1"
+        "SELECT id, level, level_label, time, msg, namespace, channel, data FROM logs WHERE 1=1"
     );
     let mut params_vec: Vec<Box<dyn rusqlite::ToSql>> = Vec::new();
 
@@ -594,60 +575,6 @@ pub fn get_database_stats(db: State<Database>) -> Result<DatabaseStats, String> 
         total_records,
         database_size: page_count * page_size,
     })
-}
-
-#[tauri::command]
-pub fn has_encrypted_logs(db: State<Database>, channel: Option<String>) -> Result<bool, String> {
-    let conn = db.conn.lock().map_err(|e| e.to_string())?;
-
-    let sql = if channel.is_some() {
-        "SELECT 1 FROM logs WHERE channel = ? AND (encrypted = 1 OR was_encrypted = 1) LIMIT 1"
-    } else {
-        "SELECT 1 FROM logs WHERE encrypted = 1 OR was_encrypted = 1 LIMIT 1"
-    };
-
-    let result: Option<i32> = if let Some(ref ch) = channel {
-        conn.query_row(sql, [ch], |row| row.get(0)).optional()
-    } else {
-        conn.query_row(sql, [], |row| row.get(0)).optional()
-    }
-    .map_err(|e| e.to_string())?;
-
-    Ok(result.is_some())
-}
-
-#[tauri::command]
-pub fn get_logs_needing_decryption(
-    db: State<Database>,
-    channel: Option<String>,
-) -> Result<Vec<LogEntry>, String> {
-    let conn = db.conn.lock().map_err(|e| e.to_string())?;
-
-    let mut sql = String::from(
-        "SELECT id, level, level_label, time, msg, namespace, channel, data, encrypted, encrypted_data, decryption_failed, was_encrypted FROM logs WHERE (encrypted = 1 OR decryption_failed = 1)"
-    );
-
-    if channel.is_some() {
-        sql.push_str(" AND channel = ?");
-    }
-
-    sql.push_str(" ORDER BY time DESC");
-
-    let mut stmt = conn.prepare(&sql).map_err(|e| e.to_string())?;
-
-    let rows = if let Some(ref ch) = channel {
-        stmt.query_map([ch], row_to_log_entry)
-    } else {
-        stmt.query_map([], row_to_log_entry)
-    }
-    .map_err(|e| e.to_string())?;
-
-    let mut logs = Vec::new();
-    for row in rows {
-        logs.push(row.map_err(|e| e.to_string())?);
-    }
-
-    Ok(logs)
 }
 
 #[tauri::command]

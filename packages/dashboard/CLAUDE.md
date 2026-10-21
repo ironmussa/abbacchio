@@ -37,8 +37,6 @@ bun test tests        # Unit tests
 
 3. **Server-side filters**: Level/namespace filters are sent to the API (`levels=`, `namespaces=`) and re-applied client-side to streamed logs.
 
-4. **No decryption**: Encrypted entries are displayed as such; the dashboard has no decryption code.
-
 ### Core Files
 
 | File | Purpose |

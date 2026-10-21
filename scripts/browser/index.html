@@ -145,10 +145,6 @@
         <input type="text" id="channel" value="API">
       </div>
     </div>
-    <div class="form-group">
-      <label for="secretKey">Secret Key (optional, for encryption)</label>
-      <input type="text" id="secretKey" placeholder="Leave empty for unencrypted logs">
-    </div>
   </div>
 
   <div class="section">
@@ -210,76 +206,6 @@
   </div>
 
   <script>
-    /**
-     * Web Crypto encryption - compatible with dashboard's crypto.ts decryption
-     *
-     * Wire format: base64(salt + iv + authTag + ciphertext)
-     * - salt: 32 bytes (for PBKDF2 key derivation)
-     * - iv: 16 bytes (initialization vector)
-     * - authTag: 16 bytes (GCM authentication tag)
-     * - ciphertext: variable length
-     *
-     * This matches the format expected by packages/dashboard/src/lib/crypto.ts
-     */
-    const ALGORITHM = 'AES-GCM';
-    const IV_LENGTH = 16;
-    const SALT_LENGTH = 32;
-    const AUTH_TAG_LENGTH = 16;
-    const PBKDF2_ITERATIONS = 100000;
-
-    async function deriveKey(password, salt) {
-      const encoder = new TextEncoder();
-      const passwordKey = await crypto.subtle.importKey(
-        'raw',
-        encoder.encode(password),
-        'PBKDF2',
-        false,
-        ['deriveKey']
-      );
-
-      return crypto.subtle.deriveKey(
-        {
-          name: 'PBKDF2',
-          salt: salt.buffer,
-          iterations: PBKDF2_ITERATIONS,
-          hash: 'SHA-256'
-        },
-        passwordKey,
-        { name: ALGORITHM, length: 256 },
-        false,
-        ['encrypt']
-      );
-    }
-
-    async function encrypt(data, secretKey) {
-      const encoder = new TextEncoder();
-      const salt = crypto.getRandomValues(new Uint8Array(SALT_LENGTH));
-      const iv = crypto.getRandomValues(new Uint8Array(IV_LENGTH));
-      const key = await deriveKey(secretKey, salt);
-
-      // Web Crypto encrypt returns ciphertext with authTag appended
-      const encrypted = await crypto.subtle.encrypt(
-        { name: ALGORITHM, iv: iv },
-        key,
-        encoder.encode(data)
-      );
-
-      // Web Crypto AES-GCM: result = ciphertext + authTag (tag is last 16 bytes)
-      const encryptedArray = new Uint8Array(encrypted);
-      const ciphertext = encryptedArray.slice(0, -AUTH_TAG_LENGTH);
-      const authTag = encryptedArray.slice(-AUTH_TAG_LENGTH);
-
-      // Combine in wire format: salt + iv + authTag + ciphertext
-      // This matches packages/dashboard/src/lib/crypto.ts decrypt expectations
-      const combined = new Uint8Array(SALT_LENGTH + IV_LENGTH + AUTH_TAG_LENGTH + ciphertext.length);
-      combined.set(salt, 0);
-      combined.set(iv, SALT_LENGTH);
-      combined.set(authTag, SALT_LENGTH + IV_LENGTH);
-      combined.set(ciphertext, SALT_LENGTH + IV_LENGTH + AUTH_TAG_LENGTH);
-
-      return btoa(String.fromCharCode(...combined));
-    }
-
     function logOutput(message, type = 'info') {
       const output = document.getElementById('output');
       const entry = document.createElement('div');
@@ -323,26 +249,14 @@
     async function sendToServer(logs) {
       const apiUrl = document.getElementById('apiUrl').value;
       const channel = document.getElementById('channel').value || 'browser-test';
-      const secretKey = document.getElementById('secretKey').value.trim();
-      const isEncrypted = secretKey.length > 0;
-
-      let processedLogs = logs;
-      if (isEncrypted) {
-        processedLogs = await Promise.all(
-          logs.map(async log => ({
-            encrypted: await encrypt(JSON.stringify(log), secretKey)
-          }))
-        );
-      }
 
       const response = await fetch(apiUrl, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'X-Encrypted': isEncrypted ? 'true' : 'false',
           'X-Channel': channel
         },
-        body: JSON.stringify({ logs: processedLogs })
+        body: JSON.stringify({ logs })
       });
 
       return response;

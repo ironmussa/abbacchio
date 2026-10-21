@@ -11,7 +11,6 @@
  *       url: 'http://localhost:4000/api/logs',
  *       channel: 'my-app',
  *       appName: 'my-web-app',
- *       // secretKey: 'optional-encryption-key',
  *     });
  *   </script>
  */
@@ -22,7 +21,6 @@
     url: 'http://localhost:4000/api/logs',
     channel: 'browser-console',
     appName: 'web-app',
-    secretKey: null,
     batchSize: 10,
     flushInterval: 1000,
     captureStackTrace: true,
@@ -51,69 +49,6 @@
     warn: 40,
     error: 50,
   };
-
-  // Encryption constants
-  const ALGORITHM = 'AES-GCM';
-  const IV_LENGTH = 16;
-  const SALT_LENGTH = 32;
-  const AUTH_TAG_LENGTH = 16;
-  const PBKDF2_ITERATIONS = 100000;
-
-  /**
-   * Derive encryption key from password
-   */
-  async function deriveKey(password, salt) {
-    const encoder = new TextEncoder();
-
-    const passwordKey = await crypto.subtle.importKey(
-      'raw',
-      encoder.encode(password),
-      'PBKDF2',
-      false,
-      ['deriveKey']
-    );
-
-    return crypto.subtle.deriveKey(
-      {
-        name: 'PBKDF2',
-        salt: salt.buffer,
-        iterations: PBKDF2_ITERATIONS,
-        hash: 'SHA-256'
-      },
-      passwordKey,
-      { name: ALGORITHM, length: 256 },
-      false,
-      ['encrypt']
-    );
-  }
-
-  /**
-   * Encrypt data with AES-GCM
-   */
-  async function encrypt(data, secretKey) {
-    const encoder = new TextEncoder();
-    const salt = crypto.getRandomValues(new Uint8Array(SALT_LENGTH));
-    const iv = crypto.getRandomValues(new Uint8Array(IV_LENGTH));
-    const key = await deriveKey(secretKey, salt);
-
-    const encrypted = await crypto.subtle.encrypt(
-      { name: ALGORITHM, iv: iv },
-      key,
-      encoder.encode(data)
-    );
-
-    const encryptedArray = new Uint8Array(encrypted);
-    const ciphertext = encryptedArray.slice(0, -AUTH_TAG_LENGTH);
-    const authTag = encryptedArray.slice(-AUTH_TAG_LENGTH);
-
-    const combined = new Uint8Array(SALT_LENGTH + IV_LENGTH + AUTH_TAG_LENGTH + ciphertext.length);
-    combined.set(salt, 0);
-    combined.set(iv, SALT_LENGTH);
-    combined.set(authTag, SALT_LENGTH + IV_LENGTH);
-    combined.set(ciphertext, SALT_LENGTH + IV_LENGTH + AUTH_TAG_LENGTH);
-
-    return btoa(String.fromCharCode(...combined));
-  }
 
   /**
    * Safely serialize a value for logging
@@ -320,24 +255,13 @@
     buffer = [];
 
     try {
-      let processedLogs = toSend;
-
-      if (config.secretKey) {
-        processedLogs = await Promise.all(
-          toSend.map(async log => ({
-            encrypted: await encrypt(JSON.stringify(log), config.secretKey)
-          }))
-        );
-      }
-
       await fetch(config.url, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'X-Encrypted': config.secretKey ? 'true' : 'false',
           'X-Channel': config.channel,
         },
-        body: JSON.stringify({ logs: processedLogs }),
+        body: JSON.stringify({ logs: toSend }),
       });
     } catch {
       // Silently fail - don't break the app

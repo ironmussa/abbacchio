@@ -1,6 +1,6 @@
 # Abbacchio Dashboard
 
-React frontend for the Abbacchio real-time log viewer. Connects to the API via HTTP polling, displays logs with filtering/search, and optionally persists logs in browser SQLite.
+React frontend for the Abbacchio real-time log viewer. Loads logs from the API, receives new ones over SSE, and displays them with filtering and search.
 
 ## Getting Started
 
@@ -16,12 +16,11 @@ npm run preview       # Preview production build
 
 ## Features
 
-- Real-time log streaming via HTTP polling
-- Multi-channel support with tabs
-- Full-text search with highlighting
+- Real-time log streaming over SSE, with older logs paged in on scroll
+- Logs, metrics and traces views
+- Full-text search with highlighting, case-sensitive and regex modes
 - Filter by level, namespace, and time range
-- Client-side AES-256-GCM decryption
-- Browser SQLite persistence (OPFS)
+- Ad-hoc SQL queries against the API's log store
 - Virtual scrolling for large log volumes
 - i18n support (English, Spanish)
 
@@ -30,43 +29,39 @@ npm run preview       # Preview production build
 Pre-configure the dashboard via URL:
 
 ```
-/?channel=myapp&key=your-encryption-key
+/?channel=myapp&levels=error,fatal
 ```
 
 | Parameter | Description |
 |-----------|-------------|
-| `channel` | Channel name to connect to |
-| `key` | Encryption key for decrypting logs |
+| `channel` | Channel to select |
+| `paused` | `1` starts with live updates paused |
+| `levels`, `namespaces`, `time` | Pre-set filters |
+| `q`, `case`, `regex` | Pre-set search |
+| `view` | Open a specific view (`logs`, `metrics`, `traces`) |
 
 ## Architecture
 
 ```
-HTTP polling /api/logs?afterId=X
-    ↓
-useChannelManager (poll → decrypt → batch)
-    ↓
-useLogStore (process → SQLite write)
-    ↓
-useChannelLogStream (SQL query with filters)
-    ↓
-LogViewer → LogRow (virtual scrolling)
+GET /api/logs (newest 1000)    ─┐
+GET /api/stream (SSE)          ─┼→ usePolling → bounded logs window → LogViewer → LogRow
+GET /api/logs?beforeId= (older) ┘                   (virtual scrolling via @tanstack/react-virtual)
 ```
 
 ### Key Files
 
 | File | Purpose |
 |------|---------|
-| `src/hooks/useChannelManager.ts` | Multi-channel state management |
-| `src/hooks/useChannelLogStream.ts` | Pagination, filtering, search |
-| `src/lib/sqlite-db.ts` | Worker message interface for SQLite |
-| `src/lib/sqlite-worker.ts` | Web Worker running sql.js |
-| `src/lib/crypto.ts` | AES-256-GCM decryption |
+| `src/hooks/usePolling.ts` | Initial load, SSE stream + reconnect backfill, backward pagination, metrics/traces/channels polling |
+| `src/lib/log-window.ts` | Append/dedupe/cap logic for the in-memory log window |
+| `src/hooks/useFilterParams.ts` | Filter state synced to URL params |
+| `src/components/LogViewer.tsx` | Main UI container |
+| `src/components/LogRow.tsx` | Individual log entry display |
 
 ## Tech Stack
 
 - **React 18** - UI framework
 - **Vite** - Build tool
 - **Tailwind CSS** + **Radix UI** - Styling
-- **sql.js** - Browser SQLite (Web Worker + OPFS)
 - **@tanstack/react-virtual** - Virtualized scrolling
 - **react-i18next** - Internationalization

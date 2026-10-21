@@ -110,18 +110,6 @@ All handlers/processors accept these options:
 | `timeout` | `5.0` | HTTP request timeout |
 | `headers` | `None` | Additional HTTP headers |
 
-## Encryption
-
-To send encrypted logs, generate a key in the Abbacchio UI and pass it in headers:
-
-```python
-handler = AbbacchioHandler(
-    url="http://localhost:4000/api/logs",
-    channel="my-app",
-    headers={"X-Encryption-Key": "your-secret-key"},
-)
-```
-
 ## Development
 
 ```bash

@@ -56,9 +56,6 @@ bun run test             # Run all tests
 - **Desktop**: Tauri (Rust-based desktop wrapper)
 - **Transports**: pino-abstract-transport pattern
 
-### Encryption
-The API passes `{ encrypted: ... }` payloads through unchanged. Only the TUI decrypts them today (`packages/tui/src/lib/crypto.ts`); the dashboard shows encrypted entries but has no decryption, and the Node/browser transports do not encrypt.
-
 ## Package Publishing
 
 - Main package publishes to npm as `abbacchio`

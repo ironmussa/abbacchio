@@ -18,7 +18,6 @@ A simple HTML page to test sending logs to Abbacchio from the browser.
 3. Configure the connection settings:
    - **API URL**: The Abbacchio server endpoint (default: `http://localhost:4000/api/logs`)
    - **Channel**: The channel name for your logs
-   - **Secret Key**: Optional encryption key (must match what you use in the dashboard)
 
 4. Send logs using:
    - **Send Single Log**: Send one log with current settings
@@ -28,24 +27,9 @@ A simple HTML page to test sending logs to Abbacchio from the browser.
 ## Features
 
 - Full Pino-compatible log format (level, time, name, msg, etc.)
-- Optional AES-256-GCM encryption (compatible with Node.js encrypt.ts)
 - Customizable log levels and extra fields
 - Batch sending with configurable delay
 - Preset log scenarios (user login, API request, error, performance)
-
-## Encryption
-
-The encryption implementation uses the Web Crypto API and is fully compatible with the Node.js `@abbacchio/client` encryption. The format is:
-
-```
-base64(salt + iv + authTag + ciphertext)
-```
-
-Where:
-- Salt: 32 bytes (PBKDF2)
-- IV: 16 bytes
-- Auth Tag: 16 bytes
-- Ciphertext: variable length
 
 ## CORS Note
 

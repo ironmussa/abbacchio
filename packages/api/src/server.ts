@@ -43,7 +43,7 @@ const app = new Hono();
 // Middleware
 app.use('*', cors({
   origin: CORS_ORIGIN,
-  allowHeaders: ['Content-Type', 'X-Channel', 'X-API-KEY', 'X-Source', 'X-Instance-Id', 'X-Encrypted'],
+  allowHeaders: ['Content-Type', 'X-Channel', 'X-API-KEY', 'X-Source', 'X-Instance-Id'],
 }));
 
 // Request logging. The OTLP ingest endpoints (/v1/*) are extremely high volume —

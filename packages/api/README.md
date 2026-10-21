@@ -8,7 +8,6 @@ Real-time log server with HTTP ingestion and SQLite persistence, supporting mult
 - **SQLite Persistence**: Logs stored in SQLite via `bun:sqlite`
 - **Multi-logger Support**: Works with Pino, Winston, Bunyan, and console
 - **Channel Isolation**: Namespace logs by app/service
-- **End-to-End Encryption**: Optional client-side encryption support
 - **Production Ready**: Rate limiting, connection limits, backpressure handling
 - **OTLP Support**: Native OTLP/HTTP JSON receiver for logs, metrics, and traces
 
@@ -56,7 +55,6 @@ curl -X POST http://localhost:4000/api/logs \
 | `GET` | `/api/channels` | List registered channels |
 | `POST` | `/api/sql` | Execute SQL queries against stored logs |
 | `GET` | `/api/stats` | Server statistics |
-| `GET` | `/api/generate-key` | Generate encryption key |
 | `GET` | `/health` | Health check |
 | `POST` | `/v1/logs` | OTLP JSON log records |
 | `POST` | `/v1/metrics` | OTLP JSON metric data points |
@@ -115,8 +113,6 @@ setInterval(async () => {
   namespace?: string;   // Logger namespace
   channel: string;      // Channel/app identifier
   data: object;         // Additional fields
-  encrypted?: boolean;  // True if encrypted
-  encryptedData?: string; // Encrypted payload
 }
 ```
 
@@ -165,25 +161,6 @@ curl -X POST http://localhost:4000/api/logs \
   -H "Content-Type: application/json" \
   -d '{"level": 30, "msg": "Authenticated log"}'
 ```
-
-## Encryption
-
-Generate an encryption key:
-
-```bash
-curl http://localhost:4000/api/generate-key
-# {"key": "base64url-encoded-key"}
-```
-
-Send encrypted logs (encryption happens client-side):
-
-```bash
-curl -X POST http://localhost:4000/api/logs \
-  -H "Content-Type: application/json" \
-  -d '{"encrypted": "base64-encrypted-payload"}'
-```
-
-The server passes encrypted payloads through unchanged. Decryption happens in the dashboard with the user's key.
 
 ## Development
 

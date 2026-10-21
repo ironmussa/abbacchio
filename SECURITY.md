@@ -4,38 +4,7 @@ This document describes security features and best practices for deploying Abbac
 
 ## Overview
 
-Abbacchio includes multiple layers of security:
-- **Dashboard**: Master password encryption for stored channel configurations
-- **API**: Authentication, rate limiting, and connection limits
-- **Transport**: End-to-end encryption for log data
-
-## Dashboard Security
-
-### Master Password System
-
-Channel configurations (including encryption keys) are encrypted in the browser using AES-256-GCM with a master password.
-
-**How it works:**
-1. On first use, users create a master password (min 8 characters)
-2. Channel configs are encrypted with PBKDF2-derived key (100,000 iterations)
-3. Encrypted data is stored in localStorage
-4. On page load, users must enter the master password to unlock
-
-**Memory-only mode:**
-Users can choose not to persist channels. In this mode:
-- Channels are only stored in memory
-- Data is lost when the browser tab closes
-- Useful for temporary debugging sessions
-
-### URL Parameter Security
-
-**REMOVED:** The `?key=` URL parameter is no longer supported. Encryption keys must be entered manually through the UI to prevent:
-- Keys appearing in browser history
-- Keys leaking via HTTP Referer headers
-- Keys being logged by proxies/firewalls
-- Accidental sharing of URLs containing keys
-
-The `?channel=` parameter is still supported for convenience.
+The Abbacchio API protects itself with authentication, rate limiting, and connection limits.
 
 ## API Security
 
@@ -124,25 +93,6 @@ ENABLE_SQL_ENDPOINT=true
 ```
 
 *Note: Even when enabled, the endpoint restricts queries to `SELECT` and `WITH` statements and attempts to block destructive keywords, but you should still ensure this endpoint is well-protected by authentication.*
-
-## Encryption
-
-### Log Encryption
-
-Logs can be encrypted end-to-end using the transport's encryption feature:
-
-```javascript
-// In your application
-const transport = pino.transport({
-  target: '@abbacchio/transport',
-  options: {
-    url: 'http://localhost:4000/api/logs',
-    secretKey: 'your-encryption-key',  // Enables AES-256-GCM encryption
-  }
-});
-```
-
-**Note:** The server uses scrypt for key derivation, while the browser uses PBKDF2 for compatibility. Both use the same encryption algorithm (AES-256-GCM).
 
 ## Production Deployment Checklist
 

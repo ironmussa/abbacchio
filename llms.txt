@@ -118,7 +118,6 @@ All transports support these options:
 |-------------|--------|----------------------------------|--------------------------------|
 | `url`       | string | `http://localhost:4000/api/logs` | Abbacchio server URL           |
 | `channel`   | string | `default`                        | Channel name for filtering     |
-| `secretKey` | string | -                                | Enables end-to-end encryption  |
 | `batchSize` | number | `10`                             | Batch size before sending      |
 | `interval`  | number | `1000`                           | Max ms before sending batch    |
 | `headers`   | object | `{}`                             | Additional HTTP headers        |
@@ -182,13 +181,6 @@ Get list of available channels.
 { "channels": ["default", "api-server", "worker"] }
 ```
 
-### GET /api/generate-key
-
-Generate encryption key.
-
-**Query params:**
-- `length` - Key length in bytes (default: 32)
-
 ## Log Levels
 
 | Level | Number | Description |
@@ -199,24 +191,6 @@ Generate encryption key.
 | warn  | 40     | Warning     |
 | error | 50     | Error       |
 | fatal | 60     | Fatal       |
-
-## Encryption
-
-Enable end-to-end encryption by providing a `secretKey`:
-
-```typescript
-const logger = pino({
-  transport: {
-    target: "abbacchio/transports/pino",
-    options: {
-      url: "http://localhost:4000/api/logs",
-      secretKey: process.env.ABBACCHIO_SECRET_KEY,
-    },
-  },
-});
-```
-
-View encrypted logs by adding `?key=YOUR_KEY` to the dashboard URL.
 
 ## Links
 
