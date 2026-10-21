@@ -11,7 +11,7 @@
 | `MAX_CHANNELS`         | `10000`          | Max registered channels in memory, applied separately to the log, metric, and trace buffers (LRU eviction beyond this). |
 | `CHANNEL_TTL`          | `86400000` (24h) | A channel with no activity for this long is dropped from the in-memory buffer. Does **not** delete its persisted SQLite rows. |
 | `MAX_SSE_CONNECTIONS` | `200`            | Max concurrent `/api/stream` (SSE) connections. Further connections get `503` until one closes. |
-| `SQLITE_PATH`          | `./data/logs.db` | Path to the SQLite database. Use `:memory:` for an ephemeral RAM database (wiped on restart). |
+| `SQLITE_PATH`          | `~/.abbacchio/logs.db` | Path to the SQLite database. The MCP server reads the same default, so leave it unset (or set it to the same value for both). Use `:memory:` for an ephemeral RAM database (wiped on restart). |
 | `SQLITE_MAX_LOGS`      | `100000`         | Max logs kept on disk. Older logs are pruned by rowid. `0` = unlimited. |
 | `SQLITE_TTL_MS`        | `0`              | Time-based retention in ms. If > 0, logs older than this are pruned. `0` = disabled (count-cap only). |
 | `SQLITE_EPHEMERAL`     | `false`          | If `true`, deletes the SQLite database file on startup. |
@@ -82,7 +82,7 @@ this mode it stores no logs. Note that SQLite still memory-maps/caches via
 **Persistent, 7-day retention on disk (recommended for long-lived servers):**
 
 ```bash
-SQLITE_PATH=./data/logs.db
+SQLITE_PATH=~/.abbacchio/logs.db
 SQLITE_TTL_MS=604800000      # 7 days
 SQLITE_MAX_LOGS=50000        # also cap by count (whichever hits first)
 ```
@@ -90,7 +90,7 @@ SQLITE_MAX_LOGS=50000        # also cap by count (whichever hits first)
 **Disk-only (minimal RAM retention):**
 
 ```bash
-SQLITE_PATH=./data/logs.db
+SQLITE_PATH=~/.abbacchio/logs.db
 MAX_LOGS_PER_CHANNEL=0       # buffer holds nothing; all reads hit disk
 SQLITE_TTL_MS=604800000
 ```

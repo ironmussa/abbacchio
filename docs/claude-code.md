@@ -4,35 +4,33 @@ Abbacchio includes an MCP (Model Context Protocol) server that enables [Claude C
 
 ## Requirements
 
-- **Tauri Desktop App** - The MCP server reads from the native SQLite database, which is only available when using the desktop app (not the browser dashboard)
+- **Abbacchio API** - The MCP server reads the SQLite database the API writes
+- **[Bun](https://bun.sh) 1.1+** - The MCP server runs on Bun
 - **Claude Code** - The CLI tool from Anthropic
 
 ## How It Works
 
 ```
-Your App → Abbacchio API → Tauri Desktop App
-                                              ↓
-                                    Native SQLite (~/.abbacchio/logs.db)
-                                              ↑
-                                    MCP Server (reads from same DB)
-                                              ↑
-                                    Claude Code
+Your App → Abbacchio API → SQLite (~/.abbacchio/logs.db)
+                                       ↑
+                           MCP Server (reads the same file)
+                                       ↑
+                                  Claude Code
 ```
 
-1. Logs flow from your app through Abbacchio to the Tauri desktop app
-2. The desktop app stores logs in a native SQLite database at `~/.abbacchio/logs.db`
-3. The MCP server reads from this same database (using WAL mode for concurrent access)
+1. Logs flow from your app to the Abbacchio API
+2. The API stores them in SQLite at `~/.abbacchio/logs.db` (override with `SQLITE_PATH`)
+3. The MCP server opens the same file read-only (WAL mode allows concurrent access)
 4. Claude Code queries the MCP server to search and analyze your logs
+
+If you set `SQLITE_PATH` for the API, set the same value for the MCP server.
 
 ## Setup
 
-### 1. Use the Desktop App
-
-The MCP integration requires the Tauri desktop app, not the browser dashboard. The browser uses isolated OPFS storage that external tools cannot access.
+### 1. Run the API
 
 ```bash
-# Start the desktop app
-bun run dev:desktop
+bun run dev:api
 ```
 
 ### 2. Configure Claude Code
@@ -188,19 +186,19 @@ The SQLite database is stored at:
 - **macOS/Linux**: `~/.abbacchio/logs.db`
 - **Windows**: `%USERPROFILE%\.abbacchio\logs.db`
 
-The database uses WAL (Write-Ahead Logging) mode, allowing the MCP server to read while the desktop app writes.
+The database uses WAL (Write-Ahead Logging) mode, allowing the MCP server to read while the API writes.
 
 ## Troubleshooting
 
 ### "Database not found"
 
-The MCP server returns this when `~/.abbacchio/logs.db` doesn't exist. Ensure:
-1. You're using the Tauri desktop app (not browser dashboard)
-2. The app has received at least one log
+The MCP server returns this when `~/.abbacchio/logs.db` (or `SQLITE_PATH`) doesn't exist. Ensure:
+1. The API has started at least once (it creates the file)
+2. The API and the MCP server use the same `SQLITE_PATH`, if you set one
 
 ### "No results found"
 
-- Check that logs are flowing to the desktop app
+- Check that logs are flowing to the API
 - Verify the channel name matches
 - Expand the time range or remove filters
 
@@ -209,15 +207,3 @@ The MCP server returns this when `~/.abbacchio/logs.db` doesn't exist. Ensure:
 1. Check Claude Code logs for errors
 2. Verify the command path is correct
 3. Try running `bunx @abbacchio/mcp` directly to see if it starts (the server needs [Bun](https://bun.sh) 1.1+)
-
-## Browser vs Desktop
-
-| Feature | Browser Dashboard | Desktop App |
-|---------|------------------|-------------|
-| Log viewing | ✅ | ✅ |
-| Real-time streaming | ✅ | ✅ |
-| Background reception | ❌ (throttled) | ✅ |
-| MCP/Claude Code | ❌ | ✅ |
-| Storage location | Browser OPFS | `~/.abbacchio/logs.db` |
-
-The browser dashboard uses OPFS (Origin Private File System) which is sandboxed and inaccessible to external tools. The desktop app uses a native SQLite file that the MCP server can read.

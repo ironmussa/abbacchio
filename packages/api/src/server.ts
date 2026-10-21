@@ -14,7 +14,7 @@ import { resetLogBuffer, getLogBuffer } from './lib/log-buffer.js';
 import { resetMetricBuffer } from './lib/metric-buffer.js';
 import { resetTraceBuffer } from './lib/trace-buffer.js';
 import { resetIdPool } from './lib/id-pool.js';
-import { getDatabase, resetDatabase } from './lib/database.js';
+import { getDatabase, resetDatabase, resolveDbPath } from './lib/database.js';
 
 // Configuration from environment
 const PORT = parseInt(process.env.PORT || '4000', 10);
@@ -302,7 +302,7 @@ process.on('unhandledRejection', (reason) => {
 });
 
 // Start server
-const dbPath = process.env.SQLITE_PATH || './data/logs.db';
+const dbPath = resolveDbPath();
 
 console.log(`
   ╔═══════════════════════════════════════════╗
