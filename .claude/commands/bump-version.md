@@ -12,13 +12,12 @@ Update the version in ALL of these files:
 3. `packages/browser-transport/package.json`
 4. `packages/api/package.json`
 5. `packages/dashboard/package.json`
-6. `packages/tui/package.json`
 
 ### Tauri desktop app
-7. `packages/desktop/src-tauri/tauri.conf.json`
+6. `packages/desktop/src-tauri/tauri.conf.json`
 
 ### Python package
-8. `python/pyproject.toml`
+7. `python/pyproject.toml`
 
 ## Instructions
 
@@ -43,7 +42,6 @@ Update the version in ALL of these files:
    ✓ packages/browser-transport/package.json
    ✓ packages/api/package.json
    ✓ packages/dashboard/package.json
-   ✓ packages/tui/package.json
    ✓ packages/desktop/src-tauri/tauri.conf.json
    ✓ python/pyproject.toml
    ```

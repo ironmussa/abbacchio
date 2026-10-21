@@ -34,26 +34,21 @@ Organize commits into these categories (in this order):
    - `packages/desktop/`
    - Prefix: `feat(desktop):`, `fix(desktop):`, `chore(desktop):`, etc.
 
-8. **tui** - Changes in Terminal UI:
-   - `packages/tui/`
-   - `crates/`
-   - Prefix: `feat(tui):`, `fix(tui):`, etc.
-
-9. **docs** - Documentation changes:
+8. **docs** - Documentation changes:
    - `docs/`
    - `*.md` files in root (except CHANGELOG)
    - Prefix: `docs:`
 
-10. **ci** - CI/CD and GitHub workflows:
+9. **ci** - CI/CD and GitHub workflows:
     - `.github/`
     - Prefix: `ci:`
 
-11. **config** - Configuration and tooling:
+10. **config** - Configuration and tooling:
     - Root config files (`package.json`, `bun.lock`, `tsconfig.json`, etc.)
     - `.claude/`, `.vscode/`
     - Prefix: `chore:`
 
-12. **scripts** - Utility scripts:
+11. **scripts** - Utility scripts:
     - `scripts/` (except python)
     - Prefix: `feat:`, `fix:`, `chore:`
 
@@ -87,7 +82,7 @@ After running, show a table like:
 |---|--------|-------|-------------|
 | 1 | abc123 | dashboard | Add dark mode toggle |
 | 2 | def456 | packages | Bump transport to 0.2.0 |
-| 3 | ghi789 | tui | Fix scroll behavior |
+| 3 | ghi789 | dashboard | Fix scroll behavior |
 
 ## Notes
 

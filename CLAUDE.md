@@ -15,7 +15,6 @@ packages/
 ├── transport/    # Node.js transports for Pino, Winston, Bunyan
 ├── otlp-core/    # OTLP encoding, flow control, HTTP export shared by both transports
 ├── browser-transport/  # Browser-side transport for sending logs
-├── tui/          # Terminal UI for viewing logs (Ink + React)
 ├── desktop/      # Tauri desktop app wrapper
 ├── mcp/          # MCP server for Claude Code integration
 python/           # Python transport package (PyPI: abbacchio-transport)
@@ -28,7 +27,6 @@ python/           # Python transport package (PyPI: abbacchio-transport)
 bun run dev              # Start API + dashboard concurrently
 bun run dev:api          # Start only API server
 bun run dev:dashboard    # Start only dashboard
-bun run dev:tui          # Start terminal UI
 bun run dev:desktop      # Start desktop app (Tauri)
 
 # Building
@@ -38,7 +36,6 @@ bun run build:transport  # Build transport only
 
 # Running
 bun run start            # Start production API server
-bun run tui              # Run TUI with arguments (e.g., bun run tui --channel myapp)
 
 # Testing
 bun run test             # Run all tests
@@ -52,12 +49,10 @@ bun run test             # Run all tests
    - The Python transport (and plain `curl`) POST to `/api/logs` (channel via `X-Channel` or `?channel=`)
 2. API server stores logs in SQLite and an in-memory buffer
 3. Dashboard loads the newest logs from `GET /api/logs`, receives new ones over SSE (`/api/stream`), and pages older ones with `?beforeId=`
-4. TUI polls `GET /api/logs?afterId=` every second
 
 ### Key Technologies
 - **API**: Hono (lightweight web framework), Bun runtime, SQLite (bun:sqlite)
 - **Dashboard**: React 19, Vite, TailwindCSS, shadcn/ui components
-- **TUI**: Ink (React for CLI), blessed-contrib
 - **Desktop**: Tauri (Rust-based desktop wrapper)
 - **Transports**: pino-abstract-transport pattern
 
@@ -70,7 +65,6 @@ The API passes `{ encrypted: ... }` payloads through unchanged. Only the TUI dec
 - API server publishes as `@abbacchio/api` (bundled `dist/cli.js` + `dist/dashboard`, no runtime deps, run with `bunx @abbacchio/api`)
 - Transport package publishes as `@abbacchio/transport`
 - Shared core publishes as `@abbacchio/otlp-core` (publish it before the transports when its version changes)
-- TUI publishes as `@abbacchio/tui`
 - Python package publishes to PyPI as `abbacchio-transport`
 
 ## Important Files
@@ -91,7 +85,7 @@ The API passes `{ encrypted: ... }` payloads through unchanged. Only the TUI dec
 
 - TypeScript throughout (except Python package)
 - ESM modules (`"type": "module"`)
-- Bun runtime for the API and the MCP server; the published transports and the TUI target Node.js 18+
+- Bun runtime for the API and the MCP server; the published transports target Node.js 18+
 - Uses Biome for formatting/linting in some packages
 
 <!-- fallow:agent-install v1 claude-import:start -->

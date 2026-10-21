@@ -58,7 +58,6 @@ Python transport / curl → POST /api/logs ────────────�
                                      LogBuffer.add() + SQLite insert (batched flush)
                                                                       ↓
 Dashboard ← GET /api/logs (initial, ?beforeId=) + GET /api/stream (SSE)
-TUI       ← GET /api/logs?afterId=X (polling)
 ```
 
 ### Log Entry Structure
