@@ -1,6 +1,6 @@
 import { useCallback, memo, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { LogEntry } from '../types';
+import type { JsonObject, LogEntry } from '../types';
 import { LevelBadge, ChannelBadge } from './ui/CustomBadge';
 import {
   Tooltip,
@@ -46,7 +46,7 @@ function formatDateTime(timestamp: number): string {
   return `${dateStr} ${time}.${ms}`;
 }
 
-function hasData(data: Record<string, unknown>): boolean {
+function hasData(data: JsonObject): boolean {
   return Object.keys(data).length > 0;
 }
 

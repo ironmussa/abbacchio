@@ -7,7 +7,7 @@ import { usePolling } from '../hooks/usePolling';
 import { useFilterParams } from '../hooks/useFilterParams';
 import { useSavedFilters } from '../hooks/useSavedFilters';
 import { useNewLogIds, useLogViewerShortcuts, usePreserveScrollOnPrepend, useLoadOlderOnScroll } from '../hooks/useLogListEffects';
-import type { LogEntry } from '../types';
+import type { JsonObject, LogEntry } from '../types';
 import { FilterBar } from './FilterBar';
 import { LogSidebar } from './LogSidebar';
 import { SaveFilterDialog } from './SaveFilterDialog';
@@ -51,19 +51,19 @@ function computeLevelCounts(logs: LogEntry[]) {
   for (const log of logs) {
     const label = log.levelLabel;
 
-    if (label in counts) counts[label as keyof typeof counts]++;
+    counts[label]++;
   }
 
   return counts;
 }
 
 // Compute namespace counts from logs in memory
-function computeNamespaceCounts(logs: LogEntry[]): Record<string, number> {
-  const counts: Record<string, number> = {};
+function computeNamespaceCounts(logs: LogEntry[]): Map<string, number> {
+  const counts = new Map<string, number>();
 
   for (const log of logs) {
     const ns = log.namespace || '(none)';
-    counts[ns] = (counts[ns] || 0) + 1;
+    counts.set(ns, (counts.get(ns) ?? 0) + 1);
   }
 
   return counts;
@@ -277,9 +277,9 @@ export function LogViewer({ activeView, onViewChange }: LogViewerProps) {
   }, [activeChannel, searchParams, setSearchParams]);
 
   // Cache JSON.stringify results across re-renders (same log.data object → same string)
-  const dataStringCache = useRef(new WeakMap<Record<string, unknown>, string>());
+  const dataStringCache = useRef(new WeakMap<JsonObject, string>());
 
-  const getDataString = useCallback((data: Record<string, unknown>) => {
+  const getDataString = useCallback((data: JsonObject) => {
     let cached = dataStringCache.current.get(data);
 
     if (cached === undefined) {
@@ -302,7 +302,7 @@ export function LogViewer({ activeView, onViewChange }: LogViewerProps) {
   // Compute counts from base filtered logs (respects time range + search, but not level/namespace)
   const levelCounts = useMemo(() => computeLevelCounts(baseFilteredLogs), [baseFilteredLogs]);
   const namespaceCounts = useMemo(() => computeNamespaceCounts(baseFilteredLogs), [baseFilteredLogs]);
-  const availableNamespaces = useMemo(() => Object.keys(namespaceCounts), [namespaceCounts]);
+  const availableNamespaces = useMemo(() => Array.from(namespaceCounts.keys()), [namespaceCounts]);
 
   // Theme state
   const [isDark, setIsDark] = useState(getInitialIsDark);

@@ -82,7 +82,7 @@ function formatTime(ms: number): string {
         minute: '2-digit',
         second: '2-digit',
         fractionalSecondDigits: 3,
-    } as Intl.DateTimeFormatOptions);
+    });
 }
 
 function formatTimestamp(ms: number): string {
@@ -96,7 +96,7 @@ function formatTimestamp(ms: number): string {
         minute: '2-digit',
         second: '2-digit',
         fractionalSecondDigits: 3,
-    } as Intl.DateTimeFormatOptions);
+    });
 }
 
 function arrayMin(arr: number[]): number {
@@ -136,11 +136,11 @@ const STATUS_COLORS = {
     unset: 'bg-zinc-400',
 } as const;
 
-const STATUS_LABELS: Record<number, string> = {
-    0: 'Unset',
-    1: 'OK',
-    2: 'Error',
-};
+const STATUS_LABELS = new Map<number, string>([
+    [0, 'Unset'],
+    [1, 'OK'],
+    [2, 'Error'],
+]);
 
 const BAR_COLORS = [
     'bg-blue-500',
@@ -463,7 +463,7 @@ const SpanDetailPanel = memo(function SpanDetailPanel({
                             'text-xs font-medium ml-auto px-1.5 py-0.5 rounded',
                             isError ? 'bg-red-500/10 text-red-500' : statusCode === 1 ? 'bg-emerald-500/10 text-emerald-500' : 'bg-zinc-500/10 text-muted-foreground'
                         )}>
-                            {STATUS_LABELS[statusCode] || `Code ${statusCode}`}
+                            {STATUS_LABELS.get(statusCode) || `Code ${statusCode}`}
                         </span>
                     </div>
                     {span.status?.message && (
@@ -570,7 +570,7 @@ function SpanTooltip({
                 <div className="flex justify-between">
                     <span className="text-muted-foreground">Status</span>
                     <span className={cn('font-medium', isError ? 'text-red-500' : statusCode === 1 ? 'text-emerald-500' : 'text-muted-foreground')}>
-                        {STATUS_LABELS[statusCode] || `Code ${statusCode}`}
+                        {STATUS_LABELS.get(statusCode) || `Code ${statusCode}`}
                     </span>
                 </div>
                 {span.status?.message && (

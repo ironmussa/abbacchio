@@ -1,17 +1,12 @@
 import { useSearchParams } from 'react-router-dom';
 import { useCallback, useMemo } from 'react';
 import type { LogLevelLabel, FilterLevels, FilterNamespaces, TimeRange } from '../types';
-import { TIME_RANGE_OPTIONS } from '../types';
+import { isTimeRange } from '../lib/guards';
 
 const VALID_LEVELS: LogLevelLabel[] = ['trace', 'debug', 'info', 'warn', 'error', 'fatal'];
-const VALID_TIME_RANGES = Object.keys(TIME_RANGE_OPTIONS) as TimeRange[];
 
 function isValidLevel(level: string): level is LogLevelLabel {
-  return VALID_LEVELS.includes(level as LogLevelLabel);
-}
-
-function isValidTimeRange(range: string): range is TimeRange {
-  return VALID_TIME_RANGES.includes(range as TimeRange);
+  return VALID_LEVELS.some((valid) => valid === level);
 }
 
 export interface FilterParams {
@@ -56,16 +51,16 @@ export function useFilterParams(): UseFilterParamsResult {
 
     const levels = levelsParam
       .split(',')
-      .filter((l) => l && isValidLevel(l)) as FilterLevels;
+      .filter(isValidLevel);
 
     const namespacesParam = searchParams.get('namespaces') || '';
 
     const namespaces = namespacesParam
       .split(',')
-      .filter((n) => n.trim() !== '') as FilterNamespaces;
+      .filter((n) => n.trim() !== '');
 
     const timeParam = searchParams.get('time') || 'all';
-    const timeRange = isValidTimeRange(timeParam) ? timeParam : 'all';
+    const timeRange = isTimeRange(timeParam) ? timeParam : 'all';
 
     const search = searchParams.get('q') || '';
     const caseSensitive = searchParams.get('case') === '1';

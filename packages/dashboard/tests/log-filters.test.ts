@@ -1,9 +1,9 @@
 import { describe, it, expect } from 'bun:test';
 import { filterLogs } from '../src/lib/log-filters';
-import type { LogEntry, TimeRange } from '../src/types';
+import type { JsonObject, LogEntry, TimeRange } from '../src/types';
 
-const log = (id: number, msg: string, data: Record<string, unknown> = {}, time = Date.now()): LogEntry =>
-  ({ id: String(id), level: 30, levelLabel: 'info', time, msg, channel: 'c', data }) as LogEntry;
+const log = (id: number, msg: string, data: JsonObject = {}, time = Date.now()): LogEntry =>
+  ({ id: String(id), level: 30, levelLabel: 'info', time, msg, channel: 'c', data });
 
 const logs = [
   log(1, 'Server started', { port: 4000 }),
@@ -12,7 +12,7 @@ const logs = [
 ];
 
 const ids = (result: LogEntry[]) => result.map((l) => Number(l.id));
-const stringify = (data: Record<string, unknown>) => JSON.stringify(data);
+const stringify = (data: JsonObject) => JSON.stringify(data);
 
 const run = (searchQuery: string, opts: { useRegex?: boolean; caseSensitive?: boolean; timeRange?: TimeRange } = {}) =>
   ids(filterLogs(logs, { timeRange: opts.timeRange ?? 'all', searchQuery, useRegex: !!opts.useRegex, caseSensitive: !!opts.caseSensitive }, stringify));

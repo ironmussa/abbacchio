@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { MetricDataPoint } from '@/types';
+import type { MetricDataPoint, MetricType } from '@/types';
 import { TIME_RANGE_OPTIONS, type TimeRange } from '@/types';
 import { Activity, BarChart3, Clock, Gauge, Hash, LineChart } from 'lucide-react';
 import {
@@ -36,9 +36,7 @@ function bucketByTime(metrics: MetricDataPoint[], bucketMs = 10_000) {
     const byBucket = new Map<number, MetricDataPoint[]>();
 
     for (const m of metrics) {
-        const t = typeof m.timeUnixNano === 'string'
-            ? Math.floor(Number(BigInt(m.timeUnixNano) / BigInt(1_000_000)) / bucketMs) * bucketMs
-            : Math.floor((m.timeUnixNano / 1_000_000) / bucketMs) * bucketMs;
+        const t = Math.floor((m.timeUnixNano / 1_000_000) / bucketMs) * bucketMs;
 
         const arr = byBucket.get(t);
 
@@ -78,11 +76,7 @@ function filterByTimeRange(metrics: MetricDataPoint[], range: TimeRange): Metric
     if (rangeMs === 0) return metrics;
     const cutoff = (Date.now() - rangeMs) * 1_000_000; // convert to nanoseconds
 
-    return metrics.filter(m => {
-        const t = typeof m.timeUnixNano === 'string' ? Number(BigInt(m.timeUnixNano)) : m.timeUnixNano;
-
-        return t >= cutoff;
-    });
+    return metrics.filter(m => m.timeUnixNano >= cutoff);
 }
 
 const PALETTE = [
@@ -103,7 +97,7 @@ const tooltipStyle = {
 
 interface MetricGroup {
     name: string;
-    type: 'Sum' | 'Gauge' | 'Histogram';
+    type: MetricType;
     description?: string;
     unit?: string;
     dataPoints: MetricDataPoint[];
@@ -125,7 +119,7 @@ function formatUnit(unit?: string): string {
     return unit;
 }
 
-function typeIcon(type: 'Sum' | 'Gauge' | 'Histogram') {
+function typeIcon(type: MetricType) {
     switch (type) {
         case 'Sum': return <BarChart3 className="w-3.5 h-3.5" />;
         case 'Gauge': return <Gauge className="w-3.5 h-3.5" />;
@@ -133,7 +127,7 @@ function typeIcon(type: 'Sum' | 'Gauge' | 'Histogram') {
     }
 }
 
-function typeLabel(type: 'Sum' | 'Gauge' | 'Histogram') {
+function typeLabel(type: MetricType) {
     switch (type) {
         case 'Sum': return 'Counter';
         case 'Gauge': return 'Gauge';
@@ -277,10 +271,10 @@ export function MetricsViewer({ metrics, channelName }: MetricsViewerProps) {
         }
 
         // Sort: Histograms first, then Gauges, then Sums — alphabetical within each type
-        const typeOrder: Record<string, number> = { Histogram: 0, Gauge: 1, Sum: 2 };
+        const typeOrder = { Histogram: 0, Gauge: 1, Sum: 2 } satisfies Record<MetricType, number>;
 
         const groups = Array.from(groupMap.values()).sort((a, b) => {
-            const orderDiff = (typeOrder[a.type] ?? 3) - (typeOrder[b.type] ?? 3);
+            const orderDiff = typeOrder[a.type] - typeOrder[b.type];
 
             if (orderDiff !== 0) return orderDiff;
 
@@ -401,7 +395,7 @@ function SidebarStat({ icon, label, value }: { icon: React.ReactNode; label: str
     );
 }
 
-function ChartCard({ title, subtitle, badge, children }: { title: string; subtitle: string; badge?: string; children: React.ReactNode }) {
+function ChartCard({ title, subtitle, badge, children }: { title: string; subtitle: string; badge?: MetricType; children: React.ReactNode }) {
     return (
         <div className="rounded-lg border border-border/50 bg-card">
             <div className="px-4 py-3 border-b border-border/30 flex items-center justify-between">
@@ -411,8 +405,8 @@ function ChartCard({ title, subtitle, badge, children }: { title: string; subtit
                 </div>
                 {badge && (
                     <div className="flex items-center gap-1 text-xs text-muted-foreground bg-muted px-2 py-1 rounded-md">
-                        {typeIcon(badge as 'Sum' | 'Gauge' | 'Histogram')}
-                        <span>{typeLabel(badge as 'Sum' | 'Gauge' | 'Histogram')}</span>
+                        {typeIcon(badge)}
+                        <span>{typeLabel(badge)}</span>
                     </div>
                 )}
             </div>

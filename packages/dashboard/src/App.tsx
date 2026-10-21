@@ -7,6 +7,10 @@ type ViewType = 'logs' | 'metrics' | 'traces';
 
 const VALID_VIEWS: ViewType[] = ['logs', 'metrics', 'traces'];
 
+function isViewType(value: string): value is ViewType {
+  return VALID_VIEWS.some((view) => view === value);
+}
+
 function AppContent() {
 
   const [searchParams, setSearchParams] = useSearchParams();
@@ -14,7 +18,7 @@ function AppContent() {
   const activeView = useMemo<ViewType>(() => {
     const param = searchParams.get('view');
 
-    return param && VALID_VIEWS.includes(param as ViewType) ? (param as ViewType) : 'logs';
+    return param && isViewType(param) ? param : 'logs';
   }, [searchParams]);
 
   const setActiveView = useCallback((view: ViewType) => {
