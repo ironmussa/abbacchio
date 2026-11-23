@@ -1,4 +1,5 @@
 import { describe, it, expect, jest } from 'bun:test';
+
 import { LogBuffer, getLogBuffer, DEFAULT_CHANNEL } from '../../src/lib/log-buffer.js';
 
 describe('LogBuffer', () => {
@@ -84,7 +85,6 @@ describe('LogBuffer', () => {
       }
     });
 
-
     it('should add to specified channel', () => {
       const buffer = new LogBuffer();
       const entry = buffer.add({ level: 30, msg: 'Test' }, 'my-app');
@@ -127,7 +127,10 @@ describe('LogBuffer', () => {
 
     it('should update channel logCount for batch', () => {
       const buffer = new LogBuffer();
-      buffer.addBatch([{ level: 30, msg: 'Log 1' }, { level: 30, msg: 'Log 2' }]);
+      buffer.addBatch([
+        { level: 30, msg: 'Log 1' },
+        { level: 30, msg: 'Log 2' },
+      ]);
 
       const info = buffer.getChannelInfo(DEFAULT_CHANNEL);
       expect(info?.logCount).toBe(2);

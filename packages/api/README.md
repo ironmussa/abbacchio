@@ -47,22 +47,23 @@ curl -X POST http://localhost:4000/api/logs \
 
 ## API Endpoints
 
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| `POST` | `/api/logs` | Ingest single or batch logs |
-| `GET` | `/api/logs` | Get buffered logs (supports `afterId` for polling) |
-| `DELETE` | `/api/logs` | Clear logs/channels |
-| `GET` | `/api/channels` | List registered channels |
-| `POST` | `/api/sql` | Execute SQL queries against stored logs |
-| `GET` | `/api/stats` | Server statistics |
-| `GET` | `/health` | Health check |
-| `POST` | `/v1/logs` | OTLP JSON log records |
-| `POST` | `/v1/metrics` | OTLP JSON metric data points |
-| `POST` | `/v1/traces` | OTLP JSON trace spans |
+| Method   | Endpoint        | Description                                        |
+| -------- | --------------- | -------------------------------------------------- |
+| `POST`   | `/api/logs`     | Ingest single or batch logs                        |
+| `GET`    | `/api/logs`     | Get buffered logs (supports `afterId` for polling) |
+| `DELETE` | `/api/logs`     | Clear logs/channels                                |
+| `GET`    | `/api/channels` | List registered channels                           |
+| `POST`   | `/api/sql`      | Execute SQL queries against stored logs            |
+| `GET`    | `/api/stats`    | Server statistics                                  |
+| `GET`    | `/health`       | Health check                                       |
+| `POST`   | `/v1/logs`      | OTLP JSON log records                              |
+| `POST`   | `/v1/metrics`   | OTLP JSON metric data points                       |
+| `POST`   | `/v1/traces`    | OTLP JSON trace spans                              |
 
 ### Log Ingestion
 
 **Single log:**
+
 ```bash
 curl -X POST http://localhost:4000/api/logs \
   -H "Content-Type: application/json" \
@@ -71,6 +72,7 @@ curl -X POST http://localhost:4000/api/logs \
 ```
 
 **Batch logs:**
+
 ```bash
 curl -X POST http://localhost:4000/api/logs \
   -H "Content-Type: application/json" \
@@ -96,7 +98,7 @@ setInterval(async () => {
 
   if (logs.length > 0) {
     afterId = logs[logs.length - 1].id;
-    logs.forEach(log => console.log(log));
+    logs.forEach((log) => console.log(log));
   }
 }, 1000);
 ```
@@ -192,13 +194,13 @@ Dashboard ← GET /api/logs?afterId=X ← LogBuffer query
 
 ### Key Components
 
-| Component | Purpose |
-|-----------|---------|
-| `LogBuffer` | In-memory ring buffer for log polling, channel management |
-| `LogDatabase` | SQLite persistence layer (bun:sqlite) |
-| `IdPool` | Pre-generated IDs for high-throughput ingestion |
-| `RateLimiter` | Token bucket rate limiting per IP |
-| `Validator` | Payload size and batch validation |
+| Component     | Purpose                                                   |
+| ------------- | --------------------------------------------------------- |
+| `LogBuffer`   | In-memory ring buffer for log polling, channel management |
+| `LogDatabase` | SQLite persistence layer (bun:sqlite)                     |
+| `IdPool`      | Pre-generated IDs for high-throughput ingestion           |
+| `RateLimiter` | Token bucket rate limiting per IP                         |
+| `Validator`   | Payload size and batch validation                         |
 
 ### Scalability Features
 
@@ -215,6 +217,7 @@ curl http://localhost:4000/health
 ```
 
 Response:
+
 ```json
 {
   "status": "ok",

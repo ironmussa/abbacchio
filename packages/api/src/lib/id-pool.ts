@@ -5,9 +5,9 @@
 import { nanoid } from 'nanoid';
 
 export interface IdPoolConfig {
-  poolSize: number;       // Target pool size
+  poolSize: number; // Target pool size
   refillThreshold: number; // Refill when pool falls below this
-  batchSize: number;       // How many IDs to generate per refill batch
+  batchSize: number; // How many IDs to generate per refill batch
 }
 
 const DEFAULT_CONFIG: IdPoolConfig = {
@@ -56,10 +56,7 @@ export class IdPool {
 
     // Use setImmediate to avoid blocking the event loop
     setImmediate(() => {
-      const needed = Math.min(
-        this.config.batchSize,
-        this.config.poolSize - this.pool.length
-      );
+      const needed = Math.min(this.config.batchSize, this.config.poolSize - this.pool.length);
 
       for (let i = 0; i < needed; i++) {
         this.pool.push(nanoid());

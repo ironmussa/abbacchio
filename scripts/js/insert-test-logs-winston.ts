@@ -10,6 +10,7 @@
  */
 
 import winston from 'winston';
+
 import { AbbacchioWinstonTransport } from '../../packages/transport/dist/transports/winston.js';
 import {
   defaultChannels,
@@ -27,11 +28,7 @@ async function main() {
   const options = parseScriptArgs(defaultChannels);
   printConfig(options);
 
-  const loggers = createWinstonLoggers(
-    winston,
-    AbbacchioWinstonTransport,
-    options.channels
-  );
+  const loggers = createWinstonLoggers(winston, AbbacchioWinstonTransport, options.channels);
 
   await sendTestLogs(options, (channel, level, message) => {
     const logData = {

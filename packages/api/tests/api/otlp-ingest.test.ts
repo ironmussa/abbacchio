@@ -1,5 +1,8 @@
 import { describe, it, expect } from 'bun:test';
-import { createTestApp } from '../helpers/test-app.js';
+
+import { getLogBuffer } from '../../src/lib/log-buffer.js';
+import { getMetricBuffer } from '../../src/lib/metric-buffer.js';
+import { getTraceBuffer } from '../../src/lib/trace-buffer.js';
 import {
   createOtlpLogRequest,
   createOtlpLogBatch,
@@ -10,9 +13,7 @@ import {
   emptyOtlpMetricRequest,
   emptyOtlpTraceRequest,
 } from '../helpers/otlp-fixtures.js';
-import { getLogBuffer } from '../../src/lib/log-buffer.js';
-import { getMetricBuffer } from '../../src/lib/metric-buffer.js';
-import { getTraceBuffer } from '../../src/lib/trace-buffer.js';
+import { createTestApp } from '../helpers/test-app.js';
 
 describe('POST /v1/logs (OTLP)', () => {
   it('should accept an OTLP log request and return 200', async () => {
@@ -74,15 +75,21 @@ describe('POST /v1/logs (OTLP)', () => {
     const buffer = getLogBuffer();
 
     const request: any = {
-      resourceLogs: [{
-        resource: { attributes: [] },
-        scopeLogs: [{
-          logRecords: [{
-            severityNumber: 9,
-            body: { stringValue: 'fallback channel' },
-          }],
-        }],
-      }],
+      resourceLogs: [
+        {
+          resource: { attributes: [] },
+          scopeLogs: [
+            {
+              logRecords: [
+                {
+                  severityNumber: 9,
+                  body: { stringValue: 'fallback channel' },
+                },
+              ],
+            },
+          ],
+        },
+      ],
     };
 
     await app.request('/v1/logs', {

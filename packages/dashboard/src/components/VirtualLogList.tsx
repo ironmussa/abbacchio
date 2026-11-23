@@ -1,9 +1,11 @@
-import type { RefObject } from 'react';
 import type { Virtualizer } from '@tanstack/react-virtual';
+import { Loader2, ArrowDown } from 'lucide-react';
+import type { RefObject } from 'react';
+
+import { ScrollArea } from '@/components/ui/scroll-area';
+
 import type { LogEntry } from '../types';
 import { LogRow } from './LogRow';
-import { ScrollArea } from '@/components/ui/scroll-area';
-import { Loader2, ArrowDown } from 'lucide-react';
 
 // Loading older logs indicator
 function OlderLogsIndicator({ isLoadingOlder }: { isLoadingOlder: boolean }) {
@@ -11,7 +13,7 @@ function OlderLogsIndicator({ isLoadingOlder }: { isLoadingOlder: boolean }) {
     <div className="flex items-center justify-center py-2 text-xs text-muted-foreground">
       {isLoadingOlder ? (
         <>
-          <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />
+          <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
           Loading older logs...
         </>
       ) : (
@@ -58,11 +60,8 @@ export function VirtualLogList({
 }: VirtualLogListProps) {
   return (
     <div className="flex flex-1 overflow-hidden">
-      <div className="flex-1 relative">
-        <ScrollArea
-          className="h-full"
-          viewPortRef={scrollContainerRef}
-        >
+      <div className="relative flex-1">
+        <ScrollArea className="h-full" viewPortRef={scrollContainerRef}>
           {/* Loading older logs indicator */}
           {hasMoreOlderLogs && <OlderLogsIndicator isLoadingOlder={isLoadingOlder} />}
           <div
@@ -110,9 +109,9 @@ export function VirtualLogList({
         {!isAtBottom && (
           <button
             onClick={() => rowVirtualizer.scrollToIndex(logs.length - 1, { align: 'auto' })}
-            className="absolute bottom-4 right-4 z-20 flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-full bg-primary text-primary-foreground shadow-lg hover:bg-primary/90 transition-all"
+            className="absolute bottom-4 right-4 z-20 flex items-center gap-1.5 rounded-full bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground shadow-lg transition-all hover:bg-primary/90"
           >
-            <ArrowDown className="w-3.5 h-3.5" />
+            <ArrowDown className="h-3.5 w-3.5" />
             New logs
           </button>
         )}

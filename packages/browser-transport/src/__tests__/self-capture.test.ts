@@ -1,11 +1,14 @@
 import { describe, it, expect, vi, beforeEach, afterEach, type MockInstance } from 'vitest';
+
 import { consoleDependencies, interceptConsole, stopInterceptConsole } from '../console.js';
 
 describe('console network capture ignores its own endpoint', () => {
   let startNetworkCapture: MockInstance<typeof consoleDependencies.startNetworkCapture>;
 
   beforeEach(() => {
-    startNetworkCapture = vi.spyOn(consoleDependencies, 'startNetworkCapture').mockImplementation(() => {});
+    startNetworkCapture = vi
+      .spyOn(consoleDependencies, 'startNetworkCapture')
+      .mockImplementation(() => {});
     vi.spyOn(consoleDependencies, 'stopNetworkCapture').mockImplementation(() => {});
   });
 
@@ -22,7 +25,11 @@ describe('console network capture ignores its own endpoint', () => {
   });
 
   it('keeps user ignore patterns and still adds the endpoint', () => {
-    interceptConsole({ captureFetch: true, endpoint: 'http://logs:9000', ignoreNetworkUrls: ['/health'] });
+    interceptConsole({
+      captureFetch: true,
+      endpoint: 'http://logs:9000',
+      ignoreNetworkUrls: ['/health'],
+    });
     expect(ignored()).toEqual(['/health', 'http://logs:9000']);
   });
 });

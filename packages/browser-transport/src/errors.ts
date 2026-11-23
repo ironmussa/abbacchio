@@ -4,6 +4,7 @@
  */
 
 import { isString } from '@abbacchio/otlp-core';
+
 import type { LogEntry, LogEntryError } from './client.js';
 
 export interface ErrorCaptureOptions {
@@ -55,7 +56,10 @@ function createErrorEntry(event: ErrorEvent, options: ErrorCaptureOptions): LogE
   return entry;
 }
 
-function createRejectionEntry(event: PromiseRejectionEvent, options: ErrorCaptureOptions): LogEntry {
+function createRejectionEntry(
+  event: PromiseRejectionEvent,
+  options: ErrorCaptureOptions,
+): LogEntry {
   const reason = event.reason;
   let msg: string;
   let errorInfo: LogEntryError | undefined;
@@ -66,7 +70,11 @@ function createRejectionEntry(event: PromiseRejectionEvent, options: ErrorCaptur
   } else if (isString(reason)) {
     msg = reason;
   } else {
-    try { msg = JSON.stringify(reason); } catch { msg = 'Unhandled promise rejection'; }
+    try {
+      msg = JSON.stringify(reason);
+    } catch {
+      msg = 'Unhandled promise rejection';
+    }
   }
 
   const entry: LogEntry = {
@@ -99,7 +107,11 @@ export function startErrorCapture(
 
   if (options.captureErrors) {
     errorHandler = (event: ErrorEvent) => {
-      try { onEntry(createErrorEntry(event, options)); } catch { /* never throw */ }
+      try {
+        onEntry(createErrorEntry(event, options));
+      } catch {
+        /* never throw */
+      }
     };
 
     window.addEventListener('error', errorHandler);
@@ -107,7 +119,11 @@ export function startErrorCapture(
 
   if (options.captureUnhandledRejections) {
     rejectionHandler = (event: PromiseRejectionEvent) => {
-      try { onEntry(createRejectionEntry(event, options)); } catch { /* never throw */ }
+      try {
+        onEntry(createRejectionEntry(event, options));
+      } catch {
+        /* never throw */
+      }
     };
 
     window.addEventListener('unhandledrejection', rejectionHandler);

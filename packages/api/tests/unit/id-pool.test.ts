@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach } from 'bun:test';
+
 import { IdPool, getIdPool, resetIdPool } from '../../src/lib/id-pool.js';
 
 describe('IdPool', () => {
@@ -87,8 +88,8 @@ describe('IdPool', () => {
       expect(sizeBefore).toBeLessThan(20);
 
       // Wait for async refill
-      await new Promise(resolve => setImmediate(resolve));
-      await new Promise(resolve => setTimeout(resolve, 50));
+      await new Promise((resolve) => setImmediate(resolve));
+      await new Promise((resolve) => setTimeout(resolve, 50));
 
       expect(pool.size).toBeGreaterThan(sizeBefore);
     });

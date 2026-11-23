@@ -12,12 +12,13 @@ import {
   type Attributes,
   type ConsoleMethod,
 } from '@abbacchio/otlp-core';
+
 import { AbbacchioClient, type AbbacchioClientOptions, type LogEntry } from './client.js';
+import { startErrorCapture, stopErrorCapture } from './errors.js';
 import { isBigInt, isContainer, isFunction, isRecord, isScalar, isSymbol } from './guards.js';
 import { LOG_LEVELS } from './logger.js';
-import { startErrorCapture, stopErrorCapture } from './errors.js';
-import { startPerfCapture, stopPerfCapture } from './perf.js';
 import { startNetworkCapture, stopNetworkCapture, type NetworkCaptureOptions } from './network.js';
+import { startPerfCapture, stopPerfCapture } from './perf.js';
 
 export interface ConsoleInterceptorOptions extends AbbacchioClientOptions, NetworkCaptureOptions {
   /**
@@ -83,7 +84,14 @@ function resolveMinLevel(level: ConsoleInterceptorOptions['level']): number {
 }
 
 /** JSON-safe data that `safeSerialize` turns any console argument into. */
-type SerializedValue = string | number | boolean | null | undefined | SerializedValue[] | SerializedRecord;
+type SerializedValue =
+  | string
+  | number
+  | boolean
+  | null
+  | undefined
+  | SerializedValue[]
+  | SerializedRecord;
 
 interface SerializedRecord {
   [key: string]: SerializedValue;
@@ -111,7 +119,7 @@ function safeSerialize(value: unknown, seen = new WeakSet<object>()): Serialized
   if (seen.has(value)) return '[Circular]';
   seen.add(value);
 
-  if (Array.isArray(value)) return value.map(item => safeSerialize(item, seen));
+  if (Array.isArray(value)) return value.map((item) => safeSerialize(item, seen));
 
   return serializeObject(value, seen);
 }
@@ -149,7 +157,7 @@ interface FormattedArgs {
 }
 
 function formatArgs(args: unknown[]): FormattedArgs {
-  const serialized = args.map(arg => safeSerialize(arg));
+  const serialized = args.map((arg) => safeSerialize(arg));
   const msgParts: string[] = [];
   const dataObjects: SerializedValue[] = [];
 
@@ -172,7 +180,12 @@ function formatArgs(args: unknown[]): FormattedArgs {
   };
 }
 
-function getCallerLocation(): { file: string; line: number; column: number; function: string } | null {
+function getCallerLocation(): {
+  file: string;
+  line: number;
+  column: number;
+  function: string;
+} | null {
   if (!options.captureStackTrace) return null;
 
   try {
@@ -189,7 +202,8 @@ function getCallerLocation(): { file: string; line: number; column: number; func
         line.includes('at console.') ||
         line.includes('at Object.') ||
         line.trim() === 'Error'
-      ) continue;
+      )
+        continue;
 
       const match = line.match(/at\s+(?:(.+?)\s+\()?(.+?):(\d+):(\d+)\)?/);
 
@@ -202,7 +216,9 @@ function getCallerLocation(): { file: string; line: number; column: number; func
         };
       }
     }
-  } catch { /* ignore */ }
+  } catch {
+    /* ignore */
+  }
 
   return null;
 }
@@ -253,7 +269,9 @@ function createInterceptor(method: ConsoleMethod) {
     if (isIntercepting && client && level >= minLevel) {
       try {
         client.add(createLogEntry(args, level));
-      } catch { /* don't break the app */ }
+      } catch {
+        /* don't break the app */
+      }
     }
   };
 }
@@ -295,7 +313,13 @@ const CAPTURES: Capture[] = [
     stop: stopErrorCapture,
   },
   {
-    keys: ['captureLongTasks', 'captureSlowEvents', 'slowEventThresholdMs', 'captureMemory', 'memoryCaptureIntervalMs'],
+    keys: [
+      'captureLongTasks',
+      'captureSlowEvents',
+      'slowEventThresholdMs',
+      'captureMemory',
+      'memoryCaptureIntervalMs',
+    ],
     enabled: (o) => !!(o.captureLongTasks || o.captureSlowEvents || o.captureMemory),
     start: () => startPerfCapture(options, addEntry),
     stop: stopPerfCapture,

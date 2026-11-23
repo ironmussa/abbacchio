@@ -28,7 +28,7 @@ on:
 
 concurrency:
   group: publish-${{ github.ref }}
-  cancel-in-progress: false  # No cancelar publicaciones en progreso
+  cancel-in-progress: false # No cancelar publicaciones en progreso
 
 jobs:
   # ============================================

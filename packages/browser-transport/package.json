@@ -2,6 +2,27 @@
   "name": "@abbacchio/browser-transport",
   "version": "0.3.0",
   "description": "OTLP-native browser and React logging client for Abbacchio - intercept console.log and send via OpenTelemetry",
+  "keywords": [
+    "abbacchio",
+    "browser",
+    "console",
+    "debugging",
+    "log-viewer",
+    "logging",
+    "pino",
+    "react"
+  ],
+  "license": "MIT",
+  "author": "",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/mood-agency/abbacchio",
+    "directory": "packages/browser-transport"
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
   "type": "module",
   "main": "./dist/index.js",
   "module": "./dist/index.js",
@@ -20,10 +41,6 @@
       "import": "./dist/auto.js"
     }
   },
-  "files": [
-    "dist",
-    "README.md"
-  ],
   "scripts": {
     "test": "vitest run --environment jsdom",
     "build": "tsrs",
@@ -31,25 +48,9 @@
     "clean": "rimraf dist",
     "prepublishOnly": "npm run build"
   },
-  "keywords": [
-    "logging",
-    "console",
-    "browser",
-    "react",
-    "pino",
-    "abbacchio",
-    "log-viewer",
-    "debugging"
-  ],
-  "author": "",
-  "license": "MIT",
-  "peerDependencies": {
-    "react": ">=17.0.0"
-  },
-  "peerDependenciesMeta": {
-    "react": {
-      "optional": true
-    }
+  "dependencies": {
+    "@abbacchio/otlp-core": "^0.1.0",
+    "web-vitals": "^5.2.0"
   },
   "devDependencies": {
     "@types/react": "^18.3.28",
@@ -60,13 +61,12 @@
     "typescript": "^5.9.3",
     "vitest": "^4.1.5"
   },
-  "repository": {
-    "type": "git",
-    "url": "https://github.com/mood-agency/abbacchio",
-    "directory": "packages/browser-transport"
+  "peerDependencies": {
+    "react": ">=17.0.0"
   },
-  "dependencies": {
-    "@abbacchio/otlp-core": "^0.1.0",
-    "web-vitals": "^5.2.0"
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    }
   }
 }

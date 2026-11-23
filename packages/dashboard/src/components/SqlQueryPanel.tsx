@@ -1,10 +1,11 @@
+import { Play, Loader2, Clock, AlertCircle, History, X } from 'lucide-react';
 import { useRef, useCallback, useMemo } from 'react';
-import { useSqlQuery } from '@/hooks/useSqlQuery';
+
 import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { Play, Loader2, Clock, AlertCircle, History, X } from 'lucide-react';
-import { tokenizeSql, type TokenType } from '@/lib/sql-tokenizer';
+import { useSqlQuery } from '@/hooks/useSqlQuery';
 import { isJsonContainer } from '@/lib/guards';
+import { tokenizeSql, type TokenType } from '@/lib/sql-tokenizer';
 
 const TOKEN_CLASSES: Record<TokenType, string> = {
   keyword: 'text-sql-keyword font-semibold',
@@ -21,11 +22,15 @@ function SqlHighlight({ code }: { code: string }) {
 
   return (
     <>
-      {tokens.map((token, i) => (
-        token.type === 'plain'
-          ? <span key={i}>{token.value}</span>
-          : <span key={i} className={TOKEN_CLASSES[token.type]}>{token.value}</span>
-      ))}
+      {tokens.map((token, i) =>
+        token.type === 'plain' ? (
+          <span key={i}>{token.value}</span>
+        ) : (
+          <span key={i} className={TOKEN_CLASSES[token.type]}>
+            {token.value}
+          </span>
+        ),
+      )}
       {/* Trailing newline to match textarea behavior */}
       {'\n'}
     </>
@@ -34,11 +39,26 @@ function SqlHighlight({ code }: { code: string }) {
 
 const EXAMPLE_QUERIES = [
   { label: 'All logs', sql: 'SELECT * FROM logs LIMIT 100' },
-  { label: 'Count by level', sql: 'SELECT level_label, COUNT(*) as count FROM logs GROUP BY level_label ORDER BY count DESC' },
-  { label: 'Errors only', sql: "SELECT time, msg, data FROM logs WHERE level >= 50 ORDER BY time DESC LIMIT 100" },
-  { label: 'JSON field', sql: "SELECT msg, json_extract(data, '$.key') as value FROM logs WHERE json_extract(data, '$.key') IS NOT NULL LIMIT 100" },
-  { label: 'By namespace', sql: 'SELECT namespace, COUNT(*) as count FROM logs WHERE namespace IS NOT NULL GROUP BY namespace ORDER BY count DESC' },
-  { label: 'Recent 1h', sql: "SELECT * FROM logs WHERE time > (strftime('%s','now') * 1000 - 3600000) ORDER BY time DESC LIMIT 100" },
+  {
+    label: 'Count by level',
+    sql: 'SELECT level_label, COUNT(*) as count FROM logs GROUP BY level_label ORDER BY count DESC',
+  },
+  {
+    label: 'Errors only',
+    sql: 'SELECT time, msg, data FROM logs WHERE level >= 50 ORDER BY time DESC LIMIT 100',
+  },
+  {
+    label: 'JSON field',
+    sql: "SELECT msg, json_extract(data, '$.key') as value FROM logs WHERE json_extract(data, '$.key') IS NOT NULL LIMIT 100",
+  },
+  {
+    label: 'By namespace',
+    sql: 'SELECT namespace, COUNT(*) as count FROM logs WHERE namespace IS NOT NULL GROUP BY namespace ORDER BY count DESC',
+  },
+  {
+    label: 'Recent 1h',
+    sql: "SELECT * FROM logs WHERE time > (strftime('%s','now') * 1000 - 3600000) ORDER BY time DESC LIMIT 100",
+  },
 ];
 
 const SCHEMA_INFO = [
@@ -49,7 +69,11 @@ const SCHEMA_INFO = [
   { column: 'msg', type: 'TEXT', description: 'Log message' },
   { column: 'namespace', type: 'TEXT', description: 'Logger namespace' },
   { column: 'channel', type: 'TEXT', description: 'Channel name' },
-  { column: 'data', type: 'TEXT (JSON)', description: 'JSON payload - use json_extract(data, \'$.field\')' },
+  {
+    column: 'data',
+    type: 'TEXT (JSON)',
+    description: "JSON payload - use json_extract(data, '$.field')",
+  },
 ];
 
 export function SqlQueryPanel() {
@@ -75,51 +99,61 @@ export function SqlQueryPanel() {
     }
   }, []);
 
-  const handleKeyDown = useCallback((e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
-      e.preventDefault();
-      execute();
-    }
+  const handleKeyDown = useCallback(
+    (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+        e.preventDefault();
+        execute();
+      }
 
-    // Arrow up/down for history when at start/end of input
-    if (e.key === 'ArrowUp' && e.altKey) {
-      e.preventDefault();
-      navigateHistory('up');
-    }
+      // Arrow up/down for history when at start/end of input
+      if (e.key === 'ArrowUp' && e.altKey) {
+        e.preventDefault();
+        navigateHistory('up');
+      }
 
-    if (e.key === 'ArrowDown' && e.altKey) {
-      e.preventDefault();
-      navigateHistory('down');
-    }
-  }, [execute, navigateHistory]);
+      if (e.key === 'ArrowDown' && e.altKey) {
+        e.preventDefault();
+        navigateHistory('down');
+      }
+    },
+    [execute, navigateHistory],
+  );
 
-  const handleExampleClick = useCallback((exampleSql: string) => {
-    setSql(exampleSql);
-    textareaRef.current?.focus();
-  }, [setSql]);
+  const handleExampleClick = useCallback(
+    (exampleSql: string) => {
+      setSql(exampleSql);
+      textareaRef.current?.focus();
+    },
+    [setSql],
+  );
 
   return (
-    <div className="flex flex-col h-full">
+    <div className="flex h-full flex-col">
       {/* SQL Editor */}
-      <div className="border-b border-border p-3 space-y-2">
-        <div className="flex items-start gap-2 max-w-[50%]">
-          <div className="flex-1 relative min-h-[160px] max-h-[400px] rounded-md border border-border bg-muted/30 focus-within:ring-2 focus-within:ring-ring overflow-hidden">
+      <div className="space-y-2 border-b border-border p-3">
+        <div className="flex max-w-[50%] items-start gap-2">
+          <div className="relative max-h-[400px] min-h-[160px] flex-1 overflow-hidden rounded-md border border-border bg-muted/30 focus-within:ring-2 focus-within:ring-ring">
             <pre
               ref={preRef}
-              className="absolute inset-0 p-3 font-mono text-sm whitespace-pre-wrap break-words overflow-hidden pointer-events-none m-0 sql-editor-backdrop"
+              className="sql-editor-backdrop pointer-events-none absolute inset-0 m-0 overflow-hidden whitespace-pre-wrap break-words p-3 font-mono text-sm"
               aria-hidden="true"
             >
               <code>
-                {sql ? <SqlHighlight code={sql} /> : <span className="text-muted-foreground">SELECT * FROM logs LIMIT 100</span>}
+                {sql ? (
+                  <SqlHighlight code={sql} />
+                ) : (
+                  <span className="text-muted-foreground">SELECT * FROM logs LIMIT 100</span>
+                )}
               </code>
             </pre>
             <textarea
               ref={textareaRef}
               value={sql}
-              onChange={e => setSql(e.target.value)}
+              onChange={(e) => setSql(e.target.value)}
               onKeyDown={handleKeyDown}
               onScroll={handleScroll}
-              className="relative w-full h-full min-h-[160px] max-h-[400px] p-3 font-mono text-sm resize-y bg-transparent text-transparent caret-current focus:outline-none selection:bg-primary/20"
+              className="relative h-full max-h-[400px] min-h-[160px] w-full resize-y bg-transparent p-3 font-mono text-sm text-transparent caret-current selection:bg-primary/20 focus:outline-none"
               placeholder=""
               spellCheck={false}
               style={{ caretColor: 'hsl(var(--foreground))' }}
@@ -133,20 +167,15 @@ export function SqlQueryPanel() {
               className="gap-1.5"
             >
               {isExecuting ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
               ) : (
-                <Play className="w-3.5 h-3.5" />
+                <Play className="h-3.5 w-3.5" />
               )}
               Run
             </Button>
             {result && (
-              <Button
-                onClick={clearResult}
-                variant="ghost"
-                size="sm"
-                className="gap-1.5"
-              >
-                <X className="w-3.5 h-3.5" />
+              <Button onClick={clearResult} variant="ghost" size="sm" className="gap-1.5">
+                <X className="h-3.5 w-3.5" />
                 Clear
               </Button>
             )}
@@ -162,11 +191,13 @@ export function SqlQueryPanel() {
             <>
               <span className="text-border">|</span>
               <span className="flex items-center gap-1">
-                <Clock className="w-3 h-3" />
+                <Clock className="h-3 w-3" />
                 {result.executionTimeMs}ms
               </span>
               <span className="text-border">|</span>
-              <span>{result.rowCount} row{result.rowCount !== 1 ? 's' : ''}</span>
+              <span>
+                {result.rowCount} row{result.rowCount !== 1 ? 's' : ''}
+              </span>
             </>
           )}
         </div>
@@ -174,25 +205,27 @@ export function SqlQueryPanel() {
 
       {/* Error display */}
       {error && (
-        <div className="mx-3 mt-2 p-3 rounded-md bg-destructive/10 border border-destructive/20 text-destructive text-sm flex items-start gap-2">
-          <AlertCircle className="w-4 h-4 mt-0.5 flex-shrink-0" />
-          <pre className="font-mono text-xs whitespace-pre-wrap">{error}</pre>
+        <div className="mx-3 mt-2 flex items-start gap-2 rounded-md border border-destructive/20 bg-destructive/10 p-3 text-sm text-destructive">
+          <AlertCircle className="mt-0.5 h-4 w-4 flex-shrink-0" />
+          <pre className="whitespace-pre-wrap font-mono text-xs">{error}</pre>
         </div>
       )}
 
       {/* Results table */}
       {result && result.columns.length > 0 ? (
-        <div className="flex-1 overflow-hidden flex flex-col">
+        <div className="flex flex-1 flex-col overflow-hidden">
           <ScrollArea className="flex-1">
             <div className="min-w-max">
               <table className="w-full text-sm">
-                <thead className="sticky top-0 bg-background z-10">
+                <thead className="sticky top-0 z-10 bg-background">
                   <tr className="border-b border-border">
-                    <th className="text-left text-xs font-medium text-muted-foreground px-3 py-2 bg-muted/30 w-10">#</th>
-                    {result.columns.map(col => (
+                    <th className="w-10 bg-muted/30 px-3 py-2 text-left text-xs font-medium text-muted-foreground">
+                      #
+                    </th>
+                    {result.columns.map((col) => (
                       <th
                         key={col}
-                        className="text-left text-xs font-medium text-muted-foreground px-3 py-2 bg-muted/30 whitespace-nowrap"
+                        className="whitespace-nowrap bg-muted/30 px-3 py-2 text-left text-xs font-medium text-muted-foreground"
                       >
                         {col}
                       </th>
@@ -203,17 +236,20 @@ export function SqlQueryPanel() {
                   {result.rows.map((row, i) => (
                     <tr
                       key={i}
-                      className="border-b border-border/50 hover:bg-muted/20 transition-colors"
+                      className="border-b border-border/50 transition-colors hover:bg-muted/20"
                     >
-                      <td className="px-3 py-1.5 text-xs text-muted-foreground font-mono tabular-nums">{i + 1}</td>
-                      {result.columns.map(col => {
+                      <td className="px-3 py-1.5 font-mono text-xs tabular-nums text-muted-foreground">
+                        {i + 1}
+                      </td>
+                      {result.columns.map((col) => {
                         const val = row[col];
 
-                        const display = val === null
-                          ? 'NULL'
-                          : isJsonContainer(val)
-                            ? JSON.stringify(val)
-                            : String(val);
+                        const display =
+                          val === null
+                            ? 'NULL'
+                            : isJsonContainer(val)
+                              ? JSON.stringify(val)
+                              : String(val);
 
                         const isNull = val === null;
                         const isLongText = display.length > 100;
@@ -221,7 +257,7 @@ export function SqlQueryPanel() {
                         return (
                           <td
                             key={col}
-                            className={`px-3 py-1.5 font-mono text-xs ${isNull ? 'text-muted-foreground italic' : ''} ${isLongText ? 'max-w-[400px] truncate' : 'whitespace-nowrap'}`}
+                            className={`px-3 py-1.5 font-mono text-xs ${isNull ? 'italic text-muted-foreground' : ''} ${isLongText ? 'max-w-[400px] truncate' : 'whitespace-nowrap'}`}
                             title={isLongText ? display : undefined}
                           >
                             {display}
@@ -238,26 +274,35 @@ export function SqlQueryPanel() {
       ) : !error ? (
         /* Schema helper when no results yet */
         <ScrollArea className="flex-1">
-          <div className="p-4 space-y-6">
+          <div className="space-y-6 p-4">
             {/* Schema */}
             <div>
-              <h3 className="text-sm font-medium mb-2 flex items-center gap-1.5">
-                Table: <code className="px-1.5 py-0.5 rounded bg-muted font-mono text-xs">logs</code>
+              <h3 className="mb-2 flex items-center gap-1.5 text-sm font-medium">
+                Table:{' '}
+                <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">logs</code>
               </h3>
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b border-border">
-                    <th className="text-left text-xs font-medium text-muted-foreground px-3 py-1.5">Column</th>
-                    <th className="text-left text-xs font-medium text-muted-foreground px-3 py-1.5">Type</th>
-                    <th className="text-left text-xs font-medium text-muted-foreground px-3 py-1.5">Description</th>
+                    <th className="px-3 py-1.5 text-left text-xs font-medium text-muted-foreground">
+                      Column
+                    </th>
+                    <th className="px-3 py-1.5 text-left text-xs font-medium text-muted-foreground">
+                      Type
+                    </th>
+                    <th className="px-3 py-1.5 text-left text-xs font-medium text-muted-foreground">
+                      Description
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
-                  {SCHEMA_INFO.map(col => (
+                  {SCHEMA_INFO.map((col) => (
                     <tr key={col.column} className="border-b border-border/50">
                       <td className="px-3 py-1.5 font-mono text-xs">{col.column}</td>
                       <td className="px-3 py-1.5 text-xs text-muted-foreground">{col.type}</td>
-                      <td className="px-3 py-1.5 text-xs text-muted-foreground">{col.description}</td>
+                      <td className="px-3 py-1.5 text-xs text-muted-foreground">
+                        {col.description}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -266,16 +311,18 @@ export function SqlQueryPanel() {
 
             {/* Example queries */}
             <div>
-              <h3 className="text-sm font-medium mb-2">Example Queries</h3>
+              <h3 className="mb-2 text-sm font-medium">Example Queries</h3>
               <div className="grid gap-1.5">
                 {EXAMPLE_QUERIES.map((example, i) => (
                   <button
                     key={i}
                     onClick={() => handleExampleClick(example.sql)}
-                    className="text-left px-3 py-2 rounded-md hover:bg-muted/50 transition-colors group"
+                    className="group rounded-md px-3 py-2 text-left transition-colors hover:bg-muted/50"
                   >
                     <span className="text-xs font-medium">{example.label}</span>
-                    <pre className="font-mono text-xs text-muted-foreground mt-0.5 group-hover:text-foreground transition-colors">{example.sql}</pre>
+                    <pre className="mt-0.5 font-mono text-xs text-muted-foreground transition-colors group-hover:text-foreground">
+                      {example.sql}
+                    </pre>
                   </button>
                 ))}
               </div>
@@ -284,8 +331,8 @@ export function SqlQueryPanel() {
             {/* History */}
             {history.length > 0 && (
               <div>
-                <h3 className="text-sm font-medium mb-2 flex items-center gap-1.5">
-                  <History className="w-3.5 h-3.5" />
+                <h3 className="mb-2 flex items-center gap-1.5 text-sm font-medium">
+                  <History className="h-3.5 w-3.5" />
                   Query History
                 </h3>
                 <div className="grid gap-1">
@@ -293,12 +340,18 @@ export function SqlQueryPanel() {
                     <button
                       key={i}
                       onClick={() => handleExampleClick(entry.sql)}
-                      className="text-left px-3 py-1.5 rounded-md hover:bg-muted/50 transition-colors flex items-center gap-2"
+                      className="flex items-center gap-2 rounded-md px-3 py-1.5 text-left transition-colors hover:bg-muted/50"
                     >
-                      <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${entry.success ? 'bg-green-500' : 'bg-destructive'}`} />
-                      <pre className="font-mono text-xs text-muted-foreground truncate flex-1">{entry.sql}</pre>
+                      <span
+                        className={`h-1.5 w-1.5 flex-shrink-0 rounded-full ${entry.success ? 'bg-green-500' : 'bg-destructive'}`}
+                      />
+                      <pre className="flex-1 truncate font-mono text-xs text-muted-foreground">
+                        {entry.sql}
+                      </pre>
                       {entry.rowCount !== undefined && (
-                        <span className="text-xs text-muted-foreground flex-shrink-0">{entry.rowCount} rows</span>
+                        <span className="flex-shrink-0 text-xs text-muted-foreground">
+                          {entry.rowCount} rows
+                        </span>
                       )}
                     </button>
                   ))}

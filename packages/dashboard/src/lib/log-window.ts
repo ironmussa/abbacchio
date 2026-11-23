@@ -22,7 +22,11 @@ export interface AppendResult {
 }
 
 /** Append newer logs, skipping ids already present near the tail, and enforce the cap. */
-export function appendLogs(prev: LogEntry[], incoming: LogEntry[], max = MAX_LOGS_IN_MEMORY): AppendResult {
+export function appendLogs(
+  prev: LogEntry[],
+  incoming: LogEntry[],
+  max = MAX_LOGS_IN_MEMORY,
+): AppendResult {
   const recentIds = new Set<string>();
 
   for (let i = Math.max(0, prev.length - DEDUP_WINDOW); i < prev.length; i++) {
@@ -45,4 +49,3 @@ export function appendLogs(prev: LogEntry[], incoming: LogEntry[], max = MAX_LOG
 
   return { logs: combined.slice(combined.length - max), added: unique.length, trimmed: true };
 }
-

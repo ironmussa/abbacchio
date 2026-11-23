@@ -1,7 +1,14 @@
 import { describe, it, expect } from 'bun:test';
-import { createTestApp } from '../helpers/test-app.js';
-import { sampleLog, sampleLogs, winstonStyleLog, createLogBatch, createLogWithExtras } from '../helpers/fixtures.js';
+
 import { getLogBuffer } from '../../src/lib/log-buffer.js';
+import {
+  sampleLog,
+  sampleLogs,
+  winstonStyleLog,
+  createLogBatch,
+  createLogWithExtras,
+} from '../helpers/fixtures.js';
+import { createTestApp } from '../helpers/test-app.js';
 
 describe('POST /api/logs', () => {
   describe('single log ingestion', () => {
@@ -103,11 +110,11 @@ describe('POST /api/logs', () => {
       });
 
       expect(response.status).toBe(201);
-      
+
       // Verify it was buffered correctly
       const buffer = getLogBuffer();
       const logs = buffer.getAll('default');
-      const storedLog = logs.find(l => l.msg === 'browser network request');
+      const storedLog = logs.find((l) => l.msg === 'browser network request');
       expect(storedLog).toBeDefined();
       expect(storedLog?.data).toHaveProperty('req');
       expect(storedLog?.data).toHaveProperty('res');
@@ -309,7 +316,7 @@ describe('POST /api/logs', () => {
         body: JSON.stringify({ level: 30, msg: 'with identity' }),
       });
 
-      const stored = buffer.getAll('identity-single').find(l => l.msg === 'with identity');
+      const stored = buffer.getAll('identity-single').find((l) => l.msg === 'with identity');
       expect(stored?.source).toBe('worker-1');
       expect(stored?.instanceId).toBe('host-a:42');
       // No signing today — identity is always unverified.
@@ -334,7 +341,7 @@ describe('POST /api/logs', () => {
 
       const stored = buffer.getAll('identity-batch');
       expect(stored.length).toBe(4);
-      expect(stored.every(l => l.source === 'api' && l.instanceId === 'host-b:7')).toBe(true);
+      expect(stored.every((l) => l.source === 'api' && l.instanceId === 'host-b:7')).toBe(true);
     });
 
     it('should leave identity undefined when no headers are sent', async () => {
@@ -347,7 +354,7 @@ describe('POST /api/logs', () => {
         body: JSON.stringify({ level: 30, msg: 'no identity' }),
       });
 
-      const stored = buffer.getAll('identity-none').find(l => l.msg === 'no identity');
+      const stored = buffer.getAll('identity-none').find((l) => l.msg === 'no identity');
       expect(stored?.source).toBeUndefined();
       expect(stored?.instanceId).toBeUndefined();
       expect(stored?.sourceVerified).toBe(false);
@@ -355,16 +362,19 @@ describe('POST /api/logs', () => {
   });
 
   describe('invalid bodies', () => {
-    it.each(['0', '"text"', 'null', 'not json'])('should return 400 (not 500) for body %s', async (raw) => {
-      const app = createTestApp();
+    it.each(['0', '"text"', 'null', 'not json'])(
+      'should return 400 (not 500) for body %s',
+      async (raw) => {
+        const app = createTestApp();
 
-      const response = await app.request('/api/logs', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: raw,
-      });
+        const response = await app.request('/api/logs', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: raw,
+        });
 
-      expect(response.status).toBe(400);
-    });
+        expect(response.status).toBe(400);
+      },
+    );
   });
 });

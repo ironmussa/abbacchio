@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+
+import { Button } from '@/components/ui/button';
 import {
   Dialog,
   DialogContent,
@@ -8,8 +10,8 @@ import {
   DialogTitle,
   DialogFooter,
 } from '@/components/ui/dialog';
-import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+
 import type { FilterLevels, FilterNamespaces, TimeRange } from '../types';
 
 interface SaveFilterDialogProps {
@@ -58,7 +60,9 @@ export function SaveFilterDialog({
   }
 
   if (currentFilters.namespaces.length > 0) {
-    filterSummary.push(t('savedFilters.summary.namespaces', { count: currentFilters.namespaces.length }));
+    filterSummary.push(
+      t('savedFilters.summary.namespaces', { count: currentFilters.namespaces.length }),
+    );
   }
 
   if (currentFilters.timeRange !== 'all') {
@@ -82,9 +86,7 @@ export function SaveFilterDialog({
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{t('savedFilters.dialog.title')}</DialogTitle>
-          <DialogDescription>
-            {t('savedFilters.dialog.description')}
-          </DialogDescription>
+          <DialogDescription>{t('savedFilters.dialog.description')}</DialogDescription>
         </DialogHeader>
         <div className="space-y-4">
           <div className="space-y-2">
@@ -105,10 +107,7 @@ export function SaveFilterDialog({
               </label>
               <div className="flex flex-wrap gap-2">
                 {filterSummary.map((item, index) => (
-                  <span
-                    key={index}
-                    className="text-xs bg-muted px-2 py-1 rounded-md"
-                  >
+                  <span key={index} className="rounded-md bg-muted px-2 py-1 text-xs">
                     {item}
                   </span>
                 ))}

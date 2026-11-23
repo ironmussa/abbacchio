@@ -1,4 +1,5 @@
 import { isBoolean, isNumber, type Attributes } from '@abbacchio/otlp-core';
+
 import { getChromeMemory } from './chrome-memory.js';
 import { isFunction, isRecord } from './guards.js';
 
@@ -186,9 +187,7 @@ export function collectMemoryProfilerSample(
   };
 }
 
-export function serializeMemoryProfilerSamples(
-  samples: readonly MemoryProfilerSample[],
-): string {
+export function serializeMemoryProfilerSamples(samples: readonly MemoryProfilerSample[]): string {
   if (samples.length === 0) return '';
 
   return `${samples.map((sample) => JSON.stringify(sample)).join('\n')}\n`;
@@ -299,12 +298,7 @@ export class MemoryProfiler {
       MIN_INTERVAL_MS,
       60 * 60 * 1_000,
     );
-    this.maxSamples = clampInteger(
-      options.maxSamples,
-      DEFAULT_MAX_SAMPLES,
-      1,
-      MAX_SAMPLE_CAPACITY,
-    );
+    this.maxSamples = clampInteger(options.maxSamples, DEFAULT_MAX_SAMPLES, 1, MAX_SAMPLE_CAPACITY);
 
     if (options.reset !== false) this.clear();
 
@@ -444,8 +438,7 @@ export function installMemoryProfiler(
 
   if (options.readyMessage !== false) {
     console.info(
-      options.readyMessage ??
-        `[abbacchio:memory] Profiler ready. Start with ${globalName}.start()`,
+      options.readyMessage ?? `[abbacchio:memory] Profiler ready. Start with ${globalName}.start()`,
     );
   }
 

@@ -10,6 +10,7 @@
  */
 
 import bunyan from 'bunyan';
+
 import { bunyanStream } from '../../packages/transport/dist/transports/bunyan.js';
 import {
   defaultChannels,

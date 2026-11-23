@@ -2,12 +2,22 @@
   "name": "@abbacchio/mcp",
   "version": "0.2.0",
   "description": "MCP server for Abbacchio - enables Claude Code to search and analyze logs",
-  "type": "module",
-  "main": "dist/index.js",
-  "types": "dist/index.d.ts",
+  "keywords": [
+    "abbacchio",
+    "ai",
+    "claude",
+    "debugging",
+    "logs",
+    "mcp"
+  ],
+  "license": "MIT",
+  "author": "",
   "bin": {
     "abbacchio-mcp": "dist/index.js"
   },
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
@@ -20,16 +30,6 @@
     "start": "bun dist/index.js",
     "test": "bun test tests"
   },
-  "keywords": [
-    "abbacchio",
-    "mcp",
-    "claude",
-    "logs",
-    "debugging",
-    "ai"
-  ],
-  "author": "",
-  "license": "MIT",
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.29.0"
   },

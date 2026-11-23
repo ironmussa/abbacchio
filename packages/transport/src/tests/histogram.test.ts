@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, mock } from 'bun:test';
+
 import { createClient } from '../index.js';
 
 /**
@@ -51,7 +52,9 @@ describe('AbbacchioClient.addHistogram', () => {
     expect(dp.max).toBe(42);
 
     // Should have default explicit bounds
-    expect(dp.explicitBounds).toEqual([5, 10, 25, 50, 75, 100, 250, 500, 750, 1000, 2500, 5000, 10000]);
+    expect(dp.explicitBounds).toEqual([
+      5, 10, 25, 50, 75, 100, 250, 500, 750, 1000, 2500, 5000, 10000,
+    ]);
     // 14 buckets (13 bounds + 1 overflow)
     expect(dp.bucketCounts.length).toBe(14);
 
@@ -62,9 +65,7 @@ describe('AbbacchioClient.addHistogram', () => {
     expect(nonZero.length).toBe(1);
 
     // Check attributes are OTLP KeyValue format
-    expect(dp.attributes).toEqual([
-      { key: 'method', value: { stringValue: 'GET' } },
-    ]);
+    expect(dp.attributes).toEqual([{ key: 'method', value: { stringValue: 'GET' } }]);
 
     await client.close();
   });
@@ -82,7 +83,9 @@ describe('AbbacchioClient.addHistogram', () => {
     await new Promise((r) => setTimeout(r, 50));
 
     expect(captured.length).toBe(1);
-    const dp = captured[0].body.resourceMetrics[0].scopeMetrics[0].metrics[0].histogram.dataPoints[0];
+
+    const dp =
+      captured[0].body.resourceMetrics[0].scopeMetrics[0].metrics[0].histogram.dataPoints[0];
 
     expect(dp.count).toBe(7);
     expect(dp.sum).toBe(3 + 8 + 15 + 55 + 120 + 300 + 8000);
@@ -92,13 +95,13 @@ describe('AbbacchioClient.addHistogram', () => {
     // Verify bucket placement with default bounds [5, 10, 25, 50, 75, 100, 250, 500, 750, 1000, 2500, 5000, 10000]
     // values: [3, 8, 15, 55, 120, 300, 8000]
     const counts = dp.bucketCounts.map(Number);
-    expect(counts[0]).toBe(1);  // ≤5: value 3
-    expect(counts[1]).toBe(1);  // ≤10: value 8
-    expect(counts[2]).toBe(1);  // ≤25: value 15
-    expect(counts[3]).toBe(0);  // ≤50: none (55 > 50)
-    expect(counts[4]).toBe(1);  // ≤75: value 55
-    expect(counts[6]).toBe(1);  // ≤250: value 120
-    expect(counts[7]).toBe(1);  // ≤500: value 300
+    expect(counts[0]).toBe(1); // ≤5: value 3
+    expect(counts[1]).toBe(1); // ≤10: value 8
+    expect(counts[2]).toBe(1); // ≤25: value 15
+    expect(counts[3]).toBe(0); // ≤50: none (55 > 50)
+    expect(counts[4]).toBe(1); // ≤75: value 55
+    expect(counts[6]).toBe(1); // ≤250: value 120
+    expect(counts[7]).toBe(1); // ≤500: value 300
     expect(counts[12]).toBe(1); // ≤10000: value 8000
 
     await client.close();
@@ -126,15 +129,17 @@ describe('AbbacchioClient.addHistogram', () => {
     await client.flushHistograms();
     await new Promise((r) => setTimeout(r, 50));
 
-    const dp = captured[0].body.resourceMetrics[0].scopeMetrics[0].metrics[0].histogram.dataPoints[0];
+    const dp =
+      captured[0].body.resourceMetrics[0].scopeMetrics[0].metrics[0].histogram.dataPoints[0];
+
     expect(dp.explicitBounds).toEqual([5, 10, 20]);
     expect(dp.bucketCounts.length).toBe(4); // 3 bounds + 1 overflow
 
     const counts = dp.bucketCounts.map(Number);
-    expect(counts[0]).toBe(0);  // ≤5: none
-    expect(counts[1]).toBe(1);  // ≤10: value 7
-    expect(counts[2]).toBe(1);  // ≤20: value 15
-    expect(counts[3]).toBe(1);  // >20: value 50
+    expect(counts[0]).toBe(0); // ≤5: none
+    expect(counts[1]).toBe(1); // ≤10: value 7
+    expect(counts[2]).toBe(1); // ≤20: value 15
+    expect(counts[3]).toBe(1); // >20: value 50
 
     await client.close();
   });
@@ -153,14 +158,14 @@ describe('AbbacchioClient.addHistogram', () => {
     expect(metrics.length).toBe(2); // Two groups: /api/a and /api/b
 
     const dpA = metrics.find((m: any) =>
-      m.histogram.dataPoints[0].attributes.some((a: any) => a.value.stringValue === '/api/a')
+      m.histogram.dataPoints[0].attributes.some((a: any) => a.value.stringValue === '/api/a'),
     ).histogram.dataPoints[0];
 
     expect(dpA.count).toBe(2);
     expect(dpA.sum).toBe(30);
 
     const dpB = metrics.find((m: any) =>
-      m.histogram.dataPoints[0].attributes.some((a: any) => a.value.stringValue === '/api/b')
+      m.histogram.dataPoints[0].attributes.some((a: any) => a.value.stringValue === '/api/b'),
     ).histogram.dataPoints[0];
 
     expect(dpB.count).toBe(1);

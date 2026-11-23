@@ -12,9 +12,10 @@
  *   --channel <name>  Channel name(s), comma-separated (default: npm-test-winston)
  */
 
-import winston from 'winston';
 // @ts-expect-error - resolved by bun workspace
 import { AbbacchioWinstonTransport } from '@abbacchio/transport/transports/winston';
+import winston from 'winston';
+
 import {
   namespaces,
   npmTestExtras,
@@ -32,11 +33,7 @@ async function main() {
 
   console.log('Creating loggers for channels:', options.channels.join(', '));
 
-  const loggers = createWinstonLoggers(
-    winston,
-    AbbacchioWinstonTransport,
-    options.channels
-  );
+  const loggers = createWinstonLoggers(winston, AbbacchioWinstonTransport, options.channels);
 
   await sendTestLogs(options, (channel, level, message) => {
     const extraData = {

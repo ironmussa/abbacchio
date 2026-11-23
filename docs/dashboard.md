@@ -4,9 +4,9 @@
 
 Pre-configure the dashboard via URL parameters:
 
-| Parameter | Description              | Example               |
-| --------- | ------------------------ | --------------------- |
-| `channel` | Pre-fill channel filter  | `?channel=api-server` |
+| Parameter | Description             | Example               |
+| --------- | ----------------------- | --------------------- |
+| `channel` | Pre-fill channel filter | `?channel=api-server` |
 
 **Examples:**
 

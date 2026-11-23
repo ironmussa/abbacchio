@@ -1,7 +1,19 @@
+import {
+  Search,
+  X,
+  CaseSensitive,
+  Pause,
+  Play,
+  Copy,
+  Save,
+  Filter,
+  Trash2,
+  Regex,
+  Database,
+} from 'lucide-react';
 import { forwardRef, memo, useState, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Input } from '@/components/ui/input';
-import { Button } from '@/components/ui/button';
+
 import {
   AlertDialog,
   AlertDialogAction,
@@ -12,16 +24,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from '@/components/ui/tooltip';
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from '@/components/ui/popover';
+import { Button } from '@/components/ui/button';
 import {
   Command,
   CommandEmpty,
@@ -30,9 +33,12 @@ import {
   CommandItem,
   CommandList,
 } from '@/components/ui/command';
-import { Search, X, CaseSensitive, Pause, Play, Copy, Save, Filter, Trash2, Regex, Database } from 'lucide-react';
-import type { FilterLevels, FilterNamespaces, TimeRange } from '../types';
+import { Input } from '@/components/ui/input';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+
 import type { SavedFilter } from '../hooks/useSavedFilters';
+import type { FilterLevels, FilterNamespaces, TimeRange } from '../types';
 
 interface FilterBarProps {
   searchQuery: string;
@@ -72,7 +78,14 @@ function hasActiveFilters(
   namespaceFilters: FilterNamespaces,
   timeRange: TimeRange,
 ): boolean {
-  return namespaceFilters.length > 0 || searchQuery !== '' || caseSensitive || useRegex || levelFilters.length > 0 || timeRange !== 'all';
+  return (
+    namespaceFilters.length > 0 ||
+    searchQuery !== '' ||
+    caseSensitive ||
+    useRegex ||
+    levelFilters.length > 0 ||
+    timeRange !== 'all'
+  );
 }
 
 function regexToggleClass(useRegex: boolean, regexError?: string | null): string {
@@ -95,12 +108,7 @@ function ToolbarButton({ tooltip, className, onClick, children }: ToolbarButtonP
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <Button
-          variant="ghost"
-          size="icon"
-          className={className}
-          onClick={onClick}
-        >
+        <Button variant="ghost" size="icon" className={className} onClick={onClick}>
           {children}
         </Button>
       </TooltipTrigger>
@@ -113,7 +121,13 @@ function toggleClass(active: boolean | undefined): string {
   return active ? 'bg-primary/10 text-primary' : 'text-muted-foreground';
 }
 
-function PauseButton({ isPaused, onTogglePause }: { isPaused: boolean; onTogglePause: () => void }) {
+function PauseButton({
+  isPaused,
+  onTogglePause,
+}: {
+  isPaused: boolean;
+  onTogglePause: () => void;
+}) {
   const { t } = useTranslation('filters');
 
   return (
@@ -122,7 +136,7 @@ function PauseButton({ isPaused, onTogglePause }: { isPaused: boolean; onToggleP
       className={`h-9 w-9 ${isPaused ? 'text-yellow-600 dark:text-yellow-400' : 'text-muted-foreground'}`}
       onClick={onTogglePause}
     >
-      {isPaused ? <Play className="w-4 h-4" /> : <Pause className="w-4 h-4" />}
+      {isPaused ? <Play className="h-4 w-4" /> : <Pause className="h-4 w-4" />}
     </ToolbarButton>
   );
 }
@@ -138,23 +152,31 @@ function RegexToggle({ useRegex, setUseRegex, regexError }: RegexToggleProps) {
 
   return (
     <ToolbarButton
-      tooltip={regexError ? t('tooltips.regexError', { error: regexError }) : t('tooltips.useRegex')}
+      tooltip={
+        regexError ? t('tooltips.regexError', { error: regexError }) : t('tooltips.useRegex')
+      }
       className={`h-9 w-9 ${regexToggleClass(useRegex, regexError)}`}
       onClick={() => setUseRegex(!useRegex)}
     >
-      <Regex className="w-4 h-4" />
+      <Regex className="h-4 w-4" />
     </ToolbarButton>
   );
 }
 
-function SqlModeToggle({ sqlMode, onToggleSqlMode }: { sqlMode?: boolean; onToggleSqlMode: () => void }) {
+function SqlModeToggle({
+  sqlMode,
+  onToggleSqlMode,
+}: {
+  sqlMode?: boolean;
+  onToggleSqlMode: () => void;
+}) {
   return (
     <ToolbarButton
       tooltip={sqlMode ? 'Switch to search' : 'Switch to SQL'}
       className={`h-9 w-9 ${toggleClass(sqlMode)}`}
       onClick={onToggleSqlMode}
     >
-      <Database className="w-4 h-4" />
+      <Database className="h-4 w-4" />
     </ToolbarButton>
   );
 }
@@ -171,17 +193,17 @@ function SearchField({ inputRef, value, onChange, matchCount }: SearchFieldProps
 
   return (
     <div className="relative flex-1">
-      <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+      <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
       <Input
         ref={inputRef}
         type="text"
         placeholder={t('search.placeholder')}
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="pl-9 pr-3 h-9"
+        className="h-9 pl-9 pr-3"
       />
       {value && matchCount !== undefined && (
-        <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground bg-muted px-1.5 py-0.5 rounded">
+        <span className="absolute right-3 top-1/2 -translate-y-1/2 rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
           {t('search.match', { count: matchCount })}
         </span>
       )}
@@ -229,7 +251,13 @@ interface SavedFiltersMenuProps {
   onRequestDelete: (filter: SavedFilter) => void;
 }
 
-function SavedFiltersMenu({ savedFilters, open, onOpenChange, onLoadFilter, onRequestDelete }: SavedFiltersMenuProps) {
+function SavedFiltersMenu({
+  savedFilters,
+  open,
+  onOpenChange,
+  onLoadFilter,
+  onRequestDelete,
+}: SavedFiltersMenuProps) {
   const { t } = useTranslation('filters');
 
   return (
@@ -237,12 +265,8 @@ function SavedFiltersMenu({ savedFilters, open, onOpenChange, onLoadFilter, onRe
       <Tooltip>
         <TooltipTrigger asChild>
           <PopoverTrigger asChild>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="h-9 w-9 text-muted-foreground"
-            >
-              <Filter className="w-4 h-4" />
+            <Button variant="ghost" size="icon" className="h-9 w-9 text-muted-foreground">
+              <Filter className="h-4 w-4" />
             </Button>
           </PopoverTrigger>
         </TooltipTrigger>
@@ -262,12 +286,12 @@ function SavedFiltersMenu({ savedFilters, open, onOpenChange, onLoadFilter, onRe
                     onLoadFilter?.(filter);
                     onOpenChange(false);
                   }}
-                  className="flex items-center justify-between group cursor-pointer"
+                  className="group flex cursor-pointer items-center justify-between"
                 >
-                  <span className="truncate flex-1">{filter.name}</span>
+                  <span className="flex-1 truncate">{filter.name}</span>
                   <button
                     type="button"
-                    className="h-7 w-7 opacity-0 group-hover:opacity-100 inline-flex items-center justify-center rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-all"
+                    className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground opacity-0 transition-all hover:bg-muted hover:text-foreground group-hover:opacity-100"
                     onPointerDown={(e) => {
                       e.stopPropagation();
                     }}
@@ -276,7 +300,7 @@ function SavedFiltersMenu({ savedFilters, open, onOpenChange, onLoadFilter, onRe
                       onRequestDelete(filter);
                     }}
                   >
-                    <Trash2 className="w-4 h-4" />
+                    <Trash2 className="h-4 w-4" />
                   </button>
                 </CommandItem>
               ))}
@@ -294,13 +318,17 @@ interface SelectionActionsProps {
   onClearSelection?: () => void;
 }
 
-function SelectionActions({ selectedCount, onCopySelected, onClearSelection }: SelectionActionsProps) {
+function SelectionActions({
+  selectedCount,
+  onCopySelected,
+  onClearSelection,
+}: SelectionActionsProps) {
   const { t } = useTranslation('filters');
 
   return (
     <div className="flex items-center gap-1">
       <div className="h-6 w-px bg-border" />
-      <span className="text-sm text-muted-foreground whitespace-nowrap">
+      <span className="whitespace-nowrap text-sm text-muted-foreground">
         {t('selection.count', { count: selectedCount })}
       </span>
       <ToolbarButton
@@ -308,14 +336,14 @@ function SelectionActions({ selectedCount, onCopySelected, onClearSelection }: S
         className="h-8 w-8 text-primary"
         onClick={onCopySelected}
       >
-        <Copy className="w-4 h-4" />
+        <Copy className="h-4 w-4" />
       </ToolbarButton>
       <ToolbarButton
         tooltip={t('selection.clear')}
         className="h-8 w-8 text-muted-foreground"
         onClick={onClearSelection}
       >
-        <X className="w-4 h-4" />
+        <X className="h-4 w-4" />
       </ToolbarButton>
     </div>
   );
@@ -359,118 +387,133 @@ function DeleteFilterDialog({ filter, onClose, onDeleteFilter }: DeleteFilterDia
   );
 }
 
-export const FilterBar = memo(forwardRef<HTMLInputElement, FilterBarProps>(function FilterBar({
-  searchQuery,
-  setSearchQuery,
-  matchCount,
-  caseSensitive,
-  setCaseSensitive,
-  useRegex,
-  setUseRegex,
-  regexError,
-  onClearFilters,
-  levelFilters,
-  namespaceFilters,
-  timeRange = 'all',
-  isPaused,
-  onTogglePause,
-  selectedCount = 0,
-  onCopySelected,
-  onClearSelection,
-  savedFilters = [],
-  onSaveFilter,
-  onLoadFilter,
-  onDeleteFilter,
-  sqlMode,
-  onToggleSqlMode,
-}, ref) {
-  const { t } = useTranslation('filters');
-  const [savedFiltersOpen, setSavedFiltersOpen] = useState(false);
-  const [deleteConfirmFilter, setDeleteConfirmFilter] = useState<SavedFilter | null>(null);
-  const hasFilters = hasActiveFilters(searchQuery, caseSensitive, useRegex, levelFilters, namespaceFilters, timeRange);
+export const FilterBar = memo(
+  forwardRef<HTMLInputElement, FilterBarProps>(function FilterBar(
+    {
+      searchQuery,
+      setSearchQuery,
+      matchCount,
+      caseSensitive,
+      setCaseSensitive,
+      useRegex,
+      setUseRegex,
+      regexError,
+      onClearFilters,
+      levelFilters,
+      namespaceFilters,
+      timeRange = 'all',
+      isPaused,
+      onTogglePause,
+      selectedCount = 0,
+      onCopySelected,
+      onClearSelection,
+      savedFilters = [],
+      onSaveFilter,
+      onLoadFilter,
+      onDeleteFilter,
+      sqlMode,
+      onToggleSqlMode,
+    },
+    ref,
+  ) {
+    const { t } = useTranslation('filters');
+    const [savedFiltersOpen, setSavedFiltersOpen] = useState(false);
+    const [deleteConfirmFilter, setDeleteConfirmFilter] = useState<SavedFilter | null>(null);
 
-  // Local state for search input to prevent character loss from URL param sync
-  const { localSearch, handleSearchChange } = useDebouncedSearch(searchQuery, setSearchQuery);
+    const hasFilters = hasActiveFilters(
+      searchQuery,
+      caseSensitive,
+      useRegex,
+      levelFilters,
+      namespaceFilters,
+      timeRange,
+    );
 
-  return (
-    <div className="flex items-center gap-3 px-4 py-2 border-b border-border bg-background relative z-10">
-      {/* Pause/Resume */}
-      <PauseButton isPaused={isPaused} onTogglePause={onTogglePause} />
+    // Local state for search input to prevent character loss from URL param sync
+    const { localSearch, handleSearchChange } = useDebouncedSearch(searchQuery, setSearchQuery);
 
-      {/* Divider */}
-      <div className="h-6 w-px bg-border" />
+    return (
+      <div className="relative z-10 flex items-center gap-3 border-b border-border bg-background px-4 py-2">
+        {/* Pause/Resume */}
+        <PauseButton isPaused={isPaused} onTogglePause={onTogglePause} />
 
-      {/* SQL mode toggle */}
-      {onToggleSqlMode && <SqlModeToggle sqlMode={sqlMode} onToggleSqlMode={onToggleSqlMode} />}
+        {/* Divider */}
+        <div className="h-6 w-px bg-border" />
 
-      {/* Search - hidden in SQL mode since SqlQueryPanel has its own textarea */}
-      <div className={`relative flex items-center gap-1 max-w-3xl flex-1 transition-all ${sqlMode ? 'hidden' : ''}`}>
-        <SearchField
-          inputRef={ref}
-          value={localSearch}
-          onChange={handleSearchChange}
-          matchCount={matchCount}
-        />
-        {/* Case sensitive toggle */}
-        <ToolbarButton
-          tooltip={t('tooltips.matchCase')}
-          className={`h-9 w-9 ${toggleClass(caseSensitive)}`}
-          onClick={() => setCaseSensitive(!caseSensitive)}
+        {/* SQL mode toggle */}
+        {onToggleSqlMode && <SqlModeToggle sqlMode={sqlMode} onToggleSqlMode={onToggleSqlMode} />}
+
+        {/* Search - hidden in SQL mode since SqlQueryPanel has its own textarea */}
+        <div
+          className={`relative flex max-w-3xl flex-1 items-center gap-1 transition-all ${sqlMode ? 'hidden' : ''}`}
         >
-          <CaseSensitive className="w-4 h-4" />
-        </ToolbarButton>
-        {/* Regex toggle */}
-        <RegexToggle useRegex={useRegex} setUseRegex={setUseRegex} regexError={regexError} />
-        {/* Clear filters */}
-        {hasFilters && (
-          <>
+          <SearchField
+            inputRef={ref}
+            value={localSearch}
+            onChange={handleSearchChange}
+            matchCount={matchCount}
+          />
+          {/* Case sensitive toggle */}
+          <ToolbarButton
+            tooltip={t('tooltips.matchCase')}
+            className={`h-9 w-9 ${toggleClass(caseSensitive)}`}
+            onClick={() => setCaseSensitive(!caseSensitive)}
+          >
+            <CaseSensitive className="h-4 w-4" />
+          </ToolbarButton>
+          {/* Regex toggle */}
+          <RegexToggle useRegex={useRegex} setUseRegex={setUseRegex} regexError={regexError} />
+          {/* Clear filters */}
+          {hasFilters && (
+            <>
+              <ToolbarButton
+                tooltip={t('tooltips.clearFilters')}
+                className="h-9 w-9 text-muted-foreground"
+                onClick={onClearFilters}
+              >
+                <X className="h-4 w-4" />
+              </ToolbarButton>
+              <div className="h-6 w-px bg-border" />
+            </>
+          )}
+          {/* Saved filters dropdown - only show when there are saved filters */}
+          {savedFilters.length > 0 && (
+            <SavedFiltersMenu
+              savedFilters={savedFilters}
+              open={savedFiltersOpen}
+              onOpenChange={setSavedFiltersOpen}
+              onLoadFilter={onLoadFilter}
+              onRequestDelete={setDeleteConfirmFilter}
+            />
+          )}
+          {/* Save filter button - only show when there are active filters */}
+          {hasFilters && onSaveFilter && (
             <ToolbarButton
-              tooltip={t('tooltips.clearFilters')}
-              className="h-9 w-9 text-muted-foreground"
-              onClick={onClearFilters}
+              tooltip={t('savedFilters.save')}
+              className="h-9 w-9 text-primary hover:text-primary"
+              onClick={onSaveFilter}
             >
-              <X className="w-4 h-4" />
+              <Save className="h-4 w-4" />
             </ToolbarButton>
-            <div className="h-6 w-px bg-border" />
-          </>
-        )}
-        {/* Saved filters dropdown - only show when there are saved filters */}
-        {savedFilters.length > 0 && (
-          <SavedFiltersMenu
-            savedFilters={savedFilters}
-            open={savedFiltersOpen}
-            onOpenChange={setSavedFiltersOpen}
-            onLoadFilter={onLoadFilter}
-            onRequestDelete={setDeleteConfirmFilter}
+          )}
+        </div>
+
+        {/* Selection indicator - next to search */}
+        {selectedCount > 0 && (
+          <SelectionActions
+            selectedCount={selectedCount}
+            onCopySelected={onCopySelected}
+            onClearSelection={onClearSelection}
           />
         )}
-        {/* Save filter button - only show when there are active filters */}
-        {hasFilters && onSaveFilter && (
-          <ToolbarButton
-            tooltip={t('savedFilters.save')}
-            className="h-9 w-9 text-primary hover:text-primary"
-            onClick={onSaveFilter}
-          >
-            <Save className="w-4 h-4" />
-          </ToolbarButton>
-        )}
-      </div>
 
-      {/* Selection indicator - next to search */}
-      {selectedCount > 0 && (
-        <SelectionActions
-          selectedCount={selectedCount}
-          onCopySelected={onCopySelected}
-          onClearSelection={onClearSelection}
+        {/* Delete confirmation dialog */}
+        <DeleteFilterDialog
+          filter={deleteConfirmFilter}
+          onClose={() => setDeleteConfirmFilter(null)}
+          onDeleteFilter={onDeleteFilter}
         />
-      )}
-
-      {/* Delete confirmation dialog */}
-      <DeleteFilterDialog
-        filter={deleteConfirmFilter}
-        onClose={() => setDeleteConfirmFilter(null)}
-        onDeleteFilter={onDeleteFilter}
-      />
-    </div>
-  );
-}));
+      </div>
+    );
+  }),
+);

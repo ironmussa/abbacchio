@@ -1,4 +1,5 @@
 import { describe, it, expect, mock } from 'bun:test';
+
 import { createClient } from '../index.js';
 
 describe('default endpoint', () => {

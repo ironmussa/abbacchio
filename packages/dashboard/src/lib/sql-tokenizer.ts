@@ -2,7 +2,14 @@
  * Minimal SQL tokenizer for the SQL panel's syntax highlighting overlay.
  */
 
-export type TokenType = 'keyword' | 'function' | 'string' | 'number' | 'operator' | 'comment' | 'plain';
+export type TokenType =
+  | 'keyword'
+  | 'function'
+  | 'string'
+  | 'number'
+  | 'operator'
+  | 'comment'
+  | 'plain';
 
 interface SqlToken {
   type: TokenType;
@@ -10,24 +17,121 @@ interface SqlToken {
 }
 
 const SQL_KEYWORDS = new Set([
-  'SELECT', 'FROM', 'WHERE', 'AND', 'OR', 'NOT', 'IN', 'IS', 'NULL', 'AS',
-  'ORDER', 'BY', 'GROUP', 'HAVING', 'LIMIT', 'OFFSET', 'INSERT', 'INTO',
-  'VALUES', 'UPDATE', 'SET', 'DELETE', 'CREATE', 'TABLE', 'DROP', 'ALTER',
-  'JOIN', 'LEFT', 'RIGHT', 'INNER', 'OUTER', 'ON', 'UNION', 'ALL', 'DISTINCT',
-  'CASE', 'WHEN', 'THEN', 'ELSE', 'END', 'EXISTS', 'BETWEEN', 'LIKE', 'ASC',
-  'DESC', 'COUNT', 'SUM', 'AVG', 'MIN', 'MAX', 'CAST', 'COALESCE', 'TRUE',
-  'FALSE', 'WITH', 'RECURSIVE', 'EXCEPT', 'INTERSECT', 'OVER', 'PARTITION',
-  'WINDOW', 'ROWS', 'RANGE', 'UNBOUNDED', 'PRECEDING', 'FOLLOWING', 'CURRENT',
-  'ROW', 'FILTER', 'REPLACE', 'PRAGMA', 'EXPLAIN', 'QUERY', 'PLAN',
+  'SELECT',
+  'FROM',
+  'WHERE',
+  'AND',
+  'OR',
+  'NOT',
+  'IN',
+  'IS',
+  'NULL',
+  'AS',
+  'ORDER',
+  'BY',
+  'GROUP',
+  'HAVING',
+  'LIMIT',
+  'OFFSET',
+  'INSERT',
+  'INTO',
+  'VALUES',
+  'UPDATE',
+  'SET',
+  'DELETE',
+  'CREATE',
+  'TABLE',
+  'DROP',
+  'ALTER',
+  'JOIN',
+  'LEFT',
+  'RIGHT',
+  'INNER',
+  'OUTER',
+  'ON',
+  'UNION',
+  'ALL',
+  'DISTINCT',
+  'CASE',
+  'WHEN',
+  'THEN',
+  'ELSE',
+  'END',
+  'EXISTS',
+  'BETWEEN',
+  'LIKE',
+  'ASC',
+  'DESC',
+  'COUNT',
+  'SUM',
+  'AVG',
+  'MIN',
+  'MAX',
+  'CAST',
+  'COALESCE',
+  'TRUE',
+  'FALSE',
+  'WITH',
+  'RECURSIVE',
+  'EXCEPT',
+  'INTERSECT',
+  'OVER',
+  'PARTITION',
+  'WINDOW',
+  'ROWS',
+  'RANGE',
+  'UNBOUNDED',
+  'PRECEDING',
+  'FOLLOWING',
+  'CURRENT',
+  'ROW',
+  'FILTER',
+  'REPLACE',
+  'PRAGMA',
+  'EXPLAIN',
+  'QUERY',
+  'PLAN',
 ]);
 
 const SQL_FUNCTIONS = new Set([
-  'json_extract', 'json_type', 'json_array', 'json_object', 'json_group_array',
-  'json_group_object', 'json_each', 'json_tree', 'json_valid', 'json_quote',
-  'strftime', 'datetime', 'date', 'time', 'julianday', 'unixepoch',
-  'abs', 'length', 'lower', 'upper', 'trim', 'ltrim', 'rtrim', 'substr',
-  'replace', 'instr', 'hex', 'typeof', 'ifnull', 'nullif', 'iif',
-  'total', 'group_concat', 'random', 'round', 'printf', 'unicode', 'char',
+  'json_extract',
+  'json_type',
+  'json_array',
+  'json_object',
+  'json_group_array',
+  'json_group_object',
+  'json_each',
+  'json_tree',
+  'json_valid',
+  'json_quote',
+  'strftime',
+  'datetime',
+  'date',
+  'time',
+  'julianday',
+  'unixepoch',
+  'abs',
+  'length',
+  'lower',
+  'upper',
+  'trim',
+  'ltrim',
+  'rtrim',
+  'substr',
+  'replace',
+  'instr',
+  'hex',
+  'typeof',
+  'ifnull',
+  'nullif',
+  'iif',
+  'total',
+  'group_concat',
+  'random',
+  'round',
+  'printf',
+  'unicode',
+  'char',
 ]);
 
 /** Reads one token starting at `i`, or returns null when it doesn't apply there. */
@@ -56,7 +160,10 @@ function stringEnd(code: string, i: number): number {
   let j = i + 1;
 
   while (j < code.length) {
-    if (code[j] !== "'") { j++; continue; }
+    if (code[j] !== "'") {
+      j++;
+      continue;
+    }
 
     if (code[j + 1] !== "'") return j + 1;
 

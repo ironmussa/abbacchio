@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'bun:test';
-import { createTestApp } from '../helpers/test-app.js';
+
 import { getLogBuffer, DEFAULT_CHANNEL } from '../../src/lib/log-buffer.js';
+import { createTestApp } from '../helpers/test-app.js';
 
 describe('GET /api/channels', () => {
   it('should return default channel initially', async () => {

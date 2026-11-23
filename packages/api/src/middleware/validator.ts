@@ -3,18 +3,19 @@
  * Validates payload size, batch size, and individual log size
  */
 import type { Context, Next, MiddlewareHandler } from 'hono';
+
 import { isJsonObject } from '../lib/guards.js';
 import type { JsonValue } from '../types.js';
 
 export interface ValidatorConfig {
-  maxPayloadSize: number;   // Maximum payload size in bytes (default: 1MB)
-  maxBatchSize: number;     // Maximum number of logs in a batch (default: 1000)
+  maxPayloadSize: number; // Maximum payload size in bytes (default: 1MB)
+  maxBatchSize: number; // Maximum number of logs in a batch (default: 1000)
   maxSingleLogSize: number; // Maximum size of a single log entry in bytes (default: 64KB)
 }
 
 const DEFAULT_CONFIG: ValidatorConfig = {
-  maxPayloadSize: parseInt(process.env.MAX_PAYLOAD_SIZE || '1048576', 10),    // 1MB
-  maxBatchSize: parseInt(process.env.MAX_BATCH_SIZE || '1000', 10),           // 1000 logs
+  maxPayloadSize: parseInt(process.env.MAX_PAYLOAD_SIZE || '1048576', 10), // 1MB
+  maxBatchSize: parseInt(process.env.MAX_BATCH_SIZE || '1000', 10), // 1000 logs
   maxSingleLogSize: parseInt(process.env.MAX_SINGLE_LOG_SIZE || '65536', 10), // 64KB
 };
 
@@ -55,10 +56,7 @@ export function validateLogEntry(log: JsonValue, maxSize: number): ValidationRes
 /**
  * Validate batch request
  */
-export function validateBatch(
-  logs: JsonValue,
-  config: ValidatorConfig
-): ValidationResult {
+export function validateBatch(logs: JsonValue, config: ValidatorConfig): ValidationResult {
   if (!Array.isArray(logs)) {
     return {
       valid: false,
@@ -111,7 +109,7 @@ function validateBody(body: JsonValue, config: ValidatorConfig): ValidationResul
  * Create validation middleware for log ingestion
  */
 export function createValidatorMiddleware(
-  config: Partial<ValidatorConfig> = {}
+  config: Partial<ValidatorConfig> = {},
 ): MiddlewareHandler {
   const cfg = { ...DEFAULT_CONFIG, ...config };
 
@@ -137,10 +135,7 @@ export function createValidatorMiddleware(
     try {
       body = await c.req.json();
     } catch {
-      return c.json(
-        { error: 'Invalid JSON', message: 'Request body must be valid JSON' },
-        400
-      );
+      return c.json({ error: 'Invalid JSON', message: 'Request body must be valid JSON' }, 400);
     }
 
     // Validate total body size
@@ -158,7 +153,7 @@ export function createValidatorMiddleware(
 
       return c.json(
         { error: status === 413 ? 'Payload Too Large' : 'Bad Request', message: result.error },
-        status
+        status,
       );
     }
 

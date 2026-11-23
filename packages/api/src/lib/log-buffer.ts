@@ -1,13 +1,25 @@
 import { EventEmitter } from 'events';
-import { getIdPool } from './id-pool.js';
-import { isLogLevelNumber, isNumber, isString } from './guards.js';
+
 import { LOG_LEVELS, type IncomingLog, type LogData, type LogEntry } from '../types.js';
+import { isLogLevelNumber, isNumber, isString } from './guards.js';
+import { getIdPool } from './id-pool.js';
 
 /** Default channel name when none is specified */
 export const DEFAULT_CHANNEL = 'default';
 
 /** Known fields to extract from incoming logs (avoid object spread overhead) */
-const KNOWN_FIELDS = new Set(['level', 'time', 'msg', 'message', 'namespace', 'name', 'channel', 'source', 'instanceId', 'sourceVerified']);
+const KNOWN_FIELDS = new Set([
+  'level',
+  'time',
+  'msg',
+  'message',
+  'namespace',
+  'name',
+  'channel',
+  'source',
+  'instanceId',
+  'sourceVerified',
+]);
 
 export interface ChannelInfo {
   name: string;
@@ -33,7 +45,6 @@ const DEFAULT_CONFIG: LogBufferConfig = {
   channelTtl: parseInt(process.env.CHANNEL_TTL || '86400000', 10), // 24 hours
   maxLogsPerChannel: parseInt(process.env.MAX_LOGS_PER_CHANNEL || '5000', 10),
 };
-
 
 /**
  * Extract data fields from incoming log (avoiding object spread)
@@ -146,7 +157,6 @@ export class LogBuffer extends EventEmitter {
     };
   }
 
-  
   /**
    * Register a channel (with LRU-style eviction if at limit)
    */
@@ -293,7 +303,7 @@ export class LogBuffer extends EventEmitter {
    */
   getSince(afterId: string, channel?: string): LogEntry[] | null {
     const allLogs = this.getAll(channel);
-    const idx = allLogs.findIndex(l => l.id === afterId);
+    const idx = allLogs.findIndex((l) => l.id === afterId);
 
     if (idx === -1) return null; // ID not found — caller should fall back to DB
 

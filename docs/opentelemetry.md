@@ -4,11 +4,11 @@ Abbacchio natively accepts **OTLP/HTTP JSON** for logs, metrics, and traces. Thi
 
 ## OTLP Endpoints
 
-| Signal  | Endpoint             | Content-Type       |
-|---------|----------------------|--------------------|
-| Logs    | `POST /v1/logs`      | `application/json` |
-| Metrics | `POST /v1/metrics`   | `application/json` |
-| Traces  | `POST /v1/traces`    | `application/json` |
+| Signal  | Endpoint           | Content-Type       |
+| ------- | ------------------ | ------------------ |
+| Logs    | `POST /v1/logs`    | `application/json` |
+| Metrics | `POST /v1/metrics` | `application/json` |
+| Traces  | `POST /v1/traces`  | `application/json` |
 
 All endpoints accept the standard [OTLP/HTTP JSON encoding](https://opentelemetry.io/docs/specs/otlp/#json-protobuf-encoding) and return `200 {}` on success.
 
@@ -48,7 +48,7 @@ const logger = pino({
       loggerName: 'my-app',
       serviceVersion: '1.0.0',
       resourceAttributes: {
-        'service.name': 'my-app',  // → Abbacchio channel
+        'service.name': 'my-app', // → Abbacchio channel
       },
     },
   },
@@ -85,13 +85,13 @@ OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4000
 ### Severity Mapping
 
 | Pino Level | Pino Number | OTLP Severity Range | OTLP Name |
-|------------|-------------|----------------------|-----------|
-| trace      | 10          | 1-4                  | TRACE     |
-| debug      | 20          | 5-8                  | DEBUG     |
-| info       | 30          | 9-12                 | INFO      |
-| warn       | 40          | 13-16                | WARN      |
-| error      | 50          | 17-20                | ERROR     |
-| fatal      | 60          | 21-24                | FATAL     |
+| ---------- | ----------- | ------------------- | --------- |
+| trace      | 10          | 1-4                 | TRACE     |
+| debug      | 20          | 5-8                 | DEBUG     |
+| info       | 30          | 9-12                | INFO      |
+| warn       | 40          | 13-16               | WARN      |
+| error      | 50          | 17-20               | ERROR     |
+| fatal      | 60          | 21-24               | FATAL     |
 
 ## Using with Any OpenTelemetry SDK
 

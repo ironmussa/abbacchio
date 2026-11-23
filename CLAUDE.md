@@ -44,6 +44,7 @@ bun run test             # Run all tests
 ## Architecture
 
 ### Log Flow
+
 1. Applications send telemetry over HTTP:
    - Node and browser transports send OTLP JSON to `/v1/logs`, `/v1/metrics`, `/v1/traces`
    - The Python transport (and plain `curl`) POST to `/api/logs` (channel via `X-Channel` or `?channel=`)
@@ -51,6 +52,7 @@ bun run test             # Run all tests
 3. Dashboard loads the newest logs from `GET /api/logs`, receives new ones over SSE (`/api/stream`), and pages older ones with `?beforeId=`
 
 ### Key Technologies
+
 - **API**: Hono (lightweight web framework), Bun runtime, SQLite (bun:sqlite)
 - **Dashboard**: React 19, Vite, TailwindCSS, shadcn/ui components
 - **Desktop**: Tauri (Rust-based desktop wrapper)
@@ -86,5 +88,6 @@ bun run test             # Run all tests
 - Lint with oxlint (`bun run lint`), including the vendored anti-slop rules in `tools/oxlint/anti-slop`; fallow gates commits and PRs (see AGENTS.md)
 
 <!-- fallow:agent-install v1 claude-import:start -->
+
 @AGENTS.md
 <!-- fallow:agent-install v1 claude-import:end -->

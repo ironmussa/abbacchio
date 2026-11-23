@@ -1,15 +1,3 @@
-import { useEffect, useState, useCallback, useMemo } from 'react'
-import { useTranslation } from 'react-i18next'
-import {
-  CommandDialog,
-  CommandEmpty,
-  CommandGroup,
-  CommandInput,
-  CommandItem,
-  CommandList,
-  CommandSeparator,
-  CommandShortcut,
-} from '@/components/ui/command'
 import {
   Plug,
   Pause,
@@ -30,51 +18,64 @@ import {
   Activity,
   Skull,
   Database,
-} from 'lucide-react'
-import type { LogLevelLabel } from '@/types'
+} from 'lucide-react';
+import { useEffect, useState, useCallback, useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
+
+import {
+  CommandDialog,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+  CommandSeparator,
+  CommandShortcut,
+} from '@/components/ui/command';
+import type { LogLevelLabel } from '@/types';
 
 interface Channel {
-  id: string
-  name: string
-  isConnected: boolean
-  isConnecting: boolean
+  id: string;
+  name: string;
+  isConnected: boolean;
+  isConnecting: boolean;
 }
 
 interface CommandPaletteActions {
-  togglePause: () => void
-  isPaused: boolean
-  toggleTheme: () => void
-  isDark: boolean
-  switchLanguage: (lang: 'en' | 'es') => void
-  currentLanguage: string
-  clearFilters: () => void
-  hasActiveFilters: boolean
-  filterByLevel: (level: LogLevelLabel) => void
-  copyChannelLink: () => void
-  hasActiveChannel: boolean
-  focusSearch: () => void
-  toggleSidebar: () => void
-  isSidebarOpen: boolean
-  clearLogs: () => void
-  showDatabaseStats: () => void
+  togglePause: () => void;
+  isPaused: boolean;
+  toggleTheme: () => void;
+  isDark: boolean;
+  switchLanguage: (lang: 'en' | 'es') => void;
+  currentLanguage: string;
+  clearFilters: () => void;
+  hasActiveFilters: boolean;
+  filterByLevel: (level: LogLevelLabel) => void;
+  copyChannelLink: () => void;
+  hasActiveChannel: boolean;
+  focusSearch: () => void;
+  toggleSidebar: () => void;
+  isSidebarOpen: boolean;
+  clearLogs: () => void;
+  showDatabaseStats: () => void;
 }
 
 interface PaletteCommand {
-  id: string
-  label: string
-  icon: typeof Info
-  onSelect: () => void
-  keywords: string[]
-  shortcut?: string
-  disabled?: boolean
-  isActive?: boolean
+  id: string;
+  label: string;
+  icon: typeof Info;
+  onSelect: () => void;
+  keywords: string[];
+  shortcut?: string;
+  disabled?: boolean;
+  isActive?: boolean;
 }
 
 interface CommandPaletteProps {
-  channels: Channel[]
-  activeChannelId: string | null
-  onSelectChannel: (channelId: string) => void
-  actions: CommandPaletteActions
+  channels: Channel[];
+  activeChannelId: string | null;
+  onSelectChannel: (channelId: string) => void;
+  actions: CommandPaletteActions;
 }
 
 const LEVEL_ICONS: Record<LogLevelLabel, typeof Info> = {
@@ -84,7 +85,7 @@ const LEVEL_ICONS: Record<LogLevelLabel, typeof Info> = {
   warn: AlertTriangle,
   error: AlertCircle,
   fatal: Skull,
-}
+};
 
 function PaletteCommandItem({ cmd }: { cmd: PaletteCommand }) {
   return (
@@ -95,12 +96,12 @@ function PaletteCommandItem({ cmd }: { cmd: PaletteCommand }) {
       disabled={cmd.disabled}
       className="flex items-center gap-2"
     >
-      <cmd.icon className="w-4 h-4 text-muted-foreground" />
+      <cmd.icon className="h-4 w-4 text-muted-foreground" />
       <span>{cmd.label}</span>
       {cmd.shortcut && <CommandShortcut>{cmd.shortcut}</CommandShortcut>}
       {cmd.isActive && <span className="ml-auto text-xs text-primary">*</span>}
     </CommandItem>
-  )
+  );
 }
 
 export function CommandPalette({
@@ -109,37 +110,37 @@ export function CommandPalette({
   onSelectChannel,
   actions,
 }: CommandPaletteProps) {
-  const { t } = useTranslation('commands')
-  const [open, setOpen] = useState(false)
+  const { t } = useTranslation('commands');
+  const [open, setOpen] = useState(false);
 
   // Handle keyboard shortcut
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
       if (e.key === 'k' && (e.metaKey || e.ctrlKey)) {
-        e.preventDefault()
-        setOpen((open) => !open)
+        e.preventDefault();
+        setOpen((open) => !open);
       }
-    }
+    };
 
-    document.addEventListener('keydown', down)
+    document.addEventListener('keydown', down);
 
-    return () => document.removeEventListener('keydown', down)
-  }, [])
+    return () => document.removeEventListener('keydown', down);
+  }, []);
 
   const handleChannelSelect = useCallback(
     (value: string) => {
-      onSelectChannel(value)
-      setOpen(false)
+      onSelectChannel(value);
+      setOpen(false);
     },
-    [onSelectChannel]
-  )
+    [onSelectChannel],
+  );
 
   const handleAction = useCallback((callback: () => void) => {
     return () => {
-      callback()
-      setOpen(false)
-    }
-  }, [])
+      callback();
+      setOpen(false);
+    };
+  }, []);
 
   const commands = useMemo(() => {
     const actionCommands: PaletteCommand[] = [
@@ -167,7 +168,7 @@ export function CommandPalette({
         keywords: ['clear', 'delete', 'remove', 'logs', 'limpiar', 'borrar'],
         disabled: !actions.hasActiveChannel,
       },
-    ]
+    ];
 
     const filterCommands: PaletteCommand[] = [
       {
@@ -185,7 +186,7 @@ export function CommandPalette({
         onSelect: handleAction(() => actions.filterByLevel(level)),
         keywords: ['filter', 'level', level, 'filtrar', 'nivel'],
       })),
-    ]
+    ];
 
     const settingsCommands: PaletteCommand[] = [
       {
@@ -223,12 +224,21 @@ export function CommandPalette({
         label: t('settings.databaseStats'),
         icon: Database,
         onSelect: handleAction(actions.showDatabaseStats),
-        keywords: ['database', 'stats', 'storage', 'size', 'sqlite', 'base de datos', 'estadisticas', 'almacenamiento'],
+        keywords: [
+          'database',
+          'stats',
+          'storage',
+          'size',
+          'sqlite',
+          'base de datos',
+          'estadisticas',
+          'almacenamiento',
+        ],
       },
-    ]
+    ];
 
-    return { actionCommands, filterCommands, settingsCommands }
-  }, [actions, t, handleAction])
+    return { actionCommands, filterCommands, settingsCommands };
+  }, [actions, t, handleAction]);
 
   return (
     <CommandDialog open={open} onOpenChange={setOpen}>
@@ -246,10 +256,10 @@ export function CommandPalette({
               onSelect={() => handleChannelSelect(channel.id)}
               className="flex items-center gap-2"
             >
-              <Plug className="w-4 h-4 text-muted-foreground" />
+              <Plug className="h-4 w-4 text-muted-foreground" />
               <span>{channel.name}</span>
               <span
-                className={`ml-1 w-2 h-2 rounded-full ${
+                className={`ml-1 h-2 w-2 rounded-full ${
                   channel.isConnected
                     ? 'bg-green-500'
                     : channel.isConnecting
@@ -269,7 +279,7 @@ export function CommandPalette({
               onSelect={handleAction(actions.copyChannelLink)}
               className="flex items-center gap-2"
             >
-              <Link className="w-4 h-4 text-muted-foreground" />
+              <Link className="h-4 w-4 text-muted-foreground" />
               <span>{t('channels.copyLink')}</span>
             </CommandItem>
           )}
@@ -279,23 +289,29 @@ export function CommandPalette({
 
         {/* Actions Group */}
         <CommandGroup heading={t('groups.actions')}>
-          {commands.actionCommands.map((cmd) => <PaletteCommandItem key={cmd.id} cmd={cmd} />)}
+          {commands.actionCommands.map((cmd) => (
+            <PaletteCommandItem key={cmd.id} cmd={cmd} />
+          ))}
         </CommandGroup>
 
         <CommandSeparator />
 
         {/* Filters Group */}
         <CommandGroup heading={t('groups.filters')}>
-          {commands.filterCommands.map((cmd) => <PaletteCommandItem key={cmd.id} cmd={cmd} />)}
+          {commands.filterCommands.map((cmd) => (
+            <PaletteCommandItem key={cmd.id} cmd={cmd} />
+          ))}
         </CommandGroup>
 
         <CommandSeparator />
 
         {/* Settings Group */}
         <CommandGroup heading={t('groups.settings')}>
-          {commands.settingsCommands.map((cmd) => <PaletteCommandItem key={cmd.id} cmd={cmd} />)}
+          {commands.settingsCommands.map((cmd) => (
+            <PaletteCommandItem key={cmd.id} cmd={cmd} />
+          ))}
         </CommandGroup>
       </CommandList>
     </CommandDialog>
-  )
+  );
 }

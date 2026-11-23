@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'bun:test';
+
 import {
   buildNewerLogsParams,
   buildOlderLogsParams,
@@ -12,11 +13,21 @@ import {
 import { appendLogs } from '../src/lib/log-window';
 import type { JsonObject, LogEntry, LogLevelLabel } from '../src/types';
 
-const log = (id: number, levelLabel: LogLevelLabel = 'info', namespace?: string): LogEntry =>
-  ({ id: String(id), level: 30, levelLabel, time: id, msg: `m${id}`, channel: 'c', data: {}, namespace });
+const log = (id: number, levelLabel: LogLevelLabel = 'info', namespace?: string): LogEntry => ({
+  id: String(id),
+  level: 30,
+  levelLabel,
+  time: id,
+  msg: `m${id}`,
+  channel: 'c',
+  data: {},
+  namespace,
+});
 
 const ids = (logs: LogEntry[]) => logs.map((l) => Number(l.id));
-const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => log(from + i));
+
+const range = (from: number, to: number) =>
+  Array.from({ length: to - from + 1 }, (_, i) => log(from + i));
 
 /** A fetch stand-in that records the requested URLs and answers with one canned response */
 function fakeFetch(body: JsonObject | string, status = 200) {
@@ -32,12 +43,25 @@ function fakeFetch(body: JsonObject | string, status = 200) {
 }
 
 const pageBody = (logs: LogEntry[], extra: JsonObject = {}): JsonObject => ({
-  logs: logs.map((l) => ({ id: l.id, level: l.level, levelLabel: l.levelLabel, time: l.time, msg: l.msg, channel: l.channel, data: l.data })),
+  logs: logs.map((l) => ({
+    id: l.id,
+    level: l.level,
+    levelLabel: l.levelLabel,
+    time: l.time,
+    msg: l.msg,
+    channel: l.channel,
+    data: l.data,
+  })),
   ...extra,
 });
 
 describe('planLogsFetch', () => {
-  const gate = { isInitialLoad: false, initialLoadDone: true, lastLogId: null, fetchInFlight: false };
+  const gate = {
+    isInitialLoad: false,
+    initialLoadDone: true,
+    lastLogId: null,
+    fetchInFlight: false,
+  };
 
   it('runs a full fetch for the initial load of a fresh channel', () => {
     expect(planLogsFetch({ ...gate, isInitialLoad: true, initialLoadDone: false })).toBe('full');
@@ -70,24 +94,41 @@ describe('buildNewerLogsParams', () => {
   });
 
   it('applies non-empty server filters and ignores empty ones', () => {
-    const params = buildNewerLogsParams('c', '7', { levels: ['error', 'warn'], namespaces: ['db'] });
+    const params = buildNewerLogsParams('c', '7', {
+      levels: ['error', 'warn'],
+      namespaces: ['db'],
+    });
+
     expect(params.toString()).toBe('channel=c&afterId=7&levels=error%2Cwarn&namespaces=db');
-    expect(buildNewerLogsParams('c', null, { levels: [], namespaces: [] }).toString()).toBe('channel=c');
-    expect(buildNewerLogsParams('c', null, { namespaces: ['a', 'b'] }).get('namespaces')).toBe('a,b');
+    expect(buildNewerLogsParams('c', null, { levels: [], namespaces: [] }).toString()).toBe(
+      'channel=c',
+    );
+    expect(buildNewerLogsParams('c', null, { namespaces: ['a', 'b'] }).get('namespaces')).toBe(
+      'a,b',
+    );
   });
 });
 
 describe('buildOlderLogsParams', () => {
   it('requests a 500-row page before the oldest held id, with filters', () => {
-    expect(buildOlderLogsParams('c', '100', undefined).toString()).toBe('channel=c&beforeId=100&limit=500');
-    expect(buildOlderLogsParams('c', '100', { levels: ['error'] }).toString()).toBe('channel=c&beforeId=100&limit=500&levels=error');
+    expect(buildOlderLogsParams('c', '100', undefined).toString()).toBe(
+      'channel=c&beforeId=100&limit=500',
+    );
+    expect(buildOlderLogsParams('c', '100', { levels: ['error'] }).toString()).toBe(
+      'channel=c&beforeId=100&limit=500&levels=error',
+    );
   });
 });
 
 describe('fetchLogsPage', () => {
   it('GETs /api/logs with the query and returns the parsed page', async () => {
     const { urls, fetchFn } = fakeFetch(pageBody(range(1, 2), { total: 10 }));
-    const page = await fetchLogsPage(fetchFn, buildNewerLogsParams('c', null, { levels: ['info'] }));
+
+    const page = await fetchLogsPage(
+      fetchFn,
+      buildNewerLogsParams('c', null, { levels: ['info'] }),
+    );
+
     expect(urls).toEqual(['/api/logs?channel=c&levels=info']);
     expect(page && ids(page.logs)).toEqual([1, 2]);
     expect(page?.total).toBe(10);
@@ -96,12 +137,18 @@ describe('fetchLogsPage', () => {
 
   it('passes hasMore through for backward pages', async () => {
     const { fetchFn } = fakeFetch(pageBody(range(1, 2), { hasMore: true }));
-    expect((await fetchLogsPage(fetchFn, buildOlderLogsParams('c', '3', undefined)))?.hasMore).toBe(true);
+    expect((await fetchLogsPage(fetchFn, buildOlderLogsParams('c', '3', undefined)))?.hasMore).toBe(
+      true,
+    );
   });
 
   it('defaults a body without logs to an empty page', async () => {
     const { fetchFn } = fakeFetch({});
-    expect(await fetchLogsPage(fetchFn, new URLSearchParams())).toEqual({ logs: [], total: undefined, hasMore: false });
+    expect(await fetchLogsPage(fetchFn, new URLSearchParams())).toEqual({
+      logs: [],
+      total: undefined,
+      hasMore: false,
+    });
   });
 
   it('returns null for a non-OK response so the caller keeps its state', async () => {
@@ -167,8 +214,12 @@ describe('serverFiltersKey', () => {
   it('is empty without filters and ignores selection order', () => {
     expect(serverFiltersKey(undefined)).toBe('');
     expect(serverFiltersKey({})).toBe('|');
-    expect(serverFiltersKey({ levels: ['warn', 'error'], namespaces: ['b', 'a'] })).toBe(serverFiltersKey({ levels: ['error', 'warn'], namespaces: ['a', 'b'] }));
-    expect(serverFiltersKey({ levels: ['error'] })).not.toBe(serverFiltersKey({ namespaces: ['error'] }));
+    expect(serverFiltersKey({ levels: ['warn', 'error'], namespaces: ['b', 'a'] })).toBe(
+      serverFiltersKey({ levels: ['error', 'warn'], namespaces: ['a', 'b'] }),
+    );
+    expect(serverFiltersKey({ levels: ['error'] })).not.toBe(
+      serverFiltersKey({ namespaces: ['error'] }),
+    );
   });
 });
 
@@ -181,7 +232,11 @@ describe('reconnectDelay', () => {
 describe('paging walk-through', () => {
   it('initial load, SSE delivery, reconnect backfill, then older pages', async () => {
     // Initial load: newest page, merged with a log that streamed in meanwhile
-    const initial = await fetchLogsPage(fakeFetch(pageBody(range(11, 20), { total: 25 })).fetchFn, buildNewerLogsParams('c', null, undefined));
+    const initial = await fetchLogsPage(
+      fakeFetch(pageBody(range(11, 20), { total: 25 })).fetchFn,
+      buildNewerLogsParams('c', null, undefined),
+    );
+
     let held = appendLogs(initial?.logs ?? [], [log(21)]).logs;
     expect(ids(held)).toEqual(ids(range(11, 21)));
 
@@ -190,7 +245,14 @@ describe('paging walk-through', () => {
 
     // Reconnect: backfill everything after the newest log held
     const lastId = held[held.length - 1].id;
-    expect(planLogsFetch({ isInitialLoad: false, initialLoadDone: true, lastLogId: lastId, fetchInFlight: false })).toBe('incremental');
+    expect(
+      planLogsFetch({
+        isInitialLoad: false,
+        initialLoadDone: true,
+        lastLogId: lastId,
+        fetchInFlight: false,
+      }),
+    ).toBe('incremental');
     const backfill = fakeFetch(pageBody([log(22), log(23)]));
     const gap = await fetchLogsPage(backfill.fetchFn, buildNewerLogsParams('c', lastId, undefined));
     expect(backfill.urls).toEqual(['/api/logs?channel=c&afterId=22']);
@@ -199,7 +261,12 @@ describe('paging walk-through', () => {
 
     // Load older from the oldest id held until the server says there is no more
     const older = fakeFetch(pageBody(range(6, 11), { hasMore: false }));
-    const page = await fetchLogsPage(older.fetchFn, buildOlderLogsParams('c', held[0].id, undefined));
+
+    const page = await fetchLogsPage(
+      older.fetchFn,
+      buildOlderLogsParams('c', held[0].id, undefined),
+    );
+
     expect(older.urls).toEqual(['/api/logs?channel=c&beforeId=11&limit=500']);
     held = prependOlderLogs(held, page?.logs ?? []);
     expect(ids(held)).toEqual(ids(range(6, 23)));

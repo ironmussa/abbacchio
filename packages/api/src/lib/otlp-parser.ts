@@ -5,68 +5,71 @@ import type { Attributes, IncomingLog, MetricDataPoint, TraceSpan } from '../typ
 // https://opentelemetry.io/docs/specs/otlp/#json-protobuf-encoding
 
 export interface OTLPResource {
-    attributes?: OTLPKeyValue[];
+  attributes?: OTLPKeyValue[];
 }
 
 export interface OTLPKeyValue {
-    key: string;
-    value: {
-        stringValue?: string;
-        intValue?: number | string;
-        doubleValue?: number;
-        boolValue?: boolean;
-    };
+  key: string;
+  value: {
+    stringValue?: string;
+    intValue?: number | string;
+    doubleValue?: number;
+    boolValue?: boolean;
+  };
 }
 
 export interface OTLPExportLogsServiceRequest {
-    resourceLogs?: {
-        resource?: OTLPResource;
-        scopeLogs?: {
-            logRecords?: any[];
-        }[];
+  resourceLogs?: {
+    resource?: OTLPResource;
+    scopeLogs?: {
+      logRecords?: any[];
     }[];
+  }[];
 }
 
 export interface OTLPExportMetricsServiceRequest {
-    resourceMetrics?: {
-        resource?: OTLPResource;
-        scopeMetrics?: {
-            metrics?: any[];
-        }[];
+  resourceMetrics?: {
+    resource?: OTLPResource;
+    scopeMetrics?: {
+      metrics?: any[];
     }[];
+  }[];
 }
 
 export interface OTLPExportTraceServiceRequest {
-    resourceSpans?: {
-        resource?: OTLPResource;
-        scopeSpans?: {
-            spans?: any[];
-        }[];
+  resourceSpans?: {
+    resource?: OTLPResource;
+    scopeSpans?: {
+      spans?: any[];
     }[];
+  }[];
 }
 
 /**
  * Extract channel from OTLP Resource attributes (service.name)
  * Fallbacks to a default if not found.
  */
-function getChannelFromResource(resource: OTLPResource | undefined, defaultChannel: string): string {
-    if (!resource || !Array.isArray(resource.attributes)) {
-        return defaultChannel;
-    }
-
-    const serviceNameAttr = resource.attributes.find((attr) => attr.key === 'service.name');
-
-    if (serviceNameAttr && serviceNameAttr.value && serviceNameAttr.value.stringValue) {
-        return serviceNameAttr.value.stringValue;
-    }
-
+function getChannelFromResource(
+  resource: OTLPResource | undefined,
+  defaultChannel: string,
+): string {
+  if (!resource || !Array.isArray(resource.attributes)) {
     return defaultChannel;
+  }
+
+  const serviceNameAttr = resource.attributes.find((attr) => attr.key === 'service.name');
+
+  if (serviceNameAttr && serviceNameAttr.value && serviceNameAttr.value.stringValue) {
+    return serviceNameAttr.value.stringValue;
+  }
+
+  return defaultChannel;
 }
 
 /** Emitter identity carried by OTLP Resource attributes. */
 interface ResourceIdentity {
-    source?: string;
-    instanceId?: string;
+  source?: string;
+  instanceId?: string;
 }
 
 /**
@@ -76,20 +79,20 @@ interface ResourceIdentity {
  * and are applied later by the handler via stampIdentity().
  */
 function getIdentityFromResource(resource: OTLPResource | undefined): ResourceIdentity {
-    if (!resource || !Array.isArray(resource.attributes)) return {};
-    let source: string | undefined;
-    let instanceId: string | undefined;
+  if (!resource || !Array.isArray(resource.attributes)) return {};
+  let source: string | undefined;
+  let instanceId: string | undefined;
 
-    for (const attr of resource.attributes) {
-        const val = attr.value?.stringValue;
+  for (const attr of resource.attributes) {
+    const val = attr.value?.stringValue;
 
-        if (!val) continue;
+    if (!val) continue;
 
-        if (attr.key === 'service.instance.id') instanceId = val;
-        else if (attr.key === 'service.source') source = val;
-    }
+    if (attr.key === 'service.instance.id') instanceId = val;
+    else if (attr.key === 'service.source') source = val;
+  }
 
-    return { source, instanceId };
+  return { source, instanceId };
 }
 
 /**
@@ -140,22 +143,22 @@ function withResourceAttributes(attributes: AttributeMap, resourceAttributes: At
  * Convert OTLP KeyValue array to a simple Record map
  */
 function parseAttributes(attributes?: OTLPKeyValue[]): Attributes {
-    const result: Attributes = {};
+  const result: Attributes = {};
 
-    if (!Array.isArray(attributes)) return result;
+  if (!Array.isArray(attributes)) return result;
 
-    for (const attr of attributes) {
-        const val = attr.value;
+  for (const attr of attributes) {
+    const val = attr.value;
 
-        if (!val) continue;
+    if (!val) continue;
 
-        if (val.stringValue !== undefined) result[attr.key] = val.stringValue;
-        else if (val.intValue !== undefined) result[attr.key] = Number(val.intValue);
-        else if (val.doubleValue !== undefined) result[attr.key] = val.doubleValue;
-        else if (val.boolValue !== undefined) result[attr.key] = val.boolValue;
-    }
+    if (val.stringValue !== undefined) result[attr.key] = val.stringValue;
+    else if (val.intValue !== undefined) result[attr.key] = Number(val.intValue);
+    else if (val.doubleValue !== undefined) result[attr.key] = val.doubleValue;
+    else if (val.boolValue !== undefined) result[attr.key] = val.boolValue;
+  }
 
-    return result;
+  return result;
 }
 
 /**
@@ -163,101 +166,104 @@ function parseAttributes(attributes?: OTLPKeyValue[]): Attributes {
  * resource they belong to. Skips any level that is missing or not an array.
  */
 function* recordsByResource<R extends { resource?: OTLPResource }, S, T>(
-    resources: R[] | undefined,
-    scopesOf: (resource: R) => S[] | undefined,
-    recordsOf: (scope: S) => T[] | undefined,
+  resources: R[] | undefined,
+  scopesOf: (resource: R) => S[] | undefined,
+  recordsOf: (scope: S) => T[] | undefined,
 ): Generator<[OTLPResource | undefined, T[]]> {
-    if (!Array.isArray(resources)) return;
+  if (!Array.isArray(resources)) return;
 
-    for (const resource of resources) {
-        const scopes = scopesOf(resource);
+  for (const resource of resources) {
+    const scopes = scopesOf(resource);
 
-        if (!Array.isArray(scopes)) continue;
+    if (!Array.isArray(scopes)) continue;
 
-        for (const scope of scopes) {
-            const records = recordsOf(scope);
+    for (const scope of scopes) {
+      const records = recordsOf(scope);
 
-            if (Array.isArray(records)) yield [resource.resource, records];
-        }
+      if (Array.isArray(records)) yield [resource.resource, records];
     }
+  }
 }
 
 /**
  * Maps OTLP severity number to Pino level number
  */
 function severityNumberToPinoLevel(severityNumber?: number): number {
-    if (!severityNumber) return 30; // Default info
+  if (!severityNumber) return 30; // Default info
 
-    // OTel SeverityNumber:
-    // 1-4: TRACE -> Pino 10
-    // 5-8: DEBUG -> Pino 20
-    // 9-12: INFO -> Pino 30
-    // 13-16: WARN -> Pino 40
-    // 17-20: ERROR -> Pino 50
-    // 21-24: FATAL -> Pino 60
-    if (severityNumber <= 4) return 10;
+  // OTel SeverityNumber:
+  // 1-4: TRACE -> Pino 10
+  // 5-8: DEBUG -> Pino 20
+  // 9-12: INFO -> Pino 30
+  // 13-16: WARN -> Pino 40
+  // 17-20: ERROR -> Pino 50
+  // 21-24: FATAL -> Pino 60
+  if (severityNumber <= 4) return 10;
 
-    if (severityNumber <= 8) return 20;
+  if (severityNumber <= 8) return 20;
 
-    if (severityNumber <= 12) return 30;
+  if (severityNumber <= 12) return 30;
 
-    if (severityNumber <= 16) return 40;
+  if (severityNumber <= 16) return 40;
 
-    if (severityNumber <= 20) return 50;
+  if (severityNumber <= 20) return 50;
 
-    return 60;
+  return 60;
 }
 
 /**
  * Parse OTLP JSON logs request into Abbacchio IncomingLog[]
  */
-export function parseOtlpLogs(request: OTLPExportLogsServiceRequest, defaultChannel: string): IncomingLog[] {
-    const incomingLogs: IncomingLog[] = [];
+export function parseOtlpLogs(
+  request: OTLPExportLogsServiceRequest,
+  defaultChannel: string,
+): IncomingLog[] {
+  const incomingLogs: IncomingLog[] = [];
 
-    const scopes = recordsByResource(
-        request.resourceLogs,
-        (resourceLog) => resourceLog.scopeLogs,
-        (scopeLog) => scopeLog.logRecords,
-    );
+  const scopes = recordsByResource(
+    request.resourceLogs,
+    (resourceLog) => resourceLog.scopeLogs,
+    (scopeLog) => scopeLog.logRecords,
+  );
 
-    for (const [resource, logRecords] of scopes) {
-        const channel = getChannelFromResource(resource, defaultChannel);
-        const identity = getIdentityFromResource(resource);
+  for (const [resource, logRecords] of scopes) {
+    const channel = getChannelFromResource(resource, defaultChannel);
+    const identity = getIdentityFromResource(resource);
 
-        for (const logRecord of logRecords) {
-            const timeUnixNano = logRecord.timeUnixNano || logRecord.observedTimeUnixNano;
-            const time = timeUnixNano ? Math.floor(Number(timeUnixNano) / 1_000_000) : Date.now();
+    for (const logRecord of logRecords) {
+      const timeUnixNano = logRecord.timeUnixNano || logRecord.observedTimeUnixNano;
+      const time = timeUnixNano ? Math.floor(Number(timeUnixNano) / 1_000_000) : Date.now();
 
-            const attributes = parseAttributes(logRecord.attributes);
-            const msg = logRecord.body?.stringValue || '';
+      const attributes = parseAttributes(logRecord.attributes);
+      const msg = logRecord.body?.stringValue || '';
 
-            const incoming: IncomingLog = {
-                time,
-                level: severityNumberToPinoLevel(logRecord.severityNumber),
-                msg,
-                channel: channel,
-                traceId: logRecord.traceId,
-                spanId: logRecord.spanId,
-                source: identity.source,
-                instanceId: identity.instanceId,
-                ...attributes, // Dump attributes at root
-            };
+      const incoming: IncomingLog = {
+        time,
+        level: severityNumberToPinoLevel(logRecord.severityNumber),
+        msg,
+        channel: channel,
+        traceId: logRecord.traceId,
+        spanId: logRecord.spanId,
+        source: identity.source,
+        instanceId: identity.instanceId,
+        ...attributes, // Dump attributes at root
+      };
 
-            incomingLogs.push(incoming);
-        }
+      incomingLogs.push(incoming);
     }
+  }
 
-    return incomingLogs;
+  return incomingLogs;
 }
 
 /** The data points of a sum, gauge or histogram, or none if absent. */
 function dataPointsOf(series: { dataPoints?: unknown } | undefined): any[] {
-    return Array.isArray(series?.dataPoints) ? series.dataPoints : [];
+  return Array.isArray(series?.dataPoints) ? series.dataPoints : [];
 }
 
 /** Value of a sum or gauge data point, which carries either asDouble or asInt. */
 function numberValue(dp: any): number {
-    return dp.asDouble !== undefined ? dp.asDouble : Number(dp.asInt || 0);
+  return dp.asDouble !== undefined ? dp.asDouble : Number(dp.asInt || 0);
 }
 
 /**
@@ -265,104 +271,115 @@ function numberValue(dp: any): number {
  * histogram point.
  */
 function metricDataPoints(metric: any, channel: string): MetricDataPoint[] {
-    const { name, description, unit } = metric;
-    const dataPoints: MetricDataPoint[] = [];
+  const { name, description, unit } = metric;
+  const dataPoints: MetricDataPoint[] = [];
 
-    // Sum (Counter) and Gauge
-    for (const [type, series] of [['Sum', metric.sum], ['Gauge', metric.gauge]] as const) {
-        for (const dp of dataPointsOf(series)) {
-            dataPoints.push({
-                name,
-                description,
-                unit,
-                type,
-                channel,
-                timeUnixNano: Number(dp.timeUnixNano),
-                value: numberValue(dp),
-                attributes: parseAttributes(dp.attributes),
-            });
-        }
+  // Sum (Counter) and Gauge
+  for (const [type, series] of [
+    ['Sum', metric.sum],
+    ['Gauge', metric.gauge],
+  ] as const) {
+    for (const dp of dataPointsOf(series)) {
+      dataPoints.push({
+        name,
+        description,
+        unit,
+        type,
+        channel,
+        timeUnixNano: Number(dp.timeUnixNano),
+        value: numberValue(dp),
+        attributes: parseAttributes(dp.attributes),
+      });
     }
+  }
 
-    // Histogram
-    for (const dp of dataPointsOf(metric.histogram)) {
-        dataPoints.push({
-            name,
-            description,
-            unit,
-            type: 'Histogram',
-            channel,
-            timeUnixNano: Number(dp.timeUnixNano),
-            value: dp.sum !== undefined ? dp.sum : 0,
-            count: dp.count !== undefined ? Number(dp.count) : 0,
-            bucketCounts: Array.isArray(dp.bucketCounts) ? dp.bucketCounts.map(Number) : undefined,
-            explicitBounds: Array.isArray(dp.explicitBounds) ? dp.explicitBounds.map(Number) : undefined,
-            attributes: parseAttributes(dp.attributes),
-        });
-    }
+  // Histogram
+  for (const dp of dataPointsOf(metric.histogram)) {
+    dataPoints.push({
+      name,
+      description,
+      unit,
+      type: 'Histogram',
+      channel,
+      timeUnixNano: Number(dp.timeUnixNano),
+      value: dp.sum !== undefined ? dp.sum : 0,
+      count: dp.count !== undefined ? Number(dp.count) : 0,
+      bucketCounts: Array.isArray(dp.bucketCounts) ? dp.bucketCounts.map(Number) : undefined,
+      explicitBounds: Array.isArray(dp.explicitBounds) ? dp.explicitBounds.map(Number) : undefined,
+      attributes: parseAttributes(dp.attributes),
+    });
+  }
 
-    return dataPoints;
+  return dataPoints;
 }
 
 /**
  * Parse OTLP JSON metrics request into Abbacchio MetricDataPoint[]
  */
-export function parseOtlpMetrics(request: OTLPExportMetricsServiceRequest, defaultChannel: string): MetricDataPoint[] {
-    const dataPoints: MetricDataPoint[] = [];
+export function parseOtlpMetrics(
+  request: OTLPExportMetricsServiceRequest,
+  defaultChannel: string,
+): MetricDataPoint[] {
+  const dataPoints: MetricDataPoint[] = [];
 
-    const scopes = recordsByResource(
-        request.resourceMetrics,
-        (resourceMetric) => resourceMetric.scopeMetrics,
-        (scopeMetric) => scopeMetric.metrics,
-    );
+  const scopes = recordsByResource(
+    request.resourceMetrics,
+    (resourceMetric) => resourceMetric.scopeMetrics,
+    (scopeMetric) => scopeMetric.metrics,
+  );
 
-    for (const [resource, metrics] of scopes) {
-        const channel = getChannelFromResource(resource, defaultChannel);
+  for (const [resource, metrics] of scopes) {
+    const channel = getChannelFromResource(resource, defaultChannel);
 
-        for (const metric of metrics) {
-            dataPoints.push(...metricDataPoints(metric, channel));
-        }
+    for (const metric of metrics) {
+      dataPoints.push(...metricDataPoints(metric, channel));
     }
+  }
 
-    return dataPoints;
+  return dataPoints;
 }
 
 /**
  * Parse OTLP JSON trace request into Abbacchio TraceSpan[]
  */
-export function parseOtlpTraces(request: OTLPExportTraceServiceRequest, defaultChannel: string): TraceSpan[] {
-    const spans: TraceSpan[] = [];
+export function parseOtlpTraces(
+  request: OTLPExportTraceServiceRequest,
+  defaultChannel: string,
+): TraceSpan[] {
+  const spans: TraceSpan[] = [];
 
-    const scopes = recordsByResource(
-        request.resourceSpans,
-        (resourceSpan) => resourceSpan.scopeSpans,
-        (scopeSpan) => scopeSpan.spans,
-    );
+  const scopes = recordsByResource(
+    request.resourceSpans,
+    (resourceSpan) => resourceSpan.scopeSpans,
+    (scopeSpan) => scopeSpan.spans,
+  );
 
-    for (const [resource, scopeSpans] of scopes) {
-        const channel = getChannelFromResource(resource, defaultChannel);
+  for (const [resource, scopeSpans] of scopes) {
+    const channel = getChannelFromResource(resource, defaultChannel);
 
-        for (const span of scopeSpans) {
-            // OTLP nanosecond timestamps can be 19+ digits, exceeding JS Number.MAX_SAFE_INTEGER.
-            // Convert to milliseconds using BigInt for precision.
-            const startNano = BigInt(span.startTimeUnixNano || '0');
-            const endNano = BigInt(span.endTimeUnixNano || '0');
-            spans.push({
-                traceId: span.traceId,
-                spanId: span.spanId,
-                parentSpanId: span.parentSpanId,
-                name: span.name,
-                startTimeMs: Number(startNano / 1_000_000n),
-                endTimeMs: Number(endNano / 1_000_000n),
-                channel,
-                attributes: parseAttributes(span.attributes),
-                status: span.status ? {
-                    code: span.status.code,
-                    message: span.status.message,
-                } : undefined
-            });
-        }
+    for (const span of scopeSpans) {
+      // OTLP nanosecond timestamps can be 19+ digits, exceeding JS Number.MAX_SAFE_INTEGER.
+      // Convert to milliseconds using BigInt for precision.
+      const startNano = BigInt(span.startTimeUnixNano || '0');
+      const endNano = BigInt(span.endTimeUnixNano || '0');
+      spans.push({
+        traceId: span.traceId,
+        spanId: span.spanId,
+        parentSpanId: span.parentSpanId,
+        name: span.name,
+        startTimeMs: Number(startNano / 1_000_000n),
+        endTimeMs: Number(endNano / 1_000_000n),
+        channel,
+        attributes: parseAttributes(span.attributes),
+        status: span.status
+          ? {
+              code: span.status.code,
+              message: span.status.message,
+            }
+          : undefined,
+      });
     }
+  }
 
-    return spans;
+  return spans;
 }

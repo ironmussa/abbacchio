@@ -17,11 +17,13 @@ API_KEY=your-secure-random-key
 ```
 
 In production (`NODE_ENV=production`), the API will:
+
 - Require `API_KEY` to be set
 - Reject all requests without valid authentication
 - Return 503 if `API_KEY` is not configured
 
 **Sending the API key:**
+
 - Header: `X-API-KEY: your-key`
 - Query param: `?apiKey=your-key`
 
@@ -67,6 +69,7 @@ TRUST_PROXY=true
 ```
 
 Without `TRUST_PROXY=true`:
+
 - Rate limiting uses a hash-based client identifier
 - Connection limits use a generic identifier
 - IP-based features may be less effective
@@ -92,11 +95,12 @@ If your use case strictly requires analytical querying via the API in production
 ENABLE_SQL_ENDPOINT=true
 ```
 
-*Note: Even when enabled, the endpoint restricts queries to `SELECT` and `WITH` statements and attempts to block destructive keywords, but you should still ensure this endpoint is well-protected by authentication.*
+_Note: Even when enabled, the endpoint restricts queries to `SELECT` and `WITH` statements and attempts to block destructive keywords, but you should still ensure this endpoint is well-protected by authentication._
 
 ## Production Deployment Checklist
 
 1. **Set required environment variables:**
+
    ```bash
    NODE_ENV=production
    API_KEY=<generate-secure-random-key>
@@ -108,6 +112,7 @@ ENABLE_SQL_ENDPOINT=true
    - Set `TRUST_PROXY=true` if using a reverse proxy
 
 3. **Configure rate limits appropriately:**
+
    ```bash
    RATE_LIMIT_MAX=100              # Adjust based on expected traffic
    MAX_CONNECTIONS_PER_IP=5        # Lower for public deployments

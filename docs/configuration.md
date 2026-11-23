@@ -2,27 +2,25 @@
 
 ## Environment Variables
 
-| Variable               | Default          | Description |
-| ---------------------- | ---------------- | ----------- |
-| `PORT`                 | `4000`           | Server port |
-| `API_KEY`              | -                | Optional API key for authentication (enables `X-API-KEY` header auth) |
-| `CORS_ORIGIN`          | `*`              | CORS allowed origins (comma-separated for multiple) |
-| `MAX_LOGS_PER_CHANNEL` | `5000`           | Max logs retained **in the in-memory ring buffer** per channel. `0` = retain nothing (disk-only mode — see below). |
-| `MAX_CHANNELS`         | `10000`          | Max registered channels in memory, applied separately to the log, metric, and trace buffers (LRU eviction beyond this). |
-| `CHANNEL_TTL`          | `86400000` (24h) | A channel with no activity for this long is dropped from the in-memory buffer. Does **not** delete its persisted SQLite rows. |
-| `MAX_SSE_CONNECTIONS` | `200`            | Max concurrent `/api/stream` (SSE) connections. Further connections get `503` until one closes. |
+| Variable               | Default                | Description                                                                                                                                                                                    |
+| ---------------------- | ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PORT`                 | `4000`                 | Server port                                                                                                                                                                                    |
+| `API_KEY`              | -                      | Optional API key for authentication (enables `X-API-KEY` header auth)                                                                                                                          |
+| `CORS_ORIGIN`          | `*`                    | CORS allowed origins (comma-separated for multiple)                                                                                                                                            |
+| `MAX_LOGS_PER_CHANNEL` | `5000`                 | Max logs retained **in the in-memory ring buffer** per channel. `0` = retain nothing (disk-only mode — see below).                                                                             |
+| `MAX_CHANNELS`         | `10000`                | Max registered channels in memory, applied separately to the log, metric, and trace buffers (LRU eviction beyond this).                                                                        |
+| `CHANNEL_TTL`          | `86400000` (24h)       | A channel with no activity for this long is dropped from the in-memory buffer. Does **not** delete its persisted SQLite rows.                                                                  |
+| `MAX_SSE_CONNECTIONS`  | `200`                  | Max concurrent `/api/stream` (SSE) connections. Further connections get `503` until one closes.                                                                                                |
 | `SQLITE_PATH`          | `~/.abbacchio/logs.db` | Path to the SQLite database. The MCP server reads the same default, so leave it unset (or set it to the same value for both). Use `:memory:` for an ephemeral RAM database (wiped on restart). |
-| `SQLITE_MAX_LOGS`      | `100000`         | Max logs kept on disk. Older logs are pruned by rowid. `0` = unlimited. |
-| `SQLITE_TTL_MS`        | `0`              | Time-based retention in ms. If > 0, logs older than this are pruned. `0` = disabled (count-cap only). |
-| `SQLITE_EPHEMERAL`     | `false`          | If `true`, deletes the SQLite database file on startup. |
-| `SQLITE_CACHE_SIZE`    | `-64000` (64 MB) | SQLite page cache. Negative = KiB. Lower to reduce RAM footprint. |
-| `SQLITE_MMAP_SIZE`     | `268435456` (256 MB) | Memory-mapped I/O size in bytes. Set `0` to disable mmap and minimize RAM. |
-| `DASHBOARD_DIR`        | -                | Directory with a built dashboard to serve in production. Defaults to `dist/dashboard` in the published package, or `packages/dashboard/dist` in the monorepo. |
-| `ABBACCHIO_QUIET`      | `false`          | If `true`, skip the startup banner, the request log and the anonymous-access warning. `abbacchio sandbox` sets it. |
+| `SQLITE_MAX_LOGS`      | `100000`               | Max logs kept on disk. Older logs are pruned by rowid. `0` = unlimited.                                                                                                                        |
+| `SQLITE_TTL_MS`        | `0`                    | Time-based retention in ms. If > 0, logs older than this are pruned. `0` = disabled (count-cap only).                                                                                          |
+| `SQLITE_EPHEMERAL`     | `false`                | If `true`, deletes the SQLite database file on startup.                                                                                                                                        |
+| `SQLITE_CACHE_SIZE`    | `-64000` (64 MB)       | SQLite page cache. Negative = KiB. Lower to reduce RAM footprint.                                                                                                                              |
+| `SQLITE_MMAP_SIZE`     | `268435456` (256 MB)   | Memory-mapped I/O size in bytes. Set `0` to disable mmap and minimize RAM.                                                                                                                     |
 
 ## Storage & Retention — design decisions
 
-Abbacchio uses **dual storage**: every ingested log is written to *both* an
+Abbacchio uses **dual storage**: every ingested log is written to _both_ an
 in-memory ring buffer and SQLite, in the same request (`logs.handlers.ts`).
 These two layers serve different jobs.
 
@@ -57,12 +55,12 @@ the file stays at its high-water mark. To make retention actually return disk
 to the OS, the database is opened with `PRAGMA auto_vacuum = INCREMENTAL` (set
 before table creation, with a one-time `VACUUM` to convert pre-existing DBs),
 and each prune pass runs `PRAGMA incremental_vacuum`. This keeps `logs.db`
-tracking *average* volume rather than *peak*.
+tracking _average_ volume rather than _peak_.
 
 ### "Disk-only" mode
 
 To make disk the single source of truth and hold ~nothing in RAM, set
-`MAX_LOGS_PER_CHANNEL=0`. The buffer then drops every log immediately *after*
+`MAX_LOGS_PER_CHANNEL=0`. The buffer then drops every log immediately _after_
 emitting its event, so:
 
 - Real-time SSE streaming still works (events still fire).

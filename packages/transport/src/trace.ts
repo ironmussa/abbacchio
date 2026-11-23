@@ -13,7 +13,9 @@ function randomHex(bytes: number): string {
   let out = '';
 
   for (let i = 0; i < bytes; i++) {
-    out += Math.floor(Math.random() * 256).toString(16).padStart(2, '0');
+    out += Math.floor(Math.random() * 256)
+      .toString(16)
+      .padStart(2, '0');
   }
 
   return out;
@@ -42,7 +44,7 @@ function monotonicNanos(): bigint {
 export async function traceWithMemory<T>(
   client: AbbacchioClient,
   options: string | TraceOptions,
-  operation: () => Promise<T> | T
+  operation: () => Promise<T> | T,
 ): Promise<T> {
   const opts: TraceOptions = isString(options) ? { name: options } : options;
   const { name, parentSpanId, attributes: baseAttributes } = opts;
@@ -86,7 +88,7 @@ export async function traceWithMemory<T>(
         'memory.delta_bytes': memoryDelta,
         'memory.is_leak_suspect': memoryDelta > 50_000_000, // True if > 50MB
       },
-      status: hasError ? { code: 2, message: errorMessage } : { code: 1 }
+      status: hasError ? { code: 2, message: errorMessage } : { code: 1 },
     };
 
     client.addSpan(span);

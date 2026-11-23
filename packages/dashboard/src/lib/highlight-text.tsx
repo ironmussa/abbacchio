@@ -9,7 +9,12 @@ function escapeRegex(str: string): string {
  * Build the global regex for a search, or null when nothing can match
  * (invalid regex, or a plain query that doesn't occur in the text)
  */
-function buildSearchRegex(text: string, query: string, caseSensitive: boolean, useRegex: boolean): RegExp | null {
+function buildSearchRegex(
+  text: string,
+  query: string,
+  caseSensitive: boolean,
+  useRegex: boolean,
+): RegExp | null {
   const flags = caseSensitive ? 'g' : 'gi';
 
   if (useRegex) {
@@ -53,7 +58,12 @@ function findMatches(text: string, regex: RegExp): Array<{ start: number; end: n
  * Highlight search matches in text - optimized with fast-path checks
  * Supports both plain text and regex search
  */
-export function highlightText(text: string, query: string, caseSensitive = false, useRegex = false): React.ReactNode {
+export function highlightText(
+  text: string,
+  query: string,
+  caseSensitive = false,
+  useRegex = false,
+): React.ReactNode {
   // Fast path: no highlighting needed
   if (!query || !text) return text;
 
@@ -79,7 +89,7 @@ export function highlightText(text: string, query: string, caseSensitive = false
     result.push(
       <mark key={i} className="search-highlight">
         {text.slice(m.start, m.end)}
-      </mark>
+      </mark>,
     );
     lastEnd = m.end;
   });

@@ -4,8 +4,13 @@
  */
 
 import { createContext, useContext, useEffect, useMemo, type ReactNode } from 'react';
+
+import {
+  interceptConsole,
+  stopInterceptConsole,
+  type ConsoleInterceptorOptions,
+} from '../console.js';
 import { Logger, createLogger, type LoggerOptions } from '../logger.js';
-import { interceptConsole, stopInterceptConsole, type ConsoleInterceptorOptions } from '../console.js';
 import type { WebVitalsCaptureOptions } from '../web-vitals.js';
 
 export interface AbbacchioContextValue {
@@ -56,25 +61,28 @@ export function AbbacchioProvider({
   webVitalsOptions,
   ...loggerOptions
 }: AbbacchioProviderProps) {
-  const logger = useMemo(() => createLogger({
-    ...loggerOptions,
-    webVitalsOptions,
-  }), [
-    loggerOptions.endpoint,
-    loggerOptions.serviceName,
-    loggerOptions.name,
-    loggerOptions.level,
-    loggerOptions.batchSize,
-    loggerOptions.flushInterval,
-    loggerOptions.captureWebVitals,
-  ]);
+  const logger = useMemo(
+    () =>
+      createLogger({
+        ...loggerOptions,
+        webVitalsOptions,
+      }),
+    [
+      loggerOptions.endpoint,
+      loggerOptions.serviceName,
+      loggerOptions.name,
+      loggerOptions.level,
+      loggerOptions.batchSize,
+      loggerOptions.flushInterval,
+      loggerOptions.captureWebVitals,
+    ],
+  );
 
   // loggerOptions/consoleOptions are fresh objects every render, so key the
   // effect on their contents; depending on identity would tear down and rebuild
   // the console client (and its unload listeners) on every parent re-render.
-  const consoleConfigKey = JSON.stringify(
-    { loggerOptions, consoleOptions },
-    (_key, val) => (val instanceof RegExp ? val.toString() : val),
+  const consoleConfigKey = JSON.stringify({ loggerOptions, consoleOptions }, (_key, val) =>
+    val instanceof RegExp ? val.toString() : val,
   );
 
   useEffect(() => {
@@ -85,31 +93,34 @@ export function AbbacchioProvider({
         appName: consoleOptions?.appName || loggerOptions.name,
       });
 
-      return () => { stopInterceptConsole(); };
+      return () => {
+        stopInterceptConsole();
+      };
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [captureConsole, consoleConfigKey]);
 
   useEffect(() => {
-    return () => { logger.close(); };
+    return () => {
+      logger.close();
+    };
   }, [logger]);
 
-  const value = useMemo<AbbacchioContextValue>(() => ({
-    logger,
-    info: logger.info.bind(logger),
-    warn: logger.warn.bind(logger),
-    error: logger.error.bind(logger),
-    debug: logger.debug.bind(logger),
-    child: logger.child.bind(logger),
-    metric: logger.metric.bind(logger),
-    startSpan: logger.startSpan.bind(logger),
-  }), [logger]);
-
-  return (
-    <AbbacchioContext.Provider value={value}>
-      {children}
-    </AbbacchioContext.Provider>
+  const value = useMemo<AbbacchioContextValue>(
+    () => ({
+      logger,
+      info: logger.info.bind(logger),
+      warn: logger.warn.bind(logger),
+      error: logger.error.bind(logger),
+      debug: logger.debug.bind(logger),
+      child: logger.child.bind(logger),
+      metric: logger.metric.bind(logger),
+      startSpan: logger.startSpan.bind(logger),
+    }),
+    [logger],
   );
+
+  return <AbbacchioContext.Provider value={value}>{children}</AbbacchioContext.Provider>;
 }
 
 export function useAbbacchio(): AbbacchioContextValue {

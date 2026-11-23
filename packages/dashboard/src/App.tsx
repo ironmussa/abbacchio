@@ -1,5 +1,6 @@
 import { useCallback, useMemo } from 'react';
 import { BrowserRouter, useSearchParams } from 'react-router-dom';
+
 import { LogViewer } from './components/LogViewer';
 import { Toaster } from './components/ui/sonner';
 
@@ -12,7 +13,6 @@ function isViewType(value: string): value is ViewType {
 }
 
 function AppContent() {
-
   const [searchParams, setSearchParams] = useSearchParams();
 
   const activeView = useMemo<ViewType>(() => {
@@ -21,19 +21,25 @@ function AppContent() {
     return param && isViewType(param) ? param : 'logs';
   }, [searchParams]);
 
-  const setActiveView = useCallback((view: ViewType) => {
-    setSearchParams((prev) => {
-      const next = new URLSearchParams(prev);
+  const setActiveView = useCallback(
+    (view: ViewType) => {
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
 
-      if (view === 'logs') {
-        next.delete('view');
-      } else {
-        next.set('view', view);
-      }
+          if (view === 'logs') {
+            next.delete('view');
+          } else {
+            next.set('view', view);
+          }
 
-      return next;
-    }, { replace: true });
-  }, [setSearchParams]);
+          return next;
+        },
+        { replace: true },
+      );
+    },
+    [setSearchParams],
+  );
 
   return (
     <>

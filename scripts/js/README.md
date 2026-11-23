@@ -65,12 +65,12 @@ bun scripts/js/test-npm-package-pino.ts --channel my-test-channel
 
 ## Options
 
-| Option | Short | Default | Description |
-|--------|-------|---------|-------------|
-| `--count` | `-c` | 5 | Number of logs per channel |
-| `--delay` | `-d` | 100 | Delay between logs in ms |
-| `--name` | `-n` | random | Log name/namespace |
-| `--channel` | `-C` | optimus,bumblebee,jazz | Channel name(s), comma-separated |
+| Option      | Short | Default                | Description                      |
+| ----------- | ----- | ---------------------- | -------------------------------- |
+| `--count`   | `-c`  | 5                      | Number of logs per channel       |
+| `--delay`   | `-d`  | 100                    | Delay between logs in ms         |
+| `--name`    | `-n`  | random                 | Log name/namespace               |
+| `--channel` | `-C`  | optimus,bumblebee,jazz | Channel name(s), comma-separated |
 
 ## Examples
 
@@ -87,6 +87,6 @@ bun scripts/js/insert-test-logs-bunyan.ts --name auth --channel app1,app2
 
 ## Environment Variables
 
-| Variable | Default | Description |
-|----------|---------|-------------|
+| Variable  | Default                 | Description               |
+| --------- | ----------------------- | ------------------------- |
 | `API_URL` | `http://localhost:4000` | Abbacchio server base URL |

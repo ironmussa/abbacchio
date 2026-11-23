@@ -13,6 +13,7 @@
  */
 
 import pino from 'pino';
+
 import {
   API_URL,
   namespaces,

@@ -1,4 +1,6 @@
+import { Calendar } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+
 import {
   Select,
   SelectContent,
@@ -6,12 +8,24 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { Calendar } from 'lucide-react';
-import type { TimeRange } from '../types';
+
 import { isTimeRange } from '../lib/guards';
+import type { TimeRange } from '../types';
 
 // Ranges offered in the sidebar picker (a subset of TIME_RANGE_OPTIONS)
-const TIME_RANGE_CHOICES: TimeRange[] = ['5m', '10m', '15m', '30m', '1h', '12h', '1d', '3d', '1w', '2w', 'all'];
+const TIME_RANGE_CHOICES: TimeRange[] = [
+  '5m',
+  '10m',
+  '15m',
+  '30m',
+  '1h',
+  '12h',
+  '1d',
+  '3d',
+  '1w',
+  '2w',
+  'all',
+];
 
 interface TimeRangeSelectProps {
   value: TimeRange;
@@ -24,10 +38,15 @@ export function TimeRangeSelect({ value, onChange }: TimeRangeSelectProps) {
 
   return (
     <div className="px-2">
-      <Select value={value} onValueChange={(v) => { if (isTimeRange(v)) onChange(v); }}>
-        <SelectTrigger className="w-full h-9">
+      <Select
+        value={value}
+        onValueChange={(v) => {
+          if (isTimeRange(v)) onChange(v);
+        }}
+      >
+        <SelectTrigger className="h-9 w-full">
           <div className="flex items-center gap-2">
-            <Calendar className="w-4 h-4 text-muted-foreground" />
+            <Calendar className="h-4 w-4 text-muted-foreground" />
             <SelectValue />
           </div>
         </SelectTrigger>

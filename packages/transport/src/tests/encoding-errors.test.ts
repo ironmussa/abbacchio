@@ -9,15 +9,22 @@ describe('AbbacchioClient encoding errors', () => {
 
     // Neither JSON nor String() can encode this value, so encoding fails.
     const unencodable = {
-      toJSON() { throw new Error('no JSON'); },
-      toString() { throw new Error('no string'); },
+      toJSON() {
+        throw new Error('no JSON');
+      },
+      toString() {
+        throw new Error('no string');
+      },
     };
 
     client.add({ level: 30, msg: 'bad', attr: unencodable });
 
     await expect(client.flushLogs()).resolves.toBeUndefined();
+
     // Other test files leave timers that call fetch, so only count this client's endpoint.
-    const ownCalls = fetchSpy.mock.calls.filter(([url]) => String(url).startsWith('http://encoding-errors.test'));
+    const ownCalls = fetchSpy.mock.calls.filter(([url]) =>
+      String(url).startsWith('http://encoding-errors.test'),
+    );
 
     expect(ownCalls).toHaveLength(0);
     fetchSpy.mockRestore();

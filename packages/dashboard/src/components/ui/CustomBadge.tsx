@@ -1,6 +1,7 @@
-import type { LogLevelLabel } from '../../types';
 import { Badge } from '@/components/ui/badge';
 import { LOG_LEVEL_HEX } from '@/lib/log-level-colors';
+
+import type { LogLevelLabel } from '../../types';
 
 interface LevelBadgeProps {
   level: LogLevelLabel;
@@ -14,7 +15,7 @@ export function LevelBadge({ level, highlight = false }: LevelBadgeProps) {
   return (
     <Badge
       variant="secondary"
-      className={`uppercase border-0 px-1.5 py-0 text-[10px] leading-4 ${highlight ? 'ring-2 ring-yellow-400 ring-offset-1' : ''}`}
+      className={`border-0 px-1.5 py-0 text-[10px] uppercase leading-4 ${highlight ? 'ring-2 ring-yellow-400 ring-offset-1' : ''}`}
       style={{ backgroundColor: colors.bg, color: colors.text }}
     >
       {level}
@@ -28,10 +29,7 @@ interface ChannelBadgeProps {
 
 export function ChannelBadge({ channel }: ChannelBadgeProps) {
   return (
-    <Badge
-      variant="secondary"
-      className="border-0"
-    >
+    <Badge variant="secondary" className="border-0">
       {channel}
     </Badge>
   );

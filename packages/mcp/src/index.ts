@@ -6,11 +6,17 @@
  * Reads from SQLite database (default ~/.abbacchio/logs.db or SQLITE_PATH).
  */
 
-import { Server } from '@modelcontextprotocol/sdk/server/index.js';
-import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
-import { CallToolRequestSchema, ListToolsRequestSchema, type Tool } from '@modelcontextprotocol/sdk/types.js';
 import { homedir } from 'os';
 import { join } from 'path';
+
+import { Server } from '@modelcontextprotocol/sdk/server/index.js';
+import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
+import {
+  CallToolRequestSchema,
+  ListToolsRequestSchema,
+  type Tool,
+} from '@modelcontextprotocol/sdk/types.js';
+
 import { callTool, MAX_SQL_ROWS } from './tools.js';
 
 // Database path
@@ -18,7 +24,10 @@ const DEFAULT_DB_PATH = join(homedir(), '.abbacchio', 'logs.db');
 
 // Same default as the API, which writes this file; `~/` means the home directory
 const SQLITE_PATH = process.env.SQLITE_PATH;
-const DB_PATH = SQLITE_PATH?.startsWith('~/') ? join(homedir(), SQLITE_PATH.slice(2)) : SQLITE_PATH || DEFAULT_DB_PATH;
+
+const DB_PATH = SQLITE_PATH?.startsWith('~/')
+  ? join(homedir(), SQLITE_PATH.slice(2))
+  : SQLITE_PATH || DEFAULT_DB_PATH;
 
 // Tool definitions
 const tools: Tool[] = [
@@ -38,7 +47,8 @@ const tools: Tool[] = [
   },
   {
     name: 'get_trace',
-    description: 'Get all spans and logs associated with a specific traceId. Use this for root-cause analysis.',
+    description:
+      'Get all spans and logs associated with a specific traceId. Use this for root-cause analysis.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -85,11 +95,15 @@ const tools: Tool[] = [
   },
   {
     name: 'query_sql',
-    description: 'Execute arbitrary read-only SQL queries on the Abbacchio database. Use this for advanced correlation or reporting.',
+    description:
+      'Execute arbitrary read-only SQL queries on the Abbacchio database. Use this for advanced correlation or reporting.',
     inputSchema: {
       type: 'object',
       properties: {
-        sql: { type: 'string', description: `The SQL SELECT statement to execute (at most ${MAX_SQL_ROWS} rows are returned)` },
+        sql: {
+          type: 'string',
+          description: `The SQL SELECT statement to execute (at most ${MAX_SQL_ROWS} rows are returned)`,
+        },
       },
       required: ['sql'],
     },
@@ -149,11 +163,16 @@ const tools: Tool[] = [
 ];
 
 // Server setup
-const server = new Server({ name: 'abbacchio-otlp', version: '0.2.0' }, { capabilities: { tools: {} } });
+const server = new Server(
+  { name: 'abbacchio-otlp', version: '0.2.0' },
+  { capabilities: { tools: {} } },
+);
 
 server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools }));
 
-server.setRequestHandler(CallToolRequestSchema, async (request) => callTool(DB_PATH, request.params.name, request.params.arguments ?? {}));
+server.setRequestHandler(CallToolRequestSchema, async (request) =>
+  callTool(DB_PATH, request.params.name, request.params.arguments ?? {}),
+);
 
 async function main() {
   const transport = new StdioServerTransport();
@@ -162,4 +181,7 @@ async function main() {
   console.error(`Using database: ${DB_PATH}`);
 }
 
-main().catch(err => { console.error(err); process.exit(1); });
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

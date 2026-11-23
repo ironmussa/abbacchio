@@ -9,9 +9,11 @@
  *   --channel <name>  Channel name(s), comma-separated (default: optimus,bumblebee,jazz)
  */
 
-import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
 import pino, { Logger } from 'pino';
+
 import {
   API_URL,
   defaultChannels,

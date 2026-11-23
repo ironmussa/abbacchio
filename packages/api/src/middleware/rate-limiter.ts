@@ -12,8 +12,8 @@ import { getConnInfo } from 'hono/bun';
 const TRUST_PROXY = process.env.TRUST_PROXY === 'true';
 
 export interface RateLimiterConfig {
-  windowMs: number;     // Time window in milliseconds
-  maxRequests: number;  // Maximum requests per window
+  windowMs: number; // Time window in milliseconds
+  maxRequests: number; // Maximum requests per window
   keyGenerator?: (c: Context) => string; // Custom key generator
 }
 
@@ -88,7 +88,7 @@ function simpleHash(str: string): string {
 
   for (let i = 0; i < str.length; i++) {
     const char = str.charCodeAt(i);
-    hash = ((hash << 5) - hash) + char;
+    hash = (hash << 5) - hash + char;
     hash = hash & hash; // Convert to 32-bit integer
   }
 
@@ -259,10 +259,7 @@ async function enforceRateLimit(limiter: RateLimiter, key: string, c: Context, n
     c.header('X-RateLimit-Limit', String(limiter.getStats().config.maxRequests));
     c.header('X-RateLimit-Remaining', '0');
 
-    return c.json(
-      { error: 'Too Many Requests', retryAfter },
-      429
-    );
+    return c.json({ error: 'Too Many Requests', retryAfter }, 429);
   }
 
   // Add rate limit headers

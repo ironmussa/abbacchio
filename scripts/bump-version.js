@@ -10,31 +10,31 @@
  *   node scripts/bump-version.js 0.2.0     # Set specific version
  */
 
-import { readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const rootDir = join(__dirname, "..");
+const rootDir = join(__dirname, '..');
 
 const VERSION_FILES = [
-  { path: "package.json", type: "json", field: "version" },
-  { path: "packages/transport/package.json", type: "json", field: "version" },
+  { path: 'package.json', type: 'json', field: 'version' },
+  { path: 'packages/transport/package.json', type: 'json', field: 'version' },
   {
-    path: "packages/browser-transport/package.json",
-    type: "json",
-    field: "version",
+    path: 'packages/browser-transport/package.json',
+    type: 'json',
+    field: 'version',
   },
-  { path: "packages/api/package.json", type: "json", field: "version" },
-  { path: "packages/dashboard/package.json", type: "json", field: "version" },
-  { path: "packages/desktop/package.json", type: "json", field: "version" },
-  { path: "packages/mcp/package.json", type: "json", field: "version" },
+  { path: 'packages/api/package.json', type: 'json', field: 'version' },
+  { path: 'packages/dashboard/package.json', type: 'json', field: 'version' },
+  { path: 'packages/desktop/package.json', type: 'json', field: 'version' },
+  { path: 'packages/mcp/package.json', type: 'json', field: 'version' },
   {
-    path: "packages/desktop/src-tauri/tauri.conf.json",
-    type: "json",
-    field: "version",
+    path: 'packages/desktop/src-tauri/tauri.conf.json',
+    type: 'json',
+    field: 'version',
   },
-  { path: "python/pyproject.toml", type: "toml", field: "version" },
+  { path: 'python/pyproject.toml', type: 'toml', field: 'version' },
 ];
 
 function parseVersion(version) {
@@ -55,11 +55,11 @@ function bumpVersion(current, type) {
   const v = parseVersion(current);
 
   switch (type) {
-    case "major":
+    case 'major':
       return `${v.major + 1}.0.0`;
-    case "minor":
+    case 'minor':
       return `${v.major}.${v.minor + 1}.0`;
-    case "patch":
+    case 'patch':
       return `${v.major}.${v.minor}.${v.patch + 1}`;
     default:
       // Assume it's a specific version
@@ -70,34 +70,29 @@ function bumpVersion(current, type) {
 }
 
 function getCurrentVersion() {
-  const packageJson = JSON.parse(
-    readFileSync(join(rootDir, "package.json"), "utf8")
-  );
+  const packageJson = JSON.parse(readFileSync(join(rootDir, 'package.json'), 'utf8'));
 
   return packageJson.version;
 }
 
 function updateJsonFile(filePath, newVersion) {
   const fullPath = join(rootDir, filePath);
-  const content = JSON.parse(readFileSync(fullPath, "utf8"));
+  const content = JSON.parse(readFileSync(fullPath, 'utf8'));
   content.version = newVersion;
-  writeFileSync(fullPath, JSON.stringify(content, null, 2) + "\n");
+  writeFileSync(fullPath, JSON.stringify(content, null, 2) + '\n');
 }
 
 function updateTomlFile(filePath, newVersion) {
   const fullPath = join(rootDir, filePath);
-  let content = readFileSync(fullPath, "utf8");
-  content = content.replace(
-    /^version\s*=\s*"[^"]*"/m,
-    `version = "${newVersion}"`
-  );
+  let content = readFileSync(fullPath, 'utf8');
+  content = content.replace(/^version\s*=\s*"[^"]*"/m, `version = "${newVersion}"`);
   writeFileSync(fullPath, content);
 }
 
 function main() {
   const args = process.argv.slice(2);
 
-  if (args.length === 0 || args[0] === "--help" || args[0] === "-h") {
+  if (args.length === 0 || args[0] === '--help' || args[0] === '-h') {
     console.log(`
 Abbacchio Version Bump Utility
 
@@ -122,13 +117,13 @@ Examples:
   const newVersion = bumpVersion(currentVersion, bumpType);
 
   console.log(`\nVersion bump: ${currentVersion} → ${newVersion}\n`);
-  console.log("Updating files:");
+  console.log('Updating files:');
 
   for (const file of VERSION_FILES) {
     try {
-      if (file.type === "json") {
+      if (file.type === 'json') {
         updateJsonFile(file.path, newVersion);
-      } else if (file.type === "toml") {
+      } else if (file.type === 'toml') {
         updateTomlFile(file.path, newVersion);
       }
 

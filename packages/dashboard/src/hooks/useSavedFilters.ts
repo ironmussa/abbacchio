@@ -1,4 +1,5 @@
 import { useState, useCallback, useEffect } from 'react';
+
 import type { FilterLevels, FilterNamespaces, TimeRange } from '../types';
 
 export interface SavedFilter {
@@ -61,7 +62,7 @@ export function useSavedFilters(channelId: string | null): UseSavedFiltersResult
   }, []);
 
   // Get filters for current channel
-  const savedFilters = channelId ? (allFilters[channelId] || []) : [];
+  const savedFilters = channelId ? allFilters[channelId] || [] : [];
 
   const saveFilter = useCallback(
     (name: string, filter: Omit<SavedFilter, 'id' | 'name' | 'createdAt'>) => {
@@ -87,7 +88,7 @@ export function useSavedFilters(channelId: string | null): UseSavedFiltersResult
         return updated;
       });
     },
-    [channelId]
+    [channelId],
   );
 
   const deleteFilter = useCallback(
@@ -107,14 +108,14 @@ export function useSavedFilters(channelId: string | null): UseSavedFiltersResult
         return updated;
       });
     },
-    [channelId]
+    [channelId],
   );
 
   const getFilter = useCallback(
     (filterId: string): SavedFilter | undefined => {
       return savedFilters.find((f) => f.id === filterId);
     },
-    [savedFilters]
+    [savedFilters],
   );
 
   return {

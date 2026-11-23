@@ -15,103 +15,102 @@ npm install @abbacchio/transport
 ### Pino
 
 ```typescript
-import pino from "pino";
+import pino from 'pino';
 
 const logger = pino({
   transport: {
     targets: [
-      { target: "pino-pretty" },
+      { target: 'pino-pretty' },
       {
-        target: "@abbacchio/transport/transports/pino",
+        target: '@abbacchio/transport/transports/pino',
         options: {
-          url: "http://localhost:4000/api/logs",
-          channel: "my-app",
-          namespace: "auth-service",
+          url: 'http://localhost:4000/api/logs',
+          channel: 'my-app',
+          namespace: 'auth-service',
         },
       },
     ],
   },
 });
 
-logger.info({ user: "john" }, "User logged in");
+logger.info({ user: 'john' }, 'User logged in');
 ```
 
 ### Winston
 
 ```typescript
-import winston from "winston";
-import { winstonTransport } from "@abbacchio/transport/transports/winston";
+import { winstonTransport } from '@abbacchio/transport/transports/winston';
+import winston from 'winston';
 
 const logger = winston.createLogger({
   transports: [
     new winston.transports.Console(),
     winstonTransport({
-      url: "http://localhost:4000/api/logs",
-      channel: "my-app",
+      url: 'http://localhost:4000/api/logs',
+      channel: 'my-app',
     }),
   ],
 });
 
-logger.info("User logged in", { user: "john" });
+logger.info('User logged in', { user: 'john' });
 ```
 
 ### Bunyan
 
 ```typescript
-import bunyan from "bunyan";
-import { bunyanStream } from "@abbacchio/transport/transports/bunyan";
+import { bunyanStream } from '@abbacchio/transport/transports/bunyan';
+import bunyan from 'bunyan';
 
 const logger = bunyan.createLogger({
-  name: "myapp",
+  name: 'myapp',
   streams: [
     { stream: process.stdout },
     bunyanStream({
-      url: "http://localhost:4000/api/logs",
-      channel: "my-app",
+      url: 'http://localhost:4000/api/logs',
+      channel: 'my-app',
     }),
   ],
 });
 
-logger.info({ user: "john" }, "User logged in");
+logger.info({ user: 'john' }, 'User logged in');
 ```
-
 
 ### Dynamic Control (Pino)
 
 Use `createPinoStream` for runtime control over channel, namespace, and enabled state:
 
 ```typescript
-import pino from "pino";
-import { createPinoStream } from "@abbacchio/transport/transports/pino";
+import { createPinoStream } from '@abbacchio/transport/transports/pino';
+import pino from 'pino';
 
 const stream = createPinoStream({
-  url: "http://localhost:4000/api/logs",
-  channel: "my-app",
-  namespace: "api",
-  enabled: process.env.ABBACCHIO_ENABLED === "true",
+  url: 'http://localhost:4000/api/logs',
+  channel: 'my-app',
+  namespace: 'api',
+  enabled: process.env.ABBACCHIO_ENABLED === 'true',
 });
 
 const logger = pino(stream);
 
 // Toggle at runtime
 stream.disable(); // stop sending logs
-stream.enable();  // resume sending logs
+stream.enable(); // resume sending logs
 
 // Change namespace dynamically
-stream.setNamespace("worker");
+stream.setNamespace('worker');
 ```
 
 ## Options
 
-| Option      | Type    | Default                          | Description                                    |
-| ----------- | ------- | -------------------------------- | ---------------------------------------------- |
-| `url`       | string  | `http://localhost:4000/api/logs` | Abbacchio server URL                           |
-| `channel`   | string  | `default`                        | Channel name for multi-app support             |
-| `namespace` | string  | -                                | Default namespace (overridden by per-log values)|
-| `enabled`   | boolean | `true`                           | Whether to send logs to the server             |
-| `batchSize` | number  | `10`                             | Send batch when this many logs accumulate      |
-| `interval`  | number  | `1000`                           | Send batch after this many ms                  |
-| `headers`   | object  | `{}`                             | Additional HTTP headers                        |
+| Option      | Type    | Default                          | Description                                      |
+| ----------- | ------- | -------------------------------- | ------------------------------------------------ |
+| `url`       | string  | `http://localhost:4000/api/logs` | Abbacchio server URL                             |
+| `channel`   | string  | `default`                        | Channel name for multi-app support               |
+| `namespace` | string  | -                                | Default namespace (overridden by per-log values) |
+| `enabled`   | boolean | `true`                           | Whether to send logs to the server               |
+| `batchSize` | number  | `10`                             | Send batch when this many logs accumulate        |
+| `interval`  | number  | `1000`                           | Send batch after this many ms                    |
+| `headers`   | object  | `{}`                             | Additional HTTP headers                          |
 
 ### Namespace
 
@@ -120,13 +119,13 @@ The `namespace` option sets a default namespace for all logs. Per-log `namespace
 ```typescript
 const logger = pino({
   transport: {
-    target: "@abbacchio/transport/transports/pino",
-    options: { namespace: "api" },
+    target: '@abbacchio/transport/transports/pino',
+    options: { namespace: 'api' },
   },
 });
 
-logger.info("hello");                           // namespace = "api"
-logger.child({ name: "db" }).info("query");     // namespace = "db" (overrides)
+logger.info('hello'); // namespace = "api"
+logger.child({ name: 'db' }).info('query'); // namespace = "db" (overrides)
 ```
 
 ### Enabled Toggle

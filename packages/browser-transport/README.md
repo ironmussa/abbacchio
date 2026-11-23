@@ -17,11 +17,11 @@ yarn add @abbacchio/browser-transport
 ### Option 1: Auto-capture (one line)
 
 ```javascript
-import '@abbacchio/browser-transport/auto'
+import '@abbacchio/browser-transport/auto';
 
 // All console.log calls now go to Abbacchio!
-console.log('This is captured!')
-console.error('Errors too!')
+console.log('This is captured!');
+console.error('Errors too!');
 ```
 
 Configure via global variable:
@@ -31,55 +31,55 @@ Configure via global variable:
   window.__ABBACCHIO_CONFIG__ = {
     endpoint: 'http://localhost:4000',
     serviceName: 'my-app',
-  }
+  };
 </script>
 <script type="module">
-  import '@abbacchio/browser-transport/auto'
+  import '@abbacchio/browser-transport/auto';
 </script>
 ```
 
 ### Option 2: Manual console interception
 
 ```javascript
-import { interceptConsole, stopInterceptConsole } from '@abbacchio/browser-transport'
+import { interceptConsole, stopInterceptConsole } from '@abbacchio/browser-transport';
 
 interceptConsole({
   endpoint: 'http://localhost:4000',
   serviceName: 'my-frontend',
   appName: 'my-app',
-})
+});
 
-console.log('Captured!')
-console.warn('Warning captured!')
-console.error('Error captured!')
+console.log('Captured!');
+console.warn('Warning captured!');
+console.error('Error captured!');
 
-stopInterceptConsole()
+stopInterceptConsole();
 ```
 
 ### Option 3: Structured Logger
 
 ```javascript
-import { createLogger } from '@abbacchio/browser-transport'
+import { createLogger } from '@abbacchio/browser-transport';
 
 const log = createLogger({
   endpoint: 'http://localhost:4000',
   serviceName: 'my-app',
   name: 'my-service',
-})
+});
 
-log.info('User logged in', { userId: 123 })
-log.warn('Rate limit approaching', { current: 95, max: 100 })
-log.error('Failed to fetch', { endpoint: '/api/users', status: 500 })
+log.info('User logged in', { userId: 123 });
+log.warn('Rate limit approaching', { current: 95, max: 100 });
+log.error('Failed to fetch', { endpoint: '/api/users', status: 500 });
 
 // Create child logger with additional context
-const requestLog = log.child({ requestId: 'abc-123' })
-requestLog.info('Processing request')
+const requestLog = log.child({ requestId: 'abc-123' });
+requestLog.info('Processing request');
 ```
 
 ### Option 4: React Provider
 
 ```tsx
-import { AbbacchioProvider, useLogger } from '@abbacchio/browser-transport/react'
+import { AbbacchioProvider, useLogger } from '@abbacchio/browser-transport/react';
 
 function App() {
   return (
@@ -91,12 +91,12 @@ function App() {
     >
       <MyApp />
     </AbbacchioProvider>
-  )
+  );
 }
 
 function MyComponent() {
-  const log = useLogger()
-  return <button onClick={() => log.info('clicked')}>Click me</button>
+  const log = useLogger();
+  return <button onClick={() => log.info('clicked')}>Click me</button>;
 }
 ```
 
@@ -107,23 +107,19 @@ Capture Core Web Vitals (LCP, INP, CLS, FCP, TTFB) using Google's [web-vitals](h
 ### Via Logger
 
 ```javascript
-import { createLogger } from '@abbacchio/browser-transport'
+import { createLogger } from '@abbacchio/browser-transport';
 
 const log = createLogger({
   endpoint: 'http://localhost:4000',
   serviceName: 'my-app',
   captureWebVitals: true,
-})
+});
 ```
 
 ### Via React Provider
 
 ```tsx
-<AbbacchioProvider
-  endpoint="http://localhost:4000"
-  serviceName="my-app"
-  captureWebVitals
->
+<AbbacchioProvider endpoint="http://localhost:4000" serviceName="my-app" captureWebVitals>
   <App />
 </AbbacchioProvider>
 ```
@@ -131,28 +127,28 @@ const log = createLogger({
 ### Standalone
 
 ```javascript
-import { startWebVitalsCapture, stopWebVitalsCapture } from '@abbacchio/browser-transport'
+import { startWebVitalsCapture, stopWebVitalsCapture } from '@abbacchio/browser-transport';
 
 startWebVitalsCapture(
   { captureLCP: true, captureINP: true, captureCLS: true },
   (logEntry) => console.log(logEntry),
   (metric) => console.log(metric),
-)
+);
 ```
 
 ### Options
 
 ```typescript
 interface WebVitalsCaptureOptions {
-  captureLCP?: boolean     // Largest Contentful Paint (default: true)
-  captureINP?: boolean     // Interaction to Next Paint (default: true)
-  captureCLS?: boolean     // Cumulative Layout Shift (default: true)
-  captureFCP?: boolean     // First Contentful Paint (default: true)
-  captureTTFB?: boolean    // Time to First Byte (default: true)
-  reportAsMetrics?: boolean // Send as OTLP metrics too (default: true)
-  goodLevel?: number       // Log level for "good" ratings (default: 30/info)
-  needsImprovementLevel?: number // Log level for "needs improvement" (default: 40/warn)
-  poorLevel?: number       // Log level for "poor" ratings (default: 50/error)
+  captureLCP?: boolean; // Largest Contentful Paint (default: true)
+  captureINP?: boolean; // Interaction to Next Paint (default: true)
+  captureCLS?: boolean; // Cumulative Layout Shift (default: true)
+  captureFCP?: boolean; // First Contentful Paint (default: true)
+  captureTTFB?: boolean; // Time to First Byte (default: true)
+  reportAsMetrics?: boolean; // Send as OTLP metrics too (default: true)
+  goodLevel?: number; // Log level for "good" ratings (default: 30/info)
+  needsImprovementLevel?: number; // Log level for "needs improvement" (default: 40/warn)
+  poorLevel?: number; // Log level for "poor" ratings (default: 50/error)
 }
 ```
 
@@ -185,7 +181,7 @@ const log = createLogger({
   captureWebSockets: true,
   includeBody: false,
   ignoreNetworkUrls: ['/analytics', /\.png$/],
-})
+});
 ```
 
 ### Enabling at Runtime
@@ -195,9 +191,9 @@ log.enableNetworkCapture({
   captureFetch: true,
   captureXhr: true,
   captureWebSockets: true,
-})
+});
 
-log.disableNetworkCapture()
+log.disableNetworkCapture();
 ```
 
 ## Performance Capture
@@ -205,7 +201,7 @@ log.disableNetworkCapture()
 Capture main-thread jank (long tasks > 50ms) and slow event handlers via PerformanceObserver.
 
 ```javascript
-import { startPerfCapture, stopPerfCapture } from '@abbacchio/browser-transport'
+import { startPerfCapture, stopPerfCapture } from '@abbacchio/browser-transport';
 
 startPerfCapture(
   {
@@ -216,7 +212,7 @@ startPerfCapture(
     memoryCaptureIntervalMs: 10000,
   },
   (entry) => console.log(entry),
-)
+);
 ```
 
 ## Memory Profiler
@@ -226,7 +222,7 @@ investigations. Installation exposes a stopped console API; it does not create
 a sampling timer until `start()` is called.
 
 ```javascript
-import { installMemoryProfiler } from '@abbacchio/browser-transport'
+import { installMemoryProfiler } from '@abbacchio/browser-transport';
 
 installMemoryProfiler({
   domSelectors: {
@@ -236,13 +232,13 @@ installMemoryProfiler({
   collectValues: () => ({
     framesReceived: applicationDiagnostics.framesReceived,
   }),
-})
+});
 
 __abbacchioMemory.start({
   intervalMs: 30_000,
   maxSamples: 1_440,
   label: 'baseline-idle',
-})
+});
 ```
 
 Use `mark(label)` or `sample(label)` for checkpoints, `getSamples()` and
@@ -256,7 +252,7 @@ installMemoryProfiler({
   globalName: '__myAppMemory',
   filenamePrefix: 'my-app-memory',
   hot: import.meta.hot,
-})
+});
 ```
 
 To keep a run after the tab closes, forward samples to Abbacchio as gauge
@@ -264,15 +260,15 @@ metrics. Every point is tagged with the run's `sessionId`, so a run can be
 queried back out of the `metrics` table:
 
 ```javascript
-import { toMemoryProfilerMetrics } from '@abbacchio/browser-transport'
+import { toMemoryProfilerMetrics } from '@abbacchio/browser-transport';
 
 installMemoryProfiler({
   onSample: (sample) => {
     for (const point of toMemoryProfilerMetrics(sample, { prefix: 'client.memory' })) {
-      client.addMetric({ ...point, type: 'gauge' })
+      client.addMetric({ ...point, type: 'gauge' });
     }
   },
-})
+});
 ```
 
 See the [browser memory profiling guide](../../docs/memory-profiling.md) for a
@@ -284,7 +280,7 @@ persistence and SQL query recipes, and JSONL analysis examples.
 Capture uncaught exceptions and unhandled promise rejections.
 
 ```javascript
-import { startErrorCapture, stopErrorCapture } from '@abbacchio/browser-transport'
+import { startErrorCapture, stopErrorCapture } from '@abbacchio/browser-transport';
 
 startErrorCapture(
   {
@@ -292,7 +288,7 @@ startErrorCapture(
     captureUnhandledRejections: true,
   },
   (entry) => console.log(entry),
-)
+);
 ```
 
 ## OTLP Metrics & Traces
@@ -302,9 +298,9 @@ The client supports sending custom metrics and traces via the OTLP protocol.
 ### Metrics
 
 ```javascript
-import { createLogger } from '@abbacchio/browser-transport'
+import { createLogger } from '@abbacchio/browser-transport';
 
-const log = createLogger({ endpoint: 'http://localhost:4000', serviceName: 'my-app' })
+const log = createLogger({ endpoint: 'http://localhost:4000', serviceName: 'my-app' });
 
 log.metric({
   name: 'page_load_time',
@@ -312,18 +308,18 @@ log.metric({
   type: 'gauge',
   unit: 'ms',
   attributes: { route: '/dashboard' },
-})
+});
 ```
 
 ### Traces
 
 ```javascript
-const span = log.startSpan('fetch-users', { route: '/api/users' })
+const span = log.startSpan('fetch-users', { route: '/api/users' });
 try {
-  const users = await fetchUsers()
-  span.end('OK')
+  const users = await fetchUsers();
+  span.end('OK');
 } catch (err) {
-  span.end('ERROR')
+  span.end('ERROR');
 }
 ```
 
@@ -333,26 +329,26 @@ try {
 
 ```typescript
 interface LoggerOptions {
-  endpoint?: string       // OTLP server URL (default: 'http://localhost:4000')
-  serviceName?: string    // OTLP service.name attribute (default: 'default')
-  name?: string           // Logger name (default: 'app')
-  enabled?: boolean       // Send logs (default: true)
-  level?: number | 'trace' | 'debug' | 'info' | 'warn' | 'error' | 'fatal'
-  batchSize?: number      // Logs per batch (default: 1000)
-  flushInterval?: number  // Ms between flushes (default: 2000)
-  includeUrl?: boolean    // Include page URL (default: false)
+  endpoint?: string; // OTLP server URL (default: 'http://localhost:4000')
+  serviceName?: string; // OTLP service.name attribute (default: 'default')
+  name?: string; // Logger name (default: 'app')
+  enabled?: boolean; // Send logs (default: true)
+  level?: number | 'trace' | 'debug' | 'info' | 'warn' | 'error' | 'fatal';
+  batchSize?: number; // Logs per batch (default: 1000)
+  flushInterval?: number; // Ms between flushes (default: 2000)
+  includeUrl?: boolean; // Include page URL (default: false)
 
   // Web Vitals
-  captureWebVitals?: boolean  // Capture LCP, INP, CLS, FCP, TTFB (default: false)
-  webVitalsOptions?: WebVitalsCaptureOptions
+  captureWebVitals?: boolean; // Capture LCP, INP, CLS, FCP, TTFB (default: false)
+  webVitalsOptions?: WebVitalsCaptureOptions;
 
   // Network Capture
-  captureFetch?: boolean
-  captureXhr?: boolean
-  captureWebSockets?: boolean
-  includeBody?: boolean
-  includeHeaders?: boolean
-  ignoreNetworkUrls?: (string | RegExp)[]
+  captureFetch?: boolean;
+  captureXhr?: boolean;
+  captureWebSockets?: boolean;
+  includeBody?: boolean;
+  includeHeaders?: boolean;
+  ignoreNetworkUrls?: (string | RegExp)[];
 }
 ```
 
@@ -373,8 +369,8 @@ interface LoggerOptions {
 ### `useLogger()` / `useAbbacchio()` (React Hooks)
 
 ```tsx
-const log = useLogger()
-const { info, warn, error, metric, startSpan } = useAbbacchio()
+const log = useLogger();
+const { info, warn, error, metric, startSpan } = useAbbacchio();
 ```
 
 ## Disabling in Production
@@ -383,12 +379,12 @@ const { info, warn, error, metric, startSpan } = useAbbacchio()
 const log = createLogger({
   serviceName: 'my-app',
   enabled: process.env.NODE_ENV !== 'production',
-})
+});
 
 // Or toggle at runtime
-const client = createClient({ enabled: false })
-client.enable()
-client.disable()
+const client = createClient({ enabled: false });
+client.enable();
+client.disable();
 ```
 
 ## Log Levels
@@ -396,7 +392,7 @@ client.disable()
 Compatible with Pino log levels:
 
 | Level | Number |
-|-------|--------|
+| ----- | ------ |
 | trace | 10     |
 | debug | 20     |
 | info  | 30     |
@@ -419,8 +415,8 @@ Because `interceptConsole` merges options while capture is active, the floor can
 be retuned at runtime without remounting anything:
 
 ```javascript
-interceptConsole({ level: 'debug' }) // temporarily capture debug noise
-interceptConsole({ level: 'info' })  // back to the shipping floor
+interceptConsole({ level: 'debug' }); // temporarily capture debug noise
+interceptConsole({ level: 'info' }); // back to the shipping floor
 ```
 
 ## License

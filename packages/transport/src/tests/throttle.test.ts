@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, mock } from 'bun:test';
+
 import { createClient } from '../index.js';
 
 /**
@@ -104,7 +105,11 @@ describe('AbbacchioClient runaway-producer protections', () => {
   });
 
   it('re-sends a batch that was rate-limited instead of dropping it', async () => {
-    const client = createClient({ endpoint: 'http://test:4002', batchSize: 1, maxPointsPerSecond: 0 });
+    const client = createClient({
+      endpoint: 'http://test:4002',
+      batchSize: 1,
+      maxPointsPerSecond: 0,
+    });
 
     nextStatus = 429;
     nextHeaders = { 'Retry-After': '60' };
@@ -118,12 +123,19 @@ describe('AbbacchioClient runaway-producer protections', () => {
 
     expect(calls.length).toBe(2);
     expect(countPoints()).toBe(2); // the 429'd attempt + the successful retry
-    const lastPoint = calls[1].body.resourceMetrics[0].scopeMetrics[0].metrics[0].gauge.dataPoints[0];
+
+    const lastPoint =
+      calls[1].body.resourceMetrics[0].scopeMetrics[0].metrics[0].gauge.dataPoints[0];
+
     expect(lastPoint.asDouble ?? lastPoint.asInt).toBe(42);
   });
 
   it('close() sends buffered logs while paused instead of resolving early', async () => {
-    const client = createClient({ endpoint: 'http://test:4002', batchSize: 100, maxPointsPerSecond: 0 });
+    const client = createClient({
+      endpoint: 'http://test:4002',
+      batchSize: 100,
+      maxPointsPerSecond: 0,
+    });
 
     nextStatus = 429;
     nextHeaders = { 'Retry-After': '60' };
@@ -137,8 +149,11 @@ describe('AbbacchioClient runaway-producer protections', () => {
 
     const logCalls = calls.filter((c) => c.url.endsWith('/v1/logs'));
     expect(logCalls.length).toBe(2);
-    const bodies = logCalls[1].body.resourceLogs[0].scopeLogs[0].logRecords.map((r: any) => r.body.stringValue);
+
+    const bodies = logCalls[1].body.resourceLogs[0].scopeLogs[0].logRecords.map(
+      (r: any) => r.body.stringValue,
+    );
+
     expect(bodies).toEqual(['first', 'second']);
   });
 });
-

@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach, type MockInstance } from 'vitest';
-import { Logger, createLogger, LOG_LEVELS, loggerDependencies } from '../logger.js';
+
 import { AbbacchioClient } from '../client.js';
+import { Logger, createLogger, LOG_LEVELS, loggerDependencies } from '../logger.js';
 
 // A real client that never sends; the spies record what the logger hands it.
 interface ClientSpies {
@@ -30,8 +31,12 @@ describe('Logger', () => {
     };
 
     network = {
-      startNetworkCapture: vi.spyOn(loggerDependencies, 'startNetworkCapture').mockImplementation(() => {}),
-      stopNetworkCapture: vi.spyOn(loggerDependencies, 'stopNetworkCapture').mockImplementation(() => {}),
+      startNetworkCapture: vi
+        .spyOn(loggerDependencies, 'startNetworkCapture')
+        .mockImplementation(() => {}),
+      stopNetworkCapture: vi
+        .spyOn(loggerDependencies, 'stopNetworkCapture')
+        .mockImplementation(() => {}),
     };
   });
 
@@ -51,7 +56,7 @@ describe('Logger', () => {
       expect(client.create).toHaveBeenCalledWith(expect.objectContaining({ name: 'test-app' }));
       expect(network.startNetworkCapture).toHaveBeenCalledWith(
         expect.objectContaining({ captureFetch: true, name: 'test-app' }),
-        expect.any(Function)
+        expect.any(Function),
       );
     });
   });
@@ -68,12 +73,30 @@ describe('Logger', () => {
       logger.fatal('fatal message');
 
       expect(client.add).toHaveBeenCalledTimes(6);
-      expect(client.add.mock.calls[0][0]).toMatchObject({ level: LOG_LEVELS.trace, msg: 'trace message' });
-      expect(client.add.mock.calls[1][0]).toMatchObject({ level: LOG_LEVELS.debug, msg: 'debug message' });
-      expect(client.add.mock.calls[2][0]).toMatchObject({ level: LOG_LEVELS.info, msg: 'info message' });
-      expect(client.add.mock.calls[3][0]).toMatchObject({ level: LOG_LEVELS.warn, msg: 'warn message' });
-      expect(client.add.mock.calls[4][0]).toMatchObject({ level: LOG_LEVELS.error, msg: 'error message' });
-      expect(client.add.mock.calls[5][0]).toMatchObject({ level: LOG_LEVELS.fatal, msg: 'fatal message' });
+      expect(client.add.mock.calls[0][0]).toMatchObject({
+        level: LOG_LEVELS.trace,
+        msg: 'trace message',
+      });
+      expect(client.add.mock.calls[1][0]).toMatchObject({
+        level: LOG_LEVELS.debug,
+        msg: 'debug message',
+      });
+      expect(client.add.mock.calls[2][0]).toMatchObject({
+        level: LOG_LEVELS.info,
+        msg: 'info message',
+      });
+      expect(client.add.mock.calls[3][0]).toMatchObject({
+        level: LOG_LEVELS.warn,
+        msg: 'warn message',
+      });
+      expect(client.add.mock.calls[4][0]).toMatchObject({
+        level: LOG_LEVELS.error,
+        msg: 'error message',
+      });
+      expect(client.add.mock.calls[5][0]).toMatchObject({
+        level: LOG_LEVELS.fatal,
+        msg: 'fatal message',
+      });
     });
 
     it('should respect minimum log level', () => {
@@ -105,7 +128,7 @@ describe('Logger', () => {
       const logger = createLogger();
 
       logger.info('user logged in', { userId: 123 });
-      
+
       expect(client.add).toHaveBeenCalledTimes(1);
       expect(client.add.mock.calls[0][0]).toMatchObject({
         msg: 'user logged in',
@@ -117,7 +140,7 @@ describe('Logger', () => {
       const logger = createLogger();
 
       logger.info({ userId: 123 }, 'user logged in');
-      
+
       expect(client.add).toHaveBeenCalledTimes(1);
       expect(client.add.mock.calls[0][0]).toMatchObject({
         msg: 'user logged in',
@@ -159,11 +182,11 @@ describe('Logger', () => {
   describe('dynamic network capture', () => {
     it('should start and stop network capture', () => {
       const logger = createLogger();
-      
+
       logger.enableNetworkCapture({ captureXhr: true });
       expect(network.startNetworkCapture).toHaveBeenCalledWith(
         expect.objectContaining({ captureXhr: true }),
-        expect.any(Function)
+        expect.any(Function),
       );
 
       logger.disableNetworkCapture();
@@ -177,7 +200,7 @@ describe('Logger', () => {
 
       const metric = { name: 'cpu', value: 50 };
       logger.metric(metric);
-      
+
       expect(client.addMetric).toHaveBeenCalledWith(metric);
     });
 

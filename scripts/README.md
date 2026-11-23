@@ -50,22 +50,22 @@ python scripts/python/insert-test-logs-loguru.py --count 10
 
 All scripts share the same CLI interface:
 
-| Option | Short | Default | Description |
-|--------|-------|---------|-------------|
-| `--count` | `-c` | 5 | Number of logs per channel |
-| `--delay` | `-d` | 100 | Delay between logs in ms |
-| `--name` | `-n` | random | Log name/namespace |
-| `--channel` | `-C` | optimus,bumblebee,jazz | Channel name(s), comma-separated |
+| Option      | Short | Default                | Description                      |
+| ----------- | ----- | ---------------------- | -------------------------------- |
+| `--count`   | `-c`  | 5                      | Number of logs per channel       |
+| `--delay`   | `-d`  | 100                    | Delay between logs in ms         |
+| `--name`    | `-n`  | random                 | Log name/namespace               |
+| `--channel` | `-C`  | optimus,bumblebee,jazz | Channel name(s), comma-separated |
 
 JavaScript scripts also support:
 
 | Option | Short | Description |
-|--------|-------|-------------|
+| ------ | ----- | ----------- |
 
 ## Environment Variables
 
-| Variable | Default | Description |
-|----------|---------|-------------|
+| Variable  | Default                 | Description               |
+| --------- | ----------------------- | ------------------------- |
 | `API_URL` | `http://localhost:4000` | Abbacchio server base URL |
 
 ## Examples

@@ -1,7 +1,7 @@
 {
   "name": "@abbacchio/dashboard",
-  "private": true,
   "version": "0.2.0",
+  "private": true,
   "description": "Abbacchio dashboard - Real-time log viewer React frontend",
   "type": "module",
   "scripts": {

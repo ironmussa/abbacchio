@@ -3,82 +3,76 @@ export default {
   content: ['./index.html', './src/**/*.{js,ts,jsx,tsx}'],
   darkMode: ['class', 'class'],
   theme: {
-  	extend: {
-  		fontFamily: {
-  			mono: [
-  				'JetBrains Mono',
-  				'Menlo',
-  				'Monaco',
-  				'Consolas',
-  				'monospace'
-  			]
-  		},
-  		borderRadius: {
-  			lg: 'var(--radius)',
-  			md: 'calc(var(--radius) - 2px)',
-  			sm: 'calc(var(--radius) - 4px)'
-  		},
-  		colors: {
-  			background: 'hsl(var(--background))',
-  			foreground: 'hsl(var(--foreground))',
-  			card: {
-  				DEFAULT: 'hsl(var(--card))',
-  				foreground: 'hsl(var(--card-foreground))'
-  			},
-  			popover: {
-  				DEFAULT: 'hsl(var(--popover))',
-  				foreground: 'hsl(var(--popover-foreground))'
-  			},
-  			primary: {
-  				DEFAULT: 'hsl(var(--primary))',
-  				foreground: 'hsl(var(--primary-foreground))'
-  			},
-  			secondary: {
-  				DEFAULT: 'hsl(var(--secondary))',
-  				foreground: 'hsl(var(--secondary-foreground))'
-  			},
-  			muted: {
-  				DEFAULT: 'hsl(var(--muted))',
-  				foreground: 'hsl(var(--muted-foreground))'
-  			},
-  			accent: {
-  				DEFAULT: 'hsl(var(--accent))',
-  				foreground: 'hsl(var(--accent-foreground))'
-  			},
-  			destructive: {
-  				DEFAULT: 'hsl(var(--destructive))',
-  				foreground: 'hsl(var(--destructive-foreground))'
-  			},
-  			border: 'hsl(var(--border))',
-  			input: 'hsl(var(--input))',
-  			ring: 'hsl(var(--ring))',
-  			chart: {
-  				'1': 'hsl(var(--chart-1))',
-  				'2': 'hsl(var(--chart-2))',
-  				'3': 'hsl(var(--chart-3))',
-  				'4': 'hsl(var(--chart-4))',
-  				'5': 'hsl(var(--chart-5))'
-  			},
-  			json: {
-  				key: 'hsl(var(--json-key))',
-  				string: 'hsl(var(--json-string))',
-  				number: 'hsl(var(--json-number))',
-  				boolean: 'hsl(var(--json-boolean))',
-  				null: 'hsl(var(--json-null))',
-  				bracket: 'hsl(var(--json-bracket))',
-  				punctuation: 'hsl(var(--json-punctuation))',
-  				muted: 'hsl(var(--json-muted))',
-  			},
-  			sql: {
-  				keyword: 'hsl(var(--sql-keyword))',
-  				function: 'hsl(var(--sql-function))',
-  				string: 'hsl(var(--sql-string))',
-  				number: 'hsl(var(--sql-number))',
-  				operator: 'hsl(var(--sql-operator))',
-  				comment: 'hsl(var(--sql-comment))',
-  			}
-  		}
-  	}
+    extend: {
+      fontFamily: {
+        mono: ['JetBrains Mono', 'Menlo', 'Monaco', 'Consolas', 'monospace'],
+      },
+      borderRadius: {
+        lg: 'var(--radius)',
+        md: 'calc(var(--radius) - 2px)',
+        sm: 'calc(var(--radius) - 4px)',
+      },
+      colors: {
+        background: 'hsl(var(--background))',
+        foreground: 'hsl(var(--foreground))',
+        card: {
+          DEFAULT: 'hsl(var(--card))',
+          foreground: 'hsl(var(--card-foreground))',
+        },
+        popover: {
+          DEFAULT: 'hsl(var(--popover))',
+          foreground: 'hsl(var(--popover-foreground))',
+        },
+        primary: {
+          DEFAULT: 'hsl(var(--primary))',
+          foreground: 'hsl(var(--primary-foreground))',
+        },
+        secondary: {
+          DEFAULT: 'hsl(var(--secondary))',
+          foreground: 'hsl(var(--secondary-foreground))',
+        },
+        muted: {
+          DEFAULT: 'hsl(var(--muted))',
+          foreground: 'hsl(var(--muted-foreground))',
+        },
+        accent: {
+          DEFAULT: 'hsl(var(--accent))',
+          foreground: 'hsl(var(--accent-foreground))',
+        },
+        destructive: {
+          DEFAULT: 'hsl(var(--destructive))',
+          foreground: 'hsl(var(--destructive-foreground))',
+        },
+        border: 'hsl(var(--border))',
+        input: 'hsl(var(--input))',
+        ring: 'hsl(var(--ring))',
+        chart: {
+          1: 'hsl(var(--chart-1))',
+          2: 'hsl(var(--chart-2))',
+          3: 'hsl(var(--chart-3))',
+          4: 'hsl(var(--chart-4))',
+          5: 'hsl(var(--chart-5))',
+        },
+        json: {
+          key: 'hsl(var(--json-key))',
+          string: 'hsl(var(--json-string))',
+          number: 'hsl(var(--json-number))',
+          boolean: 'hsl(var(--json-boolean))',
+          null: 'hsl(var(--json-null))',
+          bracket: 'hsl(var(--json-bracket))',
+          punctuation: 'hsl(var(--json-punctuation))',
+          muted: 'hsl(var(--json-muted))',
+        },
+        sql: {
+          keyword: 'hsl(var(--sql-keyword))',
+          function: 'hsl(var(--sql-function))',
+          string: 'hsl(var(--sql-string))',
+          number: 'hsl(var(--sql-number))',
+          operator: 'hsl(var(--sql-operator))',
+          comment: 'hsl(var(--sql-comment))',
+        },
+      },
+    },
   },
-  plugins: [require("tailwindcss-animate")],
+  plugins: [require('tailwindcss-animate')],
 };

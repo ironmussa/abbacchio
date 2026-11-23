@@ -1,6 +1,5 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
-import type { LogEntry, MetricDataPoint, TraceSpan } from '../types';
-import { appendLogs } from '../lib/log-window';
+
 import {
   buildNewerLogsParams,
   buildOlderLogsParams,
@@ -12,6 +11,8 @@ import {
   serverFiltersKey,
   type ServerFilters,
 } from '../lib/log-paging';
+import { appendLogs } from '../lib/log-window';
+import type { LogEntry, MetricDataPoint, TraceSpan } from '../types';
 
 const API_BASE = '/api';
 const POLL_INTERVAL = 1000; // 1 second
@@ -67,7 +68,11 @@ interface UsePollingResult {
   serverNamespaceCounts: Record<string, number> | null;
 }
 
-export function usePolling(initialChannel?: string | null, initialPaused?: boolean, serverFilters?: ServerFilters): UsePollingResult {
+export function usePolling(
+  initialChannel?: string | null,
+  initialPaused?: boolean,
+  serverFilters?: ServerFilters,
+): UsePollingResult {
   const [channels, setChannels] = useState<Channel[]>([]);
   const [activeChannel, setActiveChannel] = useState<string | null>(initialChannel ?? null);
   const [logs, setLogs] = useState<LogEntry[]>([]);
@@ -79,7 +84,10 @@ export function usePolling(initialChannel?: string | null, initialPaused?: boole
   const [hasMoreOlderLogs, setHasMoreOlderLogs] = useState(false);
   const [serverTotal, setServerTotal] = useState<number | null>(null);
   const [serverLevelCounts, setServerLevelCounts] = useState<Record<string, number> | null>(null);
-  const [serverNamespaceCounts, setServerNamespaceCounts] = useState<Record<string, number> | null>(null);
+
+  const [serverNamespaceCounts, setServerNamespaceCounts] = useState<Record<string, number> | null>(
+    null,
+  );
 
   // Track the last log ID we've seen for incremental polling
   const lastLogIdRef = useRef<string | null>(null);
@@ -148,7 +156,7 @@ export function usePolling(initialChannel?: string | null, initialPaused?: boole
       const statsData = statsRes.ok ? await statsRes.json() : { channels: { channels: [] } };
       const channelInfos = statsData.channels?.channels || [];
 
-      const newChannels: Channel[] = channelNames.map(name => {
+      const newChannels: Channel[] = channelNames.map((name) => {
         const info = channelInfos.find((c: { name: string }) => c.name === name);
 
         return { name, logCount: info?.logCount || 0 };
@@ -170,75 +178,83 @@ export function usePolling(initialChannel?: string | null, initialPaused?: boole
   // Fetch logs for active channel (incremental via afterId)
   // Uses refs to avoid re-creating the callback when activeChannel changes,
   // which would cause the polling effect to restart and trigger full re-fetches.
-  const fetchLogs = useCallback(async (isInitialLoad = false) => {
-    const channel = activeChannelRef.current;
+  const fetchLogs = useCallback(
+    async (isInitialLoad = false) => {
+      const channel = activeChannelRef.current;
 
-    if (!channel || isPausedRef.current) return;
+      if (!channel || isPausedRef.current) return;
 
-    // Polling calls wait for the initial load (both would do a full fetch with
-    // no afterId), and a second full fetch is skipped while one is in flight.
-    const mode = planLogsFetch({
-      isInitialLoad,
-      initialLoadDone: initialLoadDoneRef.current,
-      lastLogId: lastLogIdRef.current,
-      fetchInFlight: fetchInFlightRef.current,
-    });
+      // Polling calls wait for the initial load (both would do a full fetch with
+      // no afterId), and a second full fetch is skipped while one is in flight.
+      const mode = planLogsFetch({
+        isInitialLoad,
+        initialLoadDone: initialLoadDoneRef.current,
+        lastLogId: lastLogIdRef.current,
+        fetchInFlight: fetchInFlightRef.current,
+      });
 
-    if (mode === 'skip') return;
+      if (mode === 'skip') return;
 
-    const isIncremental = mode === 'incremental';
+      const isIncremental = mode === 'incremental';
 
-    try {
-      fetchInFlightRef.current = true;
+      try {
+        fetchInFlightRef.current = true;
 
-      const params = buildNewerLogsParams(channel, isIncremental ? lastLogIdRef.current : null, serverFiltersRef.current);
-      const data = await fetchLogsPage(fetch, params);
+        const params = buildNewerLogsParams(
+          channel,
+          isIncremental ? lastLogIdRef.current : null,
+          serverFiltersRef.current,
+        );
 
-      if (!data) return;
-      const newLogs = data.logs;
+        const data = await fetchLogsPage(fetch, params);
 
-      // Verify we're still on the same channel (could have changed while awaiting)
-      if (channel !== activeChannelRef.current) return;
+        if (!data) return;
+        const newLogs = data.logs;
 
-      if (newLogs.length > 0) {
-        lastLogIdRef.current = newLogs[newLogs.length - 1].id;
+        // Verify we're still on the same channel (could have changed while awaiting)
+        if (channel !== activeChannelRef.current) return;
 
-        if (!isIncremental) {
-          // Initial load (newest 1000, chronological). Track oldest for backward
-          // pagination, then merge rather than replace: `prev` holds only logs
-          // that streamed in over SSE while this request was in flight.
-          oldestLogIdRef.current = newLogs[0].id;
-          setLogs(prev => appendToWindow(newLogs, prev).logs);
-          // Determine if there are older logs to load
-          const total = data.total;
+        if (newLogs.length > 0) {
+          lastLogIdRef.current = newLogs[newLogs.length - 1].id;
 
-          if (total !== undefined) {
-            setServerTotal(total);
-            const hasMore = newLogs.length < total;
-            setHasMoreOlderLogs(hasMore);
-            hasMoreOlderLogsRef.current = hasMore;
+          if (!isIncremental) {
+            // Initial load (newest 1000, chronological). Track oldest for backward
+            // pagination, then merge rather than replace: `prev` holds only logs
+            // that streamed in over SSE while this request was in flight.
+            oldestLogIdRef.current = newLogs[0].id;
+            setLogs((prev) => appendToWindow(newLogs, prev).logs);
+            // Determine if there are older logs to load
+            const total = data.total;
+
+            if (total !== undefined) {
+              setServerTotal(total);
+              const hasMore = newLogs.length < total;
+              setHasMoreOlderLogs(hasMore);
+              hasMoreOlderLogsRef.current = hasMore;
+            }
+          } else {
+            // Incremental — append, deduplicating by id
+            setLogs((prev) => {
+              const { logs: next, added } = appendToWindow(prev, newLogs);
+
+              if (added > 0) setServerTotal((st) => (st !== null ? st + added : null));
+
+              return next;
+            });
           }
-        } else {
-          // Incremental — append, deduplicating by id
-          setLogs(prev => {
-            const { logs: next, added } = appendToWindow(prev, newLogs);
-
-            if (added > 0) setServerTotal(st => st !== null ? st + added : null);
-
-            return next;
-          });
         }
-      }
 
-      if (isInitialLoad) {
-        initialLoadDoneRef.current = true;
+        if (isInitialLoad) {
+          initialLoadDoneRef.current = true;
+        }
+      } catch (err) {
+        console.error('Failed to fetch logs:', err);
+      } finally {
+        fetchInFlightRef.current = false;
       }
-    } catch (err) {
-      console.error('Failed to fetch logs:', err);
-    } finally {
-      fetchInFlightRef.current = false;
-    }
-  }, [appendToWindow]);
+    },
+    [appendToWindow],
+  );
 
   // Fetch server-side counts for active channel
   const fetchCounts = useCallback(async () => {
@@ -292,9 +308,10 @@ export function usePolling(initialChannel?: string | null, initialPaused?: boole
       const newTraces: TraceSpan[] = data.traces || [];
 
       // Build a quick fingerprint to skip setState when data is the same
-      const key = newTraces.length > 0
-        ? `${newTraces.length}:${newTraces[0].spanId}:${newTraces[newTraces.length - 1].spanId}`
-        : '0';
+      const key =
+        newTraces.length > 0
+          ? `${newTraces.length}:${newTraces[0].spanId}:${newTraces[newTraces.length - 1].spanId}`
+          : '0';
 
       if (key !== lastTraceKeyRef.current) {
         lastTraceKeyRef.current = key;
@@ -309,13 +326,24 @@ export function usePolling(initialChannel?: string | null, initialPaused?: boole
   const loadOlderLogs = useCallback(async () => {
     const channel = activeChannelRef.current;
 
-    if (!channel || !oldestLogIdRef.current || loadOlderInFlightRef.current || !hasMoreOlderLogsRef.current) return;
+    if (
+      !channel ||
+      !oldestLogIdRef.current ||
+      loadOlderInFlightRef.current ||
+      !hasMoreOlderLogsRef.current
+    )
+      return;
 
     try {
       loadOlderInFlightRef.current = true;
       setIsLoadingOlder(true);
 
-      const params = buildOlderLogsParams(channel, oldestLogIdRef.current, serverFiltersRef.current);
+      const params = buildOlderLogsParams(
+        channel,
+        oldestLogIdRef.current,
+        serverFiltersRef.current,
+      );
+
       const data = await fetchLogsPage(fetch, params);
 
       if (!data) return;
@@ -329,7 +357,7 @@ export function usePolling(initialChannel?: string | null, initialPaused?: boole
         oldestLogIdRef.current = olderLogs[0].id;
 
         // Prepend older logs (already in chronological order from API)
-        setLogs(prev => prependOlderLogs(prev, olderLogs));
+        setLogs((prev) => prependOlderLogs(prev, olderLogs));
       }
 
       setHasMoreOlderLogs(data.hasMore);
@@ -405,7 +433,7 @@ export function usePolling(initialChannel?: string | null, initialPaused?: boole
     const channel = activeChannel;
 
     if (!channel) return;
-    
+
     let reconnectTimeout: ReturnType<typeof setTimeout>;
     let es: EventSource | null = null;
     let reconnectAttempts = 0;
@@ -413,9 +441,9 @@ export function usePolling(initialChannel?: string | null, initialPaused?: boole
     const connect = () => {
       const params = new URLSearchParams({ channel });
       const url = `${API_BASE}/stream?${params}`;
-      
+
       es = new EventSource(url);
-      
+
       es.addEventListener('logs', (e) => {
         if (isPausedRef.current) return;
 
@@ -426,14 +454,14 @@ export function usePolling(initialChannel?: string | null, initialPaused?: boole
             // Apply server-side filters on client side for the stream
             const filters = serverFiltersRef.current;
 
-            const filteredLogs = newLogs.filter(log => matchesServerFilters(log, filters));
-            
+            const filteredLogs = newLogs.filter((log) => matchesServerFilters(log, filters));
+
             if (filteredLogs.length === 0) return;
-            
-            setLogs(prev => {
+
+            setLogs((prev) => {
               const { logs: next, added } = appendToWindow(prev, filteredLogs);
 
-              if (added > 0) setServerTotal(st => st !== null ? st + added : null);
+              if (added > 0) setServerTotal((st) => (st !== null ? st + added : null));
 
               return next;
             });
@@ -442,18 +470,18 @@ export function usePolling(initialChannel?: string | null, initialPaused?: boole
           console.error('Failed to parse SSE logs:', err);
         }
       });
-      
+
       es.addEventListener('clear', (e) => {
         try {
           const data = JSON.parse(e.data);
 
           if (data.channel === channel || data.channel === 'all') {
-             setLogs([]);
-             setServerTotal(0);
-             lastLogIdRef.current = null;
-             oldestLogIdRef.current = null;
-             setHasMoreOlderLogs(false);
-             hasMoreOlderLogsRef.current = false;
+            setLogs([]);
+            setServerTotal(0);
+            lastLogIdRef.current = null;
+            oldestLogIdRef.current = null;
+            setHasMoreOlderLogs(false);
+            hasMoreOlderLogsRef.current = false;
           }
         } catch {}
       });
@@ -473,9 +501,9 @@ export function usePolling(initialChannel?: string | null, initialPaused?: boole
         reconnectTimeout = setTimeout(connect, backoff);
       };
     };
-    
+
     connect();
-    
+
     return () => {
       if (es) es.close();
       clearTimeout(reconnectTimeout);
@@ -522,11 +550,13 @@ export function usePolling(initialChannel?: string | null, initialPaused?: boole
   // Delete channel
   const deleteChannel = useCallback(async (name: string) => {
     try {
-      const res = await fetch(`${API_BASE}/channels?name=${encodeURIComponent(name)}`, { method: 'DELETE' });
+      const res = await fetch(`${API_BASE}/channels?name=${encodeURIComponent(name)}`, {
+        method: 'DELETE',
+      });
 
       if (!res.ok) throw new Error('Failed to delete channel');
 
-      setChannels(prev => prev.filter(ch => ch.name !== name));
+      setChannels((prev) => prev.filter((ch) => ch.name !== name));
 
       // Switch to another channel if the deleted one was active
       if (activeChannelRef.current === name) {

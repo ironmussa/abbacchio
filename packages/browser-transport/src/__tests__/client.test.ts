@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+
 import { AbbacchioClient } from '../client.js';
 
 describe('AbbacchioClient delivery', () => {
@@ -8,11 +9,17 @@ describe('AbbacchioClient delivery', () => {
   beforeEach(() => {
     calls = [];
     nextStatus = 200;
-    vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit) => {
-      calls.push({ url, init });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init: RequestInit) => {
+        calls.push({ url, init });
 
-      return new Response('{}', { status: nextStatus, headers: nextStatus === 429 ? { 'Retry-After': '60' } : {} });
-    }));
+        return new Response('{}', {
+          status: nextStatus,
+          headers: nextStatus === 429 ? { 'Retry-After': '60' } : {},
+        });
+      }),
+    );
   });
 
   afterEach(() => {
@@ -77,7 +84,8 @@ describe('AbbacchioClient delivery', () => {
     client.add({ level: 30, msg: 'hello', name: 'checkout' });
     await client.close();
 
-    const record = JSON.parse(String(calls[0].init.body)).resourceLogs[0].scopeLogs[0].logRecords[0];
+    const record = JSON.parse(String(calls[0].init.body)).resourceLogs[0].scopeLogs[0]
+      .logRecords[0];
 
     expect(record.attributes).toContainEqual({ key: 'name', value: { stringValue: 'checkout' } });
   });

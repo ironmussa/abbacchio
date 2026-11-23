@@ -43,7 +43,6 @@ export function createLogBatch(count: number): IncomingLog[] {
   }));
 }
 
-
 /**
  * Create a log with extra custom fields
  */

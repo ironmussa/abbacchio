@@ -3,6 +3,7 @@
  */
 
 import { parseArgs } from 'node:util';
+
 import type Bunyan from 'bunyan';
 import type winston from 'winston';
 
@@ -10,7 +11,16 @@ import type winston from 'winston';
 // legacy value like http://host:4000/api/logs still works.
 export const API_URL = new URL(process.env.API_URL || 'http://localhost:4000').origin;
 
-export const defaultChannels = ['API', 'Worker1', 'Worker2','Worker3','Worker4','Worker5','Worker6','Worker7'] as const;
+export const defaultChannels = [
+  'API',
+  'Worker1',
+  'Worker2',
+  'Worker3',
+  'Worker4',
+  'Worker5',
+  'Worker6',
+  'Worker7',
+] as const;
 
 export const namespaces = ['init', 'processing', 'shutdown', 'cache', 'worker', 'scheduler'];
 
@@ -142,7 +152,7 @@ export function printConfig(options: ScriptOptions): void {
 /** Create one logger per channel, keyed by channel name. */
 export function createChannelLoggers<L>(
   channels: readonly string[],
-  create: (channel: string) => L
+  create: (channel: string) => L,
 ): Record<string, L> {
   return Object.fromEntries(channels.map((channel) => [channel, create(channel)]));
 }
@@ -153,7 +163,7 @@ export function createChannelLoggers<L>(
  */
 export async function sendTestLogs(
   options: ScriptOptions,
-  send: (channel: string, level: LevelName, message: string) => void
+  send: (channel: string, level: LevelName, message: string) => void,
 ): Promise<void> {
   for (let i = 0; i < options.count; i++) {
     for (const channel of options.channels) {
@@ -196,7 +206,7 @@ interface AbbacchioTransportOptions {
 export function createWinstonLoggers(
   w: typeof winston,
   AbbacchioTransport: new (opts: AbbacchioTransportOptions) => winston.transport,
-  channels: readonly string[]
+  channels: readonly string[],
 ): Record<string, winston.Logger> {
   return createChannelLoggers(channels, (channel) =>
     w.createLogger({
@@ -208,7 +218,7 @@ export function createWinstonLoggers(
         }),
         new AbbacchioTransport({ endpoint: API_URL, serviceName: channel }),
       ],
-    })
+    }),
   );
 }
 
@@ -220,9 +230,9 @@ export function createBunyanLoggers(
   bunyan: typeof Bunyan,
   // The transport types `level` as string | number, looser than bunyan's LogLevel
   bunyanStream: (
-    opts: AbbacchioTransportOptions & { level: string }
+    opts: AbbacchioTransportOptions & { level: string },
   ) => Omit<Bunyan.Stream, 'level'> & { level?: string | number },
-  options: ScriptOptions
+  options: ScriptOptions,
 ): Record<string, Bunyan> {
   return createChannelLoggers(options.channels, (channel) =>
     bunyan.createLogger({
@@ -233,6 +243,6 @@ export function createBunyanLoggers(
         // stream form, but bunyan accepts { type: 'raw', stream: Writable }
         bunyanStream({ endpoint: API_URL, serviceName: channel, level: 'trace' }) as Bunyan.Stream,
       ],
-    })
+    }),
   );
 }

@@ -35,7 +35,8 @@ function searchPredicate(
 
   const query = searchQuery.toLowerCase();
 
-  return (log) => log.msg.toLowerCase().includes(query) || getDataString(log.data).toLowerCase().includes(query);
+  return (log) =>
+    log.msg.toLowerCase().includes(query) || getDataString(log.data).toLowerCase().includes(query);
 }
 
 /**
@@ -52,10 +53,12 @@ export function filterLogs(
 
   if (rangeMs > 0) {
     const minTime = Date.now() - rangeMs;
-    filtered = filtered.filter(log => log.time >= minTime);
+    filtered = filtered.filter((log) => log.time >= minTime);
   }
 
-  const matchesSearch = searchQuery ? searchPredicate(searchQuery, useRegex, caseSensitive, getDataString) : null;
+  const matchesSearch = searchQuery
+    ? searchPredicate(searchQuery, useRegex, caseSensitive, getDataString)
+    : null;
 
   if (matchesSearch) {
     filtered = filtered.filter(matchesSearch);

@@ -17,7 +17,9 @@ async function sentAttributes(log: LogRecord): Promise<Record<string, string | u
   fetchSpy.mockRestore();
 
   const body = JSON.parse(String(call?.[1]?.body));
-  const attributes: { key: string; value: { stringValue?: string } }[] = body.resourceLogs[0].scopeLogs[0].logRecords[0].attributes;
+
+  const attributes: { key: string; value: { stringValue?: string } }[] =
+    body.resourceLogs[0].scopeLogs[0].logRecords[0].attributes;
 
   return Object.fromEntries(attributes.map((a) => [a.key, a.value.stringValue]));
 }
@@ -39,7 +41,9 @@ describe('AbbacchioClient nested attributes', () => {
   });
 
   it('falls back to String() for values JSON cannot encode', async () => {
-    interface Circular { self?: Circular }
+    interface Circular {
+      self?: Circular;
+    }
 
     const circular: Circular = {};
     circular.self = circular;

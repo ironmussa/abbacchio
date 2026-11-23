@@ -47,7 +47,14 @@
  */
 
 // Client
-export { AbbacchioClient, createClient, type AbbacchioClientOptions, type LogEntry, type MetricRecord, type SpanRecord } from './client.js';
+export {
+  AbbacchioClient,
+  createClient,
+  type AbbacchioClientOptions,
+  type LogEntry,
+  type MetricRecord,
+  type SpanRecord,
+} from './client.js';
 
 // Logger
 export { Logger, createLogger, LOG_LEVELS, type LoggerOptions } from './logger.js';
@@ -90,7 +97,11 @@ export {
 } from './memory-profiler.js';
 
 // Web Vitals (LCP, INP, CLS, FCP, TTFB)
-export { startWebVitalsCapture, stopWebVitalsCapture, type WebVitalsCaptureOptions } from './web-vitals.js';
+export {
+  startWebVitalsCapture,
+  stopWebVitalsCapture,
+  type WebVitalsCaptureOptions,
+} from './web-vitals.js';
 
 // Network capture
 export { startNetworkCapture, stopNetworkCapture, type NetworkCaptureOptions } from './network.js';

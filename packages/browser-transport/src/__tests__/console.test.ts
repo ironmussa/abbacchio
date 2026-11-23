@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach, type MockInstance } from 'vitest';
+
 import { AbbacchioClient } from '../client.js';
 import { consoleDependencies, interceptConsole, stopInterceptConsole } from '../console.js';
 
@@ -40,7 +41,7 @@ describe('Console Interceptor', () => {
     console.error('some error', { code: 123 });
 
     expect(add).toHaveBeenCalledTimes(2);
-    
+
     const logEntry = add.mock.calls[0][0];
     expect(logEntry.msg).toBe('hello world');
     expect(logEntry.level).toBe(30);
@@ -100,10 +101,7 @@ describe('Console Interceptor', () => {
     // exercise the fallback; the interceptor only uses it as a lookup key.
     interceptConsole({ level: 'verbose' as 'debug' });
     console.debug('now kept');
-    expect(add.mock.calls.map((c) => c[0].msg)).toEqual([
-      'kept',
-      'now kept',
-    ]);
+    expect(add.mock.calls.map((c) => c[0].msg)).toEqual(['kept', 'now kept']);
   });
 
   it('resets the level floor after capture stops', () => {
@@ -123,7 +121,7 @@ describe('Console Interceptor', () => {
 
     expect(add).toHaveBeenCalledTimes(1);
     const entry = add.mock.calls[0][0];
-    
+
     // strings, numbers, booleans, null, undefined are concatenated into msg
     // objects are stringified and appended to msg, and also assigned to entry properties or data
     expect(entry.msg).toBe('user logged in 123 true null undefined {"role":"admin"}');
@@ -161,7 +159,7 @@ describe('Console Interceptor', () => {
 
     expect(add).toHaveBeenCalledTimes(1);
     const entry = add.mock.calls[0][0];
-    
+
     expect(entry.caller).toBeDefined();
     expect(entry.caller?.function).toBe('testLogLocation');
     expect(entry.caller?.file).toMatch(/console\.test\.ts$/);

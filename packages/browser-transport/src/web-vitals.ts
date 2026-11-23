@@ -48,11 +48,20 @@ interface VitalThresholds {
 }
 
 const VITAL_THRESHOLDS = new Map<string, VitalThresholds>([
-  ['LCP',  { good: 2500, needsImprovement: 4000, unit: 'ms', description: 'Largest Contentful Paint' }],
-  ['INP',  { good: 200,  needsImprovement: 500,  unit: 'ms', description: 'Interaction to Next Paint' }],
-  ['CLS',  { good: 0.1,  needsImprovement: 0.25, unit: '',   description: 'Cumulative Layout Shift' }],
-  ['FCP',  { good: 1800, needsImprovement: 3000, unit: 'ms', description: 'First Contentful Paint' }],
-  ['TTFB', { good: 800,  needsImprovement: 1800, unit: 'ms', description: 'Time to First Byte' }],
+  [
+    'LCP',
+    { good: 2500, needsImprovement: 4000, unit: 'ms', description: 'Largest Contentful Paint' },
+  ],
+  [
+    'INP',
+    { good: 200, needsImprovement: 500, unit: 'ms', description: 'Interaction to Next Paint' },
+  ],
+  ['CLS', { good: 0.1, needsImprovement: 0.25, unit: '', description: 'Cumulative Layout Shift' }],
+  [
+    'FCP',
+    { good: 1800, needsImprovement: 3000, unit: 'ms', description: 'First Contentful Paint' },
+  ],
+  ['TTFB', { good: 800, needsImprovement: 1800, unit: 'ms', description: 'Time to First Byte' }],
 ]);
 
 /** The `vital` field of a Web Vitals log entry. */
@@ -160,13 +169,25 @@ export async function startWebVitalsCapture(
 
   const reportAsMetrics = options.reportAsMetrics !== false;
 
-  function handleVital(metric: { name: string; value: number; rating: Rating; id: string; navigationType: string; entries: PerformanceEntry[] }) {
+  function handleVital(metric: {
+    name: string;
+    value: number;
+    rating: Rating;
+    id: string;
+    navigationType: string;
+    entries: PerformanceEntry[];
+  }) {
     if (!active) return;
 
     try {
       const logEntry = buildLogEntry(
-        metric.name, metric.value, metric.rating,
-        metric.id, metric.navigationType, metric.entries, options,
+        metric.name,
+        metric.value,
+        metric.rating,
+        metric.id,
+        metric.navigationType,
+        metric.entries,
+        options,
       );
 
       onLogEntry(logEntry);
@@ -174,7 +195,9 @@ export async function startWebVitalsCapture(
       if (reportAsMetrics && onMetricEntry) {
         onMetricEntry(buildMetricRecord(metric.name, metric.value, metric.rating));
       }
-    } catch { /* never throw */ }
+    } catch {
+      /* never throw */
+    }
   }
 
   const reportOpts = { reportAllChanges: true };

@@ -1,5 +1,7 @@
 import { describe, it, expect, beforeEach } from 'bun:test';
+
 import { Hono } from 'hono';
+
 import {
   RateLimiter,
   rateLimiter,
@@ -61,7 +63,7 @@ describe('RateLimiter', () => {
       expect(shortLimiter.tryConsume('test-key')).toBe(false);
 
       // Wait for window to pass
-      await new Promise(resolve => setTimeout(resolve, 60));
+      await new Promise((resolve) => setTimeout(resolve, 60));
 
       // Tokens should be refilled
       expect(shortLimiter.tryConsume('test-key')).toBe(true);
@@ -98,9 +100,7 @@ describe('RateLimiter', () => {
       resetRateLimiter();
 
       const instance2 = getRateLimiter();
-      expect(instance2.getRemaining('test')).toBe(
-        instance2.getStats().config.maxRequests
-      );
+      expect(instance2.getRemaining('test')).toBe(instance2.getStats().config.maxRequests);
     });
   });
 });

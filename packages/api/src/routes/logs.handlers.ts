@@ -1,10 +1,11 @@
 import type { Context } from 'hono';
 import { streamSSE } from 'hono/streaming';
+
+import { getDatabase } from '../lib/database.js';
+import { isJsonObject, isString } from '../lib/guards.js';
 import { getLogBuffer, DEFAULT_CHANNEL } from '../lib/log-buffer.js';
 import { getMetricBuffer } from '../lib/metric-buffer.js';
 import { getTraceBuffer } from '../lib/trace-buffer.js';
-import { getDatabase } from '../lib/database.js';
-import { isJsonObject, isString } from '../lib/guards.js';
 import { getValidatedBody } from '../middleware/validator.js';
 import type { IncomingLog, JsonValue, LogEntry } from '../types.js';
 
@@ -60,7 +61,7 @@ export async function ingestLogs(c: Context) {
   const channel = getChannel(c);
 
   // Use pre-validated body if available (from validator middleware)
-  const raw: JsonValue = getValidatedBody(c) ?? await c.req.json().catch(() => null);
+  const raw: JsonValue = getValidatedBody(c) ?? (await c.req.json().catch(() => null));
 
   if (!isJsonObject(raw)) {
     return c.json({ error: 'Bad Request', message: 'Request body must be a JSON object' }, 400);
@@ -306,9 +307,13 @@ export function getStats(c: Context) {
 export async function executeSql(c: Context) {
   // SECURITY: Disable direct SQL execution in production unless explicitly enabled
   if (process.env.NODE_ENV === 'production' && process.env.ENABLE_SQL_ENDPOINT !== 'true') {
-    return c.json({ 
-      error: 'SQL endpoint is disabled in production by default. Set ENABLE_SQL_ENDPOINT=true to override.' 
-    }, 403);
+    return c.json(
+      {
+        error:
+          'SQL endpoint is disabled in production by default. Set ENABLE_SQL_ENDPOINT=true to override.',
+      },
+      403,
+    );
   }
 
   const db = getDatabase();
@@ -383,13 +388,13 @@ export function streamLogs(c: Context) {
 
       const onLogs = async (logs: LogEntry[]) => {
         // Filter by channel if requested
-        const filtered = channel ? logs.filter(l => l.channel === channel) : logs;
+        const filtered = channel ? logs.filter((l) => l.channel === channel) : logs;
 
         if (filtered.length > 0) {
           try {
             await stream.writeSSE({
               event: 'logs',
-              data: JSON.stringify(filtered)
+              data: JSON.stringify(filtered),
             });
           } catch {
             // Ignore write errors
@@ -402,7 +407,7 @@ export function streamLogs(c: Context) {
           try {
             await stream.writeSSE({
               event: 'clear',
-              data: JSON.stringify({ channel: clearedChannel || 'all' })
+              data: JSON.stringify({ channel: clearedChannel || 'all' }),
             });
           } catch {}
         }

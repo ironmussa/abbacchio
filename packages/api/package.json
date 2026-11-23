@@ -2,14 +2,29 @@
   "name": "@abbacchio/api",
   "version": "0.2.0",
   "description": "Abbacchio API - Real-time log viewer HTTP API with SQLite persistence",
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/mood-agency/abbacchio.git",
-    "directory": "packages/api"
+  "keywords": [
+    "bun",
+    "dashboard",
+    "logging",
+    "logs",
+    "real-time",
+    "server",
+    "sqlite",
+    "viewer"
+  ],
+  "license": "MIT",
+  "author": "",
+  "bin": {
+    "abbacchio": "src/server.ts"
   },
   "type": "module",
-  "bin": {
-    "abbacchio": "dist/cli.js"
+  "main": "src/server.ts",
+  "types": "src/server.ts",
+  "exports": {
+    ".": {
+      "types": "./src/server.ts",
+      "default": "./src/server.ts"
+    }
   },
   "scripts": {
     "dev": "bun --hot src/server.ts",
@@ -19,22 +34,7 @@
     "test:watch": "bun test --watch",
     "prepublishOnly": "bun scripts/build.ts"
   },
-  "keywords": [
-    "logs",
-    "logging",
-    "dashboard",
-    "real-time",
-    "viewer",
-    "server",
-    "sqlite",
-    "bun",
-    "opentelemetry",
-    "otlp",
-    "sandbox"
-  ],
-  "author": "",
-  "license": "MIT",
-  "devDependencies": {
+  "dependencies": {
     "dotenv": "^17.4.2",
     "hono": "^4.12.18",
     "nanoid": "^5.1.11",

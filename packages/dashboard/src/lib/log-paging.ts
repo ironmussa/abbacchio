@@ -58,7 +58,11 @@ export function planLogsFetch(gate: LogsFetchGate): LogsFetchMode {
 }
 
 /** Query for the newest page (no cursor) or for everything after `afterId`. */
-export function buildNewerLogsParams(channel: string, afterId: string | null, filters: ServerFilters | undefined): URLSearchParams {
+export function buildNewerLogsParams(
+  channel: string,
+  afterId: string | null,
+  filters: ServerFilters | undefined,
+): URLSearchParams {
   const params = new URLSearchParams({ channel });
 
   if (afterId) {
@@ -71,7 +75,11 @@ export function buildNewerLogsParams(channel: string, afterId: string | null, fi
 }
 
 /** Query for the page of logs before `beforeId`. */
-export function buildOlderLogsParams(channel: string, beforeId: string, filters: ServerFilters | undefined): URLSearchParams {
+export function buildOlderLogsParams(
+  channel: string,
+  beforeId: string,
+  filters: ServerFilters | undefined,
+): URLSearchParams {
   const params = new URLSearchParams({
     channel,
     beforeId,
@@ -84,7 +92,10 @@ export function buildOlderLogsParams(channel: string, beforeId: string, filters:
 }
 
 /** GET `/api/logs`; null on a non-OK response. Network and JSON errors propagate. */
-export async function fetchLogsPage(fetchFn: FetchFn, params: URLSearchParams): Promise<LogsPage | null> {
+export async function fetchLogsPage(
+  fetchFn: FetchFn,
+  params: URLSearchParams,
+): Promise<LogsPage | null> {
   const res = await fetchFn(`${API_BASE}/logs?${params}`);
 
   if (!res.ok) return null;
@@ -95,8 +106,8 @@ export async function fetchLogsPage(fetchFn: FetchFn, params: URLSearchParams): 
 
 /** Prepend an older page, skipping ids already held; returns `prev` itself when nothing is new. */
 export function prependOlderLogs(prev: LogEntry[], older: LogEntry[]): LogEntry[] {
-  const existingIds = new Set(prev.map(l => l.id));
-  const unique = older.filter(l => !existingIds.has(l.id));
+  const existingIds = new Set(prev.map((l) => l.id));
+  const unique = older.filter((l) => !existingIds.has(l.id));
 
   if (unique.length === 0) return prev;
 
@@ -105,9 +116,16 @@ export function prependOlderLogs(prev: LogEntry[], older: LogEntry[]): LogEntry[
 
 /** Client-side copy of the server's level/namespace filter, for logs pushed over SSE. */
 export function matchesServerFilters(log: LogEntry, filters: ServerFilters | undefined): boolean {
-  if (filters?.levels && filters.levels.length > 0 && !filters.levels.includes(log.levelLabel)) return false;
+  if (filters?.levels && filters.levels.length > 0 && !filters.levels.includes(log.levelLabel))
+    return false;
 
-  if (filters?.namespaces && filters.namespaces.length > 0 && log.namespace && !filters.namespaces.includes(log.namespace)) return false;
+  if (
+    filters?.namespaces &&
+    filters.namespaces.length > 0 &&
+    log.namespace &&
+    !filters.namespaces.includes(log.namespace)
+  )
+    return false;
 
   return true;
 }

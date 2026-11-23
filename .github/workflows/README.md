@@ -21,10 +21,10 @@ git push origin master --tags
 
 ## Workflows
 
-| Workflow | Archivo | Trigger | Qué hace |
-|----------|---------|---------|----------|
-| **Release Desktop** | `release.yml` | Tag `v*` | Compila Tauri para Win/Mac/Linux → GitHub Releases |
-| **Publish npm** | `npm-publish.yml` | Tag `v*` | Publica paquetes npm (si la versión no existe) |
+| Workflow            | Archivo           | Trigger  | Qué hace                                           |
+| ------------------- | ----------------- | -------- | -------------------------------------------------- |
+| **Release Desktop** | `release.yml`     | Tag `v*` | Compila Tauri para Win/Mac/Linux → GitHub Releases |
+| **Publish npm**     | `npm-publish.yml` | Tag `v*` | Publica paquetes npm (si la versión no existe)     |
 
 ## Diagrama
 
@@ -44,11 +44,11 @@ GitHub Releases              npmjs.com
 
 ### Secretos (Settings → Secrets and variables → Actions)
 
-| Secreto | Requerido | Descripción |
-|---------|-----------|-------------|
-| `NPM_TOKEN` | **Sí** | Token de npm para publicar paquetes |
-| `TAURI_SIGNING_PRIVATE_KEY` | No | Clave para firmar actualizaciones de Tauri |
-| `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | No | Password de la clave |
+| Secreto                              | Requerido | Descripción                                |
+| ------------------------------------ | --------- | ------------------------------------------ |
+| `NPM_TOKEN`                          | **Sí**    | Token de npm para publicar paquetes        |
+| `TAURI_SIGNING_PRIVATE_KEY`          | No        | Clave para firmar actualizaciones de Tauri |
+| `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | No        | Password de la clave                       |
 
 ### Permisos (Settings → Actions → General)
 
@@ -94,35 +94,35 @@ git push origin v0.2.1
 
 ### Desktop (GitHub Releases)
 
-| Plataforma | Archivos |
-|------------|----------|
-| Windows | `Abbacchio_x.x.x_x64-setup.exe`, `.msi` |
-| macOS Intel | `Abbacchio_x.x.x_x64.dmg` |
-| macOS Apple Silicon | `Abbacchio_x.x.x_aarch64.dmg` |
-| Linux | `Abbacchio_x.x.x_amd64.AppImage`, `.deb` |
+| Plataforma          | Archivos                                 |
+| ------------------- | ---------------------------------------- |
+| Windows             | `Abbacchio_x.x.x_x64-setup.exe`, `.msi`  |
+| macOS Intel         | `Abbacchio_x.x.x_x64.dmg`                |
+| macOS Apple Silicon | `Abbacchio_x.x.x_aarch64.dmg`            |
+| Linux               | `Abbacchio_x.x.x_amd64.AppImage`, `.deb` |
 
 ### npm Packages
 
-| Paquete | Descripción |
-|---------|-------------|
-| `@abbacchio/transport` | Transports para Pino, Winston, Bunyan |
+| Paquete                        | Descripción                           |
+| ------------------------------ | ------------------------------------- |
+| `@abbacchio/transport`         | Transports para Pino, Winston, Bunyan |
 | `@abbacchio/browser-transport` | Cliente de logging para browser/React |
 
 ## Convenciones de versión
 
-| Tag | Tipo | Ejemplo |
-|-----|------|---------|
-| `v1.0.0` | Stable | Release de producción |
-| `v1.0.0-beta` | Pre-release | Marcado como prerelease en GitHub |
-| `v1.0.0-alpha.1` | Alpha | Para testing interno |
+| Tag              | Tipo        | Ejemplo                           |
+| ---------------- | ----------- | --------------------------------- |
+| `v1.0.0`         | Stable      | Release de producción             |
+| `v1.0.0-beta`    | Pre-release | Marcado como prerelease en GitHub |
+| `v1.0.0-alpha.1` | Alpha       | Para testing interno              |
 
 ## Tiempos estimados
 
-| Workflow | Tiempo |
-|----------|--------|
+| Workflow                      | Tiempo     |
+| ----------------------------- | ---------- |
 | Release Desktop (primera vez) | ~10-15 min |
-| Release Desktop (con cache) | ~5-8 min |
-| Publish npm | ~1-2 min |
+| Release Desktop (con cache)   | ~5-8 min   |
+| Publish npm                   | ~1-2 min   |
 
 ## Troubleshooting
 

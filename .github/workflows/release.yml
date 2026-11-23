@@ -152,7 +152,7 @@ jobs:
   # ============================================
   publish:
     needs: [prepare, build]
-    if: github.event_name == 'push'  # Solo auto-publish en tags
+    if: github.event_name == 'push' # Solo auto-publish en tags
     runs-on: ubuntu-latest
     permissions:
       contents: write

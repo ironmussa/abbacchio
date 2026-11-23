@@ -1,66 +1,83 @@
-import type { OTLPExportLogsServiceRequest, OTLPExportMetricsServiceRequest, OTLPExportTraceServiceRequest, OTLPKeyValue } from '../../src/lib/otlp-parser.js';
 import { isNumber, isString } from '../../src/lib/guards.js';
+import type {
+  OTLPExportLogsServiceRequest,
+  OTLPExportMetricsServiceRequest,
+  OTLPExportTraceServiceRequest,
+  OTLPKeyValue,
+} from '../../src/lib/otlp-parser.js';
 import type { Attributes } from '../../src/types.js';
 
 /**
  * Creates an OTLP log export request matching what pino-opentelemetry-transport sends.
  */
-export function createOtlpLogRequest(overrides: {
-  serviceName?: string;
-  severityNumber?: number;
-  body?: string;
-  traceId?: string;
-  spanId?: string;
-  attributes?: OTLPKeyValue[];
-  timeUnixNano?: string;
-} = {}): OTLPExportLogsServiceRequest {
+export function createOtlpLogRequest(
+  overrides: {
+    serviceName?: string;
+    severityNumber?: number;
+    body?: string;
+    traceId?: string;
+    spanId?: string;
+    attributes?: OTLPKeyValue[];
+    timeUnixNano?: string;
+  } = {},
+): OTLPExportLogsServiceRequest {
   return {
-    resourceLogs: [{
-      resource: {
-        attributes: [
-          { key: 'service.name', value: { stringValue: overrides.serviceName || 'test-service' } },
-          { key: 'telemetry.sdk.name', value: { stringValue: 'opentelemetry' } },
-          { key: 'telemetry.sdk.language', value: { stringValue: 'nodejs' } },
+    resourceLogs: [
+      {
+        resource: {
+          attributes: [
+            {
+              key: 'service.name',
+              value: { stringValue: overrides.serviceName || 'test-service' },
+            },
+            { key: 'telemetry.sdk.name', value: { stringValue: 'opentelemetry' } },
+            { key: 'telemetry.sdk.language', value: { stringValue: 'nodejs' } },
+          ],
+        },
+        scopeLogs: [
+          {
+            logRecords: [
+              {
+                timeUnixNano: overrides.timeUnixNano || '1700000000000000000',
+                severityNumber: overrides.severityNumber ?? 9,
+                body: { stringValue: overrides.body || 'Test log message' },
+                traceId: overrides.traceId || '',
+                spanId: overrides.spanId || '',
+                attributes: overrides.attributes || [],
+              },
+            ],
+          },
         ],
       },
-      scopeLogs: [{
-        logRecords: [{
-          timeUnixNano: overrides.timeUnixNano || '1700000000000000000',
-          severityNumber: overrides.severityNumber ?? 9,
-          body: { stringValue: overrides.body || 'Test log message' },
-          traceId: overrides.traceId || '',
-          spanId: overrides.spanId || '',
-          attributes: overrides.attributes || [],
-        }],
-      }],
-    }],
+    ],
   };
 }
 
 /**
  * Creates a batch OTLP log request with multiple log records.
  */
-export function createOtlpLogBatch(count: number, serviceName = 'batch-service'): OTLPExportLogsServiceRequest {
+export function createOtlpLogBatch(
+  count: number,
+  serviceName = 'batch-service',
+): OTLPExportLogsServiceRequest {
   const logRecords = Array.from({ length: count }, (_, i) => ({
     timeUnixNano: String(1700000000000000000n + BigInt(i * 1000000)),
     severityNumber: 9, // INFO
     body: { stringValue: `Batch log ${i + 1}` },
     traceId: '',
     spanId: '',
-    attributes: [
-      { key: 'index', value: { intValue: i } },
-    ],
+    attributes: [{ key: 'index', value: { intValue: i } }],
   }));
 
   return {
-    resourceLogs: [{
-      resource: {
-        attributes: [
-          { key: 'service.name', value: { stringValue: serviceName } },
-        ],
+    resourceLogs: [
+      {
+        resource: {
+          attributes: [{ key: 'service.name', value: { stringValue: serviceName } }],
+        },
+        scopeLogs: [{ logRecords }],
       },
-      scopeLogs: [{ logRecords }],
-    }],
+    ],
   };
 }
 
@@ -83,7 +100,9 @@ export function createPinoOtelLogRequest(pinoLog: {
         value: isString(val)
           ? { stringValue: val }
           : isNumber(val)
-            ? (Number.isInteger(val) ? { intValue: val } : { doubleValue: val })
+            ? Number.isInteger(val)
+              ? { intValue: val }
+              : { doubleValue: val }
             : { boolValue: val },
       }))
     : [];
@@ -99,16 +118,18 @@ export function createPinoOtelLogRequest(pinoLog: {
 /**
  * Creates an OTLP metrics export request.
  */
-export function createOtlpMetricRequest(overrides: {
-  serviceName?: string;
-  metricName?: string;
-  description?: string;
-  unit?: string;
-  type?: 'sum' | 'gauge';
-  value?: number;
-  timeUnixNano?: string;
-  attributes?: OTLPKeyValue[];
-} = {}): OTLPExportMetricsServiceRequest {
+export function createOtlpMetricRequest(
+  overrides: {
+    serviceName?: string;
+    metricName?: string;
+    description?: string;
+    unit?: string;
+    type?: 'sum' | 'gauge';
+    value?: number;
+    timeUnixNano?: string;
+    attributes?: OTLPKeyValue[];
+  } = {},
+): OTLPExportMetricsServiceRequest {
   const dp = {
     timeUnixNano: overrides.timeUnixNano || '1700000000000000000',
     asDouble: overrides.value ?? 42,
@@ -127,56 +148,71 @@ export function createOtlpMetricRequest(overrides: {
   };
 
   return {
-    resourceMetrics: [{
-      resource: {
-        attributes: [
-          { key: 'service.name', value: { stringValue: overrides.serviceName || 'test-service' } },
-        ],
+    resourceMetrics: [
+      {
+        resource: {
+          attributes: [
+            {
+              key: 'service.name',
+              value: { stringValue: overrides.serviceName || 'test-service' },
+            },
+          ],
+        },
+        scopeMetrics: [{ metrics: [metric] }],
       },
-      scopeMetrics: [{ metrics: [metric] }],
-    }],
+    ],
   };
 }
 
 /**
  * Creates an OTLP trace export request.
  */
-export function createOtlpTraceRequest(overrides: {
-  serviceName?: string;
-  traceId?: string;
-  spanId?: string;
-  parentSpanId?: string;
-  name?: string;
-  startTimeUnixNano?: string;
-  endTimeUnixNano?: string;
-  statusCode?: number;
-  attributes?: OTLPKeyValue[];
-} = {}): OTLPExportTraceServiceRequest {
+export function createOtlpTraceRequest(
+  overrides: {
+    serviceName?: string;
+    traceId?: string;
+    spanId?: string;
+    parentSpanId?: string;
+    name?: string;
+    startTimeUnixNano?: string;
+    endTimeUnixNano?: string;
+    statusCode?: number;
+    attributes?: OTLPKeyValue[];
+  } = {},
+): OTLPExportTraceServiceRequest {
   return {
-    resourceSpans: [{
-      resource: {
-        attributes: [
-          { key: 'service.name', value: { stringValue: overrides.serviceName || 'test-service' } },
+    resourceSpans: [
+      {
+        resource: {
+          attributes: [
+            {
+              key: 'service.name',
+              value: { stringValue: overrides.serviceName || 'test-service' },
+            },
+          ],
+        },
+        scopeSpans: [
+          {
+            spans: [
+              {
+                traceId: overrides.traceId || 'abc123def456',
+                spanId: overrides.spanId || 'span001',
+                parentSpanId: overrides.parentSpanId,
+                name: overrides.name || 'GET /api/users',
+                startTimeUnixNano: overrides.startTimeUnixNano || '1700000000000000000',
+                endTimeUnixNano: overrides.endTimeUnixNano || '1700000000050000000',
+                attributes: overrides.attributes || [
+                  { key: 'http.method', value: { stringValue: 'GET' } },
+                  { key: 'http.status_code', value: { intValue: 200 } },
+                ],
+                status:
+                  overrides.statusCode !== undefined ? { code: overrides.statusCode } : { code: 1 },
+              },
+            ],
+          },
         ],
       },
-      scopeSpans: [{
-        spans: [{
-          traceId: overrides.traceId || 'abc123def456',
-          spanId: overrides.spanId || 'span001',
-          parentSpanId: overrides.parentSpanId,
-          name: overrides.name || 'GET /api/users',
-          startTimeUnixNano: overrides.startTimeUnixNano || '1700000000000000000',
-          endTimeUnixNano: overrides.endTimeUnixNano || '1700000000050000000',
-          attributes: overrides.attributes || [
-            { key: 'http.method', value: { stringValue: 'GET' } },
-            { key: 'http.status_code', value: { intValue: 200 } },
-          ],
-          status: overrides.statusCode !== undefined
-            ? { code: overrides.statusCode }
-            : { code: 1 },
-        }],
-      }],
-    }],
+    ],
   };
 }
 

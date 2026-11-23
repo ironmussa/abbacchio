@@ -35,16 +35,19 @@ This means you can paste an error into Claude Code and it will automatically sea
 Download and install Rust from [rustup.rs](https://rustup.rs/):
 
 **Windows:**
+
 - Download and run `rustup-init.exe`
 - Follow the installation prompts (default options are fine)
 - Restart your terminal after installation
 
 **macOS/Linux:**
+
 ```bash
 curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
 ```
 
 Verify installation:
+
 ```bash
 rustc --version
 cargo --version
@@ -53,16 +56,19 @@ cargo --version
 #### 2. Install Build Tools
 
 **Windows:**
+
 - Download [Visual Studio Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/)
 - Run the installer and select **"Desktop development with C++"**
 - Restart your computer after installation
 
 **macOS:**
+
 ```bash
 xcode-select --install
 ```
 
 **Linux (Debian/Ubuntu):**
+
 ```bash
 sudo apt update
 sudo apt install libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
@@ -93,12 +99,14 @@ This starts the Vite dev server (port 4001), compiles the Rust backend, and open
 ### "cargo: command not found"
 
 Rust is not in your PATH. Either:
+
 - Restart your terminal/IDE after installing Rust
 - Manually add `~/.cargo/bin` (or `%USERPROFILE%\.cargo\bin` on Windows) to PATH
 
 ### Build fails with linker errors (Windows)
 
 Visual Studio Build Tools are not installed or missing the C++ workload:
+
 1. Run the Visual Studio Installer
 2. Modify your installation
 3. Ensure "Desktop development with C++" is selected

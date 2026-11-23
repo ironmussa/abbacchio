@@ -32,13 +32,13 @@ Pre-configure the dashboard via URL:
 /?channel=myapp&levels=error,fatal
 ```
 
-| Parameter | Description |
-|-----------|-------------|
-| `channel` | Channel to select |
-| `paused` | `1` starts with live updates paused |
-| `levels`, `namespaces`, `time` | Pre-set filters |
-| `q`, `case`, `regex` | Pre-set search |
-| `view` | Open a specific view (`logs`, `metrics`, `traces`) |
+| Parameter                      | Description                                        |
+| ------------------------------ | -------------------------------------------------- |
+| `channel`                      | Channel to select                                  |
+| `paused`                       | `1` starts with live updates paused                |
+| `levels`, `namespaces`, `time` | Pre-set filters                                    |
+| `q`, `case`, `regex`           | Pre-set search                                     |
+| `view`                         | Open a specific view (`logs`, `metrics`, `traces`) |
 
 ## Architecture
 
@@ -50,13 +50,13 @@ GET /api/logs?beforeId= (older) ┘                   (virtual scrolling via @ta
 
 ### Key Files
 
-| File | Purpose |
-|------|---------|
-| `src/hooks/usePolling.ts` | Initial load, SSE stream + reconnect backfill, backward pagination, metrics/traces/channels polling |
-| `src/lib/log-window.ts` | Append/dedupe/cap logic for the in-memory log window |
-| `src/hooks/useFilterParams.ts` | Filter state synced to URL params |
-| `src/components/LogViewer.tsx` | Main UI container |
-| `src/components/LogRow.tsx` | Individual log entry display |
+| File                           | Purpose                                                                                             |
+| ------------------------------ | --------------------------------------------------------------------------------------------------- |
+| `src/hooks/usePolling.ts`      | Initial load, SSE stream + reconnect backfill, backward pagination, metrics/traces/channels polling |
+| `src/lib/log-window.ts`        | Append/dedupe/cap logic for the in-memory log window                                                |
+| `src/hooks/useFilterParams.ts` | Filter state synced to URL params                                                                   |
+| `src/components/LogViewer.tsx` | Main UI container                                                                                   |
+| `src/components/LogRow.tsx`    | Individual log entry display                                                                        |
 
 ## Tech Stack
 

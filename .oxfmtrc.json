@@ -1,0 +1,36 @@
+{
+  "printWidth": 100,
+  "tabWidth": 2,
+  "useTabs": false,
+  "semi": true,
+  "singleQuote": true,
+  "trailingComma": "all",
+  "bracketSpacing": true,
+  "arrowParens": "always",
+  "endOfLine": "lf",
+  "sortImports": {
+    "groups": ["builtin", "external", ["internal", "subpath"], ["parent", "sibling", "index"]],
+    "newlinesBetween": true
+  },
+  "sortTailwindcss": {},
+  "ignorePatterns": [
+    "dist/",
+    "node_modules/",
+    "src-tauri/",
+    "python/",
+    "tools/oxlint/anti-slop/",
+    ".fallow-baselines/",
+    "skills-lock.json",
+    ".agent/",
+    ".agents/",
+    ".claude/",
+    ".codex/",
+    ".continue/",
+    ".cursor/",
+    ".gemini/",
+    ".opencode/",
+    ".pi/",
+    ".roo/",
+    ".windsurf/"
+  ]
+}

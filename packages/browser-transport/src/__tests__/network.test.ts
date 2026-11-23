@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from 'vitest';
-import { startNetworkCapture, stopNetworkCapture, resetForTesting } from '../network.js';
+
 import type { LogEntry } from '../client.js';
+import { startNetworkCapture, stopNetworkCapture, resetForTesting } from '../network.js';
 
 describe('Network Capture (Monkey Patching)', () => {
   let logSpy: Mock<(entry: LogEntry) => void>;
@@ -35,12 +36,12 @@ describe('Network Capture (Monkey Patching)', () => {
 
       expect(logSpy).toHaveBeenCalledTimes(1);
       const entry = logSpy.mock.calls[0][0];
-      
+
       expect(entry.msg).toBe('fetch POST https://api.example.com/data');
       expect(entry.level).toBe(30);
       expect(entry.name).toBe('test-app');
       expect(entry.source).toBe('network');
-      
+
       expect(entry.network).toBeDefined();
       expect(entry.network?.type).toBe('fetch');
       expect(entry.network?.method).toBe('POST');
@@ -58,7 +59,7 @@ describe('Network Capture (Monkey Patching)', () => {
 
       expect(logSpy).toHaveBeenCalledTimes(1);
       const entry = logSpy.mock.calls[0][0];
-      
+
       expect(entry.level).toBe(50);
       expect(entry.error?.message).toBe('Network failure');
     });
@@ -66,10 +67,13 @@ describe('Network Capture (Monkey Patching)', () => {
     it('should ignore URLs defined in ignoreNetworkUrls', async () => {
       globalThis.fetch = vi.fn().mockResolvedValue(new Response(null, { status: 200 }));
 
-      startNetworkCapture({
-        captureFetch: true,
-        ignoreNetworkUrls: ['/telemetry'],
-      }, logSpy);
+      startNetworkCapture(
+        {
+          captureFetch: true,
+          ignoreNetworkUrls: ['/telemetry'],
+        },
+        logSpy,
+      );
 
       await fetch('https://api.example.com/telemetry', { method: 'POST' });
 
@@ -127,14 +131,14 @@ describe('Network Capture (Monkey Patching)', () => {
           this.dispatchEvent(new CloseEvent('close', { code: 1000 }));
         }
       }
-      
+
       vi.stubGlobal('WebSocket', MockWebSocket);
 
       startNetworkCapture({ captureWebSockets: true }, logSpy);
 
       return new Promise<void>((resolve) => {
         const ws = new WebSocket('wss://chat.example.com');
-        
+
         expect(logSpy).toHaveBeenCalledTimes(1);
         expect(logSpy.mock.calls[0][0].network?.event).toBe('connect');
 
