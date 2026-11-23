@@ -512,15 +512,29 @@ export function usePolling(
 
   // Poll for other data (metrics, traces, counts, channels)
   useEffect(() => {
-    // Poll channels periodically
-    const channelInterval = setInterval(fetchChannels, POLL_INTERVAL * 5);
-
-    // Poll metrics/traces/counts less frequently
-    const dataInterval = setInterval(() => {
+    const pollData = () => {
       fetchMetrics();
       fetchTraces();
       fetchCounts();
-    }, POLL_INTERVAL * 3);
+    };
+
+    // A tab nobody is looking at asks for nothing; it catches up when shown.
+    const whenVisible = (poll: () => void) => () => {
+      if (!document.hidden) poll();
+    };
+
+    // Poll channels periodically
+    const channelInterval = setInterval(whenVisible(fetchChannels), POLL_INTERVAL * 5);
+
+    // Poll metrics/traces/counts less frequently
+    const dataInterval = setInterval(whenVisible(pollData), POLL_INTERVAL * 3);
+
+    const onVisibilityChange = whenVisible(() => {
+      fetchChannels();
+      pollData();
+    });
+
+    document.addEventListener('visibilitychange', onVisibilityChange);
 
     // Initial channel fetch
     fetchChannels();
@@ -528,6 +542,7 @@ export function usePolling(
     return () => {
       clearInterval(channelInterval);
       clearInterval(dataInterval);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
     };
   }, [fetchChannels, fetchMetrics, fetchTraces, fetchCounts]);
 
