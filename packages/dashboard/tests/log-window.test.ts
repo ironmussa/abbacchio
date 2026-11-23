@@ -1,12 +1,22 @@
 import { describe, it, expect } from 'bun:test';
+
 import { appendLogs } from '../src/lib/log-window';
 import type { LogEntry } from '../src/types';
 
-const log = (id: number): LogEntry =>
-  ({ id: String(id), level: 30, levelLabel: 'info', time: id, msg: `m${id}`, channel: 'c', data: {} });
+const log = (id: number): LogEntry => ({
+  id: String(id),
+  level: 30,
+  levelLabel: 'info',
+  time: id,
+  msg: `m${id}`,
+  channel: 'c',
+  data: {},
+});
 
 const ids = (logs: LogEntry[]) => logs.map((l) => Number(l.id));
-const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => log(from + i));
+
+const range = (from: number, to: number) =>
+  Array.from({ length: to - from + 1 }, (_, i) => log(from + i));
 
 describe('appendLogs', () => {
   it('appends new logs and skips ids already held', () => {

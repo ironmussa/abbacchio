@@ -1,6 +1,7 @@
 import { describe, it, expect, jest } from 'bun:test';
-import { createTestApp } from '../helpers/test-app.js';
+
 import { getLogBuffer, DEFAULT_CHANNEL } from '../../src/lib/log-buffer.js';
+import { createTestApp } from '../helpers/test-app.js';
 
 describe('DELETE /api/logs', () => {
   it('should succeed and return success response', async () => {

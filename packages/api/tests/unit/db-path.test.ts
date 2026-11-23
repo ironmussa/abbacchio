@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'bun:test';
 import { homedir } from 'os';
 import { join } from 'path';
+
 import { DEFAULT_DB_PATH, resolveDbPath } from '../../src/lib/database.js';
 
 describe('resolveDbPath', () => {

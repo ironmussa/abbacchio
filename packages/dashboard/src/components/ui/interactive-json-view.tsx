@@ -1,13 +1,10 @@
+import { Copy, ChevronDown, ChevronRight } from 'lucide-react';
 import { useCallback, useState, memo, type MouseEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
-import { Copy, ChevronDown, ChevronRight } from 'lucide-react';
+
 import { Button } from '@/components/ui/button';
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from '@/components/ui/tooltip';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { isJsonContainer, isNumber, isString } from '@/lib/guards';
 import type { JsonObject, JsonValue } from '@/types';
 
@@ -42,14 +39,17 @@ export function InteractiveJsonView({
 }: InteractiveJsonViewProps) {
   const { t } = useTranslation('logs');
 
-  const handleCopy = useCallback(async (value: string, type: 'key' | 'value') => {
-    try {
-      await navigator.clipboard.writeText(value);
-      toast.success(t(type === 'key' ? 'toast.keyCopied' : 'toast.valueCopied'));
-    } catch (err) {
-      console.error('Failed to copy:', err);
-    }
-  }, [t]);
+  const handleCopy = useCallback(
+    async (value: string, type: 'key' | 'value') => {
+      try {
+        await navigator.clipboard.writeText(value);
+        toast.success(t(type === 'key' ? 'toast.keyCopied' : 'toast.valueCopied'));
+      } catch (err) {
+        console.error('Failed to copy:', err);
+      }
+    },
+    [t],
+  );
 
   const handleCopyAll = useCallback(async () => {
     try {
@@ -67,16 +67,16 @@ export function InteractiveJsonView({
           <Button
             variant="ghost"
             size="icon"
-            className="absolute top-2 right-2 h-7 w-7 text-muted-foreground hover:text-foreground hover:bg-muted"
+            className="absolute right-2 top-2 h-7 w-7 text-muted-foreground hover:bg-muted hover:text-foreground"
             onClick={handleCopyAll}
           >
-            <Copy className="w-4 h-4" />
+            <Copy className="h-4 w-4" />
           </Button>
         </TooltipTrigger>
         <TooltipContent>{t('tooltips.copyJson')}</TooltipContent>
       </Tooltip>
       <pre
-        className="text-xs rounded p-3 overflow-x-auto font-mono"
+        className="overflow-x-auto rounded p-3 font-mono text-xs"
         style={{ background: 'transparent', margin: 0 }}
       >
         <JsonNode
@@ -122,14 +122,15 @@ const PrimitiveValue = memo(function PrimitiveValue({
 
   return (
     <span
-      className={`hover:bg-muted rounded px-0.5 cursor-pointer ${colorClass}`}
+      className={`cursor-pointer rounded px-0.5 hover:bg-muted ${colorClass}`}
       onClick={(e) => {
         e.preventDefault();
         e.stopPropagation();
         onCopy(copyValue, 'value');
       }}
     >
-      {displayValue}{comma}
+      {displayValue}
+      {comma}
     </span>
   );
 });
@@ -165,13 +166,17 @@ function JsonCollection({
   return (
     <span className="cursor-pointer" onClick={onClick}>
       <span
-        className={`cursor-pointer hover:bg-muted rounded ${colorClasses.bracket}`}
+        className={`cursor-pointer rounded hover:bg-muted ${colorClasses.bracket}`}
         onClick={(e) => {
           e.stopPropagation();
           onToggle();
         }}
       >
-        {isExpanded ? <ChevronDown className="inline w-3 h-3" /> : <ChevronRight className="inline w-3 h-3" />}
+        {isExpanded ? (
+          <ChevronDown className="inline h-3 w-3" />
+        ) : (
+          <ChevronRight className="inline h-3 w-3" />
+        )}
         {open}
       </span>
       {!isExpanded ? (
@@ -182,7 +187,8 @@ function JsonCollection({
           {children}
           {hiddenCount > 0 && (
             <span>
-              {indentStr}{'  '}
+              {indentStr}
+              {'  '}
               <span
                 className={`cursor-pointer hover:underline ${colorClasses.muted}`}
                 onClick={(e) => {
@@ -198,7 +204,10 @@ function JsonCollection({
           {indentStr}
         </>
       )}
-      <span className={colorClasses.bracket}>{close}{comma}</span>
+      <span className={colorClasses.bracket}>
+        {close}
+        {comma}
+      </span>
     </span>
   );
 }
@@ -213,7 +222,9 @@ function primitiveType(value: string | number | boolean | null): PrimitiveType {
 
 // Placeholder for a collection beyond the depth limit
 function collapsedSummary(value: JsonValue[] | JsonObject): string {
-  return Array.isArray(value) ? `[...${value.length} items]` : `{...${Object.keys(value).length} keys}`;
+  return Array.isArray(value)
+    ? `[...${value.length} items]`
+    : `{...${Object.keys(value).length} keys}`;
 }
 
 // Empty array/object: click copies the literal
@@ -228,14 +239,15 @@ function EmptyCollection({
 }) {
   return (
     <span
-      className={`hover:bg-muted rounded px-0.5 cursor-pointer ${colorClasses.bracket}`}
+      className={`cursor-pointer rounded px-0.5 hover:bg-muted ${colorClasses.bracket}`}
       onClick={(e) => {
         e.preventDefault();
         e.stopPropagation();
         onCopy(text, 'value');
       }}
     >
-      {text}{comma}
+      {text}
+      {comma}
     </span>
   );
 }
@@ -258,18 +270,21 @@ const JsonNode = memo(function JsonNode({
 
   // Primitives
   if (!isJsonContainer(value)) {
-    return <PrimitiveValue value={value} onCopy={onCopy} comma={comma} type={primitiveType(value)} />;
+    return (
+      <PrimitiveValue value={value} onCopy={onCopy} comma={comma} type={primitiveType(value)} />
+    );
   }
 
   // Check depth limit
   if (depth >= maxDepth) {
     return (
       <span
-        className={`hover:bg-muted rounded px-0.5 cursor-pointer ${colorClasses.muted}`}
+        className={`cursor-pointer rounded px-0.5 hover:bg-muted ${colorClasses.muted}`}
         onClick={() => setIsExpanded(!isExpanded)}
         title="Click to expand (depth limit reached)"
       >
-        {collapsedSummary(value)}{comma}
+        {collapsedSummary(value)}
+        {comma}
       </span>
     );
   }
@@ -303,7 +318,8 @@ const JsonNode = memo(function JsonNode({
       >
         {displayItems.map((item, i) => (
           <span key={i}>
-            {indentStr}{'  '}
+            {indentStr}
+            {'  '}
             <JsonNode
               value={item}
               onCopy={onCopy}
@@ -354,10 +370,11 @@ const JsonNode = memo(function JsonNode({
     >
       {displayEntries.map(([key, val], i) => (
         <span key={key}>
-          {indentStr}{'  '}
+          {indentStr}
+          {'  '}
           <span
             data-json-key
-            className={`hover:bg-muted rounded px-0.5 cursor-pointer ${colorClasses.key}`}
+            className={`cursor-pointer rounded px-0.5 hover:bg-muted ${colorClasses.key}`}
             onClick={(e) => {
               e.preventDefault();
               e.stopPropagation();

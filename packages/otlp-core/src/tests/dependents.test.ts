@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'bun:test';
 
-import core from '../../package.json';
 import browserTransport from '../../../browser-transport/package.json';
 import transport from '../../../transport/package.json';
+import core from '../../package.json';
 
 // The transports pin a semver range, not workspace:*, because npm publish does
 // not rewrite workspace ranges. On 0.x a minor bump of core falls outside

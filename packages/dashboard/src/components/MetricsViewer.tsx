@@ -1,418 +1,505 @@
+import { Activity, BarChart3, Clock, Gauge, Hash, LineChart } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { MetricDataPoint, MetricType } from '@/types';
-import { TIME_RANGE_OPTIONS, type TimeRange } from '@/types';
-import { Activity, BarChart3, Clock, Gauge, Hash, LineChart } from 'lucide-react';
 import {
-    Sidebar,
-    SidebarHeader,
-    SidebarContent,
-    SidebarSection,
-    SidebarSectionTitle,
-} from '@/components/ui/sidebar';
-import { TimeRangeSelect } from './TimeRangeSelect';
-import {
-    AreaChart,
-    Area,
-    BarChart,
-    Bar,
-    LineChart as RechartsLineChart,
-    Line,
-    XAxis,
-    YAxis,
-    CartesianGrid,
-    Tooltip as RechartsTooltip,
-    ResponsiveContainer,
-    Legend,
+  AreaChart,
+  Area,
+  BarChart,
+  Bar,
+  LineChart as RechartsLineChart,
+  Line,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip as RechartsTooltip,
+  ResponsiveContainer,
+  Legend,
 } from 'recharts';
 
+import {
+  Sidebar,
+  SidebarHeader,
+  SidebarContent,
+  SidebarSection,
+  SidebarSectionTitle,
+} from '@/components/ui/sidebar';
+import type { MetricDataPoint, MetricType } from '@/types';
+import { TIME_RANGE_OPTIONS, type TimeRange } from '@/types';
+
+import { TimeRangeSelect } from './TimeRangeSelect';
+
 interface MetricsViewerProps {
-    metrics: MetricDataPoint[];
-    channelName: string | null;
+  metrics: MetricDataPoint[];
+  channelName: string | null;
 }
 
 /** Group metrics into time buckets for charting */
 function bucketByTime(metrics: MetricDataPoint[], bucketMs = 10_000) {
-    const byBucket = new Map<number, MetricDataPoint[]>();
+  const byBucket = new Map<number, MetricDataPoint[]>();
 
-    for (const m of metrics) {
-        const t = Math.floor((m.timeUnixNano / 1_000_000) / bucketMs) * bucketMs;
+  for (const m of metrics) {
+    const t = Math.floor(m.timeUnixNano / 1_000_000 / bucketMs) * bucketMs;
 
-        const arr = byBucket.get(t);
+    const arr = byBucket.get(t);
 
-        if (arr) arr.push(m);
-        else byBucket.set(t, [m]);
-    }
+    if (arr) arr.push(m);
+    else byBucket.set(t, [m]);
+  }
 
-    return byBucket;
+  return byBucket;
 }
 
 function formatTime(ts: number) {
-    const d = new Date(ts);
+  const d = new Date(ts);
 
-    return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 }
 
 /** Bucket data points by time and map each bucket (oldest first) to a chart row */
-function toTimeSeries<T extends object>(dataPoints: MetricDataPoint[], toRow: (items: MetricDataPoint[]) => T) {
-    return Array.from(bucketByTime(dataPoints).entries())
-        .sort(([a], [b]) => a - b)
-        .map(([ts, items]) => ({ time: formatTime(ts), ts, ...toRow(items) }));
+function toTimeSeries<T extends object>(
+  dataPoints: MetricDataPoint[],
+  toRow: (items: MetricDataPoint[]) => T,
+) {
+  return Array.from(bucketByTime(dataPoints).entries())
+    .sort(([a], [b]) => a - b)
+    .map(([ts, items]) => ({ time: formatTime(ts), ts, ...toRow(items) }));
 }
 
 /** Compute P50, P95, P99 from an array of numbers */
 function percentiles(values: number[]) {
-    if (values.length === 0) return { p50: 0, p95: 0, p99: 0, avg: 0 };
-    const sorted = [...values].sort((a, b) => a - b);
-    const p = (pct: number) => sorted[Math.min(Math.floor(sorted.length * pct), sorted.length - 1)];
-    const avg = values.reduce((s, v) => s + v, 0) / values.length;
+  if (values.length === 0) return { p50: 0, p95: 0, p99: 0, avg: 0 };
+  const sorted = [...values].sort((a, b) => a - b);
+  const p = (pct: number) => sorted[Math.min(Math.floor(sorted.length * pct), sorted.length - 1)];
+  const avg = values.reduce((s, v) => s + v, 0) / values.length;
 
-    return { p50: p(0.5), p95: p(0.95), p99: p(0.99), avg: Math.round(avg * 100) / 100 };
+  return { p50: p(0.5), p95: p(0.95), p99: p(0.99), avg: Math.round(avg * 100) / 100 };
 }
 
 function filterByTimeRange(metrics: MetricDataPoint[], range: TimeRange): MetricDataPoint[] {
-    const rangeMs = TIME_RANGE_OPTIONS[range];
+  const rangeMs = TIME_RANGE_OPTIONS[range];
 
-    if (rangeMs === 0) return metrics;
-    const cutoff = (Date.now() - rangeMs) * 1_000_000; // convert to nanoseconds
+  if (rangeMs === 0) return metrics;
+  const cutoff = (Date.now() - rangeMs) * 1_000_000; // convert to nanoseconds
 
-    return metrics.filter(m => m.timeUnixNano >= cutoff);
+  return metrics.filter((m) => m.timeUnixNano >= cutoff);
 }
 
 const PALETTE = [
-    'hsl(var(--chart-1))',
-    'hsl(var(--chart-2))',
-    'hsl(var(--chart-3))',
-    'hsl(var(--chart-4, 280 65% 60%))',
-    'hsl(var(--chart-5, 160 60% 45%))',
+  'hsl(var(--chart-1))',
+  'hsl(var(--chart-2))',
+  'hsl(var(--chart-3))',
+  'hsl(var(--chart-4, 280 65% 60%))',
+  'hsl(var(--chart-5, 160 60% 45%))',
 ];
 
 const tooltipStyle = {
-    backgroundColor: 'hsl(var(--popover))',
-    border: '1px solid hsl(var(--border))',
-    borderRadius: '6px',
-    color: 'hsl(var(--popover-foreground))',
-    fontSize: '12px',
+  backgroundColor: 'hsl(var(--popover))',
+  border: '1px solid hsl(var(--border))',
+  borderRadius: '6px',
+  color: 'hsl(var(--popover-foreground))',
+  fontSize: '12px',
 };
 
 interface MetricGroup {
-    name: string;
-    type: MetricType;
-    description?: string;
-    unit?: string;
-    dataPoints: MetricDataPoint[];
+  name: string;
+  type: MetricType;
+  description?: string;
+  unit?: string;
+  dataPoints: MetricDataPoint[];
 }
 
 function formatUnit(unit?: string): string {
-    if (!unit) return '';
+  if (!unit) return '';
 
-    if (unit === 'ms' || unit === 'milliseconds') return 'ms';
+  if (unit === 'ms' || unit === 'milliseconds') return 'ms';
 
-    if (unit === 's' || unit === 'seconds') return 's';
+  if (unit === 's' || unit === 'seconds') return 's';
 
-    if (unit === 'By' || unit === 'bytes') return 'B';
+  if (unit === 'By' || unit === 'bytes') return 'B';
 
-    if (unit === '%' || unit === 'percent') return '%';
+  if (unit === '%' || unit === 'percent') return '%';
 
-    if (unit === '1') return '';
+  if (unit === '1') return '';
 
-    return unit;
+  return unit;
 }
 
 function typeIcon(type: MetricType) {
-    switch (type) {
-        case 'Sum': return <BarChart3 className="w-3.5 h-3.5" />;
-        case 'Gauge': return <Gauge className="w-3.5 h-3.5" />;
-        case 'Histogram': return <LineChart className="w-3.5 h-3.5" />;
-    }
+  switch (type) {
+    case 'Sum':
+      return <BarChart3 className="h-3.5 w-3.5" />;
+    case 'Gauge':
+      return <Gauge className="h-3.5 w-3.5" />;
+    case 'Histogram':
+      return <LineChart className="h-3.5 w-3.5" />;
+  }
 }
 
 function typeLabel(type: MetricType) {
-    switch (type) {
-        case 'Sum': return 'Counter';
-        case 'Gauge': return 'Gauge';
-        case 'Histogram': return 'Histogram';
-    }
+  switch (type) {
+    case 'Sum':
+      return 'Counter';
+    case 'Gauge':
+      return 'Gauge';
+    case 'Histogram':
+      return 'Histogram';
+  }
 }
 
 /** Renders a Sum metric as a BarChart (total per time bucket) */
 function SumChart({ group }: { group: MetricGroup }) {
-    const data = useMemo(() => {
-        return toTimeSeries(group.dataPoints, (items) => ({
-            total: items.reduce((sum, i) => sum + i.value, 0),
-        }));
-    }, [group.dataPoints]);
+  const data = useMemo(() => {
+    return toTimeSeries(group.dataPoints, (items) => ({
+      total: items.reduce((sum, i) => sum + i.value, 0),
+    }));
+  }, [group.dataPoints]);
 
-    if (data.length === 0) return null;
+  if (data.length === 0) return null;
 
-    const unit = formatUnit(group.unit);
+  const unit = formatUnit(group.unit);
 
-    return (
-        <ResponsiveContainer width="100%" height={200}>
-            <BarChart data={data} margin={{ top: 5, right: 20, bottom: 5, left: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" className="stroke-border/30" />
-                <XAxis dataKey="time" className="text-xs fill-muted-foreground" tick={{ fontSize: 11 }} />
-                <YAxis className="text-xs fill-muted-foreground" tick={{ fontSize: 11 }} unit={unit} />
-                <RechartsTooltip contentStyle={tooltipStyle} />
-                <Bar dataKey="total" name="Total" fill={PALETTE[0]} radius={[3, 3, 0, 0]} />
-            </BarChart>
-        </ResponsiveContainer>
-    );
+  return (
+    <ResponsiveContainer width="100%" height={200}>
+      <BarChart data={data} margin={{ top: 5, right: 20, bottom: 5, left: 0 }}>
+        <CartesianGrid strokeDasharray="3 3" className="stroke-border/30" />
+        <XAxis dataKey="time" className="fill-muted-foreground text-xs" tick={{ fontSize: 11 }} />
+        <YAxis className="fill-muted-foreground text-xs" tick={{ fontSize: 11 }} unit={unit} />
+        <RechartsTooltip contentStyle={tooltipStyle} />
+        <Bar dataKey="total" name="Total" fill={PALETTE[0]} radius={[3, 3, 0, 0]} />
+      </BarChart>
+    </ResponsiveContainer>
+  );
 }
 
 /** Renders a Gauge metric as an AreaChart (current value over time) */
 function GaugeChart({ group }: { group: MetricGroup }) {
-    const data = useMemo(() => {
-        return toTimeSeries(group.dataPoints, (items) => {
-            const avg = items.reduce((s, i) => s + i.value, 0) / items.length;
-            const min = Math.min(...items.map(i => i.value));
-            const max = Math.max(...items.map(i => i.value));
+  const data = useMemo(() => {
+    return toTimeSeries(group.dataPoints, (items) => {
+      const avg = items.reduce((s, i) => s + i.value, 0) / items.length;
+      const min = Math.min(...items.map((i) => i.value));
+      const max = Math.max(...items.map((i) => i.value));
 
-            return {
-                avg: Math.round(avg * 100) / 100,
-                min: Math.round(min * 100) / 100,
-                max: Math.round(max * 100) / 100,
-            };
-        });
-    }, [group.dataPoints]);
+      return {
+        avg: Math.round(avg * 100) / 100,
+        min: Math.round(min * 100) / 100,
+        max: Math.round(max * 100) / 100,
+      };
+    });
+  }, [group.dataPoints]);
 
-    if (data.length === 0) return null;
+  if (data.length === 0) return null;
 
-    const unit = formatUnit(group.unit);
+  const unit = formatUnit(group.unit);
 
-    return (
-        <ResponsiveContainer width="100%" height={200}>
-            <AreaChart data={data} margin={{ top: 5, right: 20, bottom: 5, left: 0 }}>
-                <defs>
-                    <linearGradient id={`grad-gauge-${group.name}`} x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="5%" stopColor={PALETTE[0]} stopOpacity={0.3} />
-                        <stop offset="95%" stopColor={PALETTE[0]} stopOpacity={0} />
-                    </linearGradient>
-                </defs>
-                <CartesianGrid strokeDasharray="3 3" className="stroke-border/30" />
-                <XAxis dataKey="time" className="text-xs fill-muted-foreground" tick={{ fontSize: 11 }} />
-                <YAxis className="text-xs fill-muted-foreground" tick={{ fontSize: 11 }} unit={unit} />
-                <RechartsTooltip contentStyle={tooltipStyle} />
-                <Legend wrapperStyle={{ fontSize: '12px' }} />
-                <Area type="monotone" dataKey="avg" name="Avg" stroke={PALETTE[0]} fill={`url(#grad-gauge-${group.name})`} strokeWidth={2} dot={false} />
-                <Area type="monotone" dataKey="max" name="Max" stroke={PALETTE[1]} fill="none" strokeWidth={1.5} strokeDasharray="4 2" dot={false} />
-                <Area type="monotone" dataKey="min" name="Min" stroke={PALETTE[2]} fill="none" strokeWidth={1.5} strokeDasharray="4 2" dot={false} />
-            </AreaChart>
-        </ResponsiveContainer>
-    );
+  return (
+    <ResponsiveContainer width="100%" height={200}>
+      <AreaChart data={data} margin={{ top: 5, right: 20, bottom: 5, left: 0 }}>
+        <defs>
+          <linearGradient id={`grad-gauge-${group.name}`} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="5%" stopColor={PALETTE[0]} stopOpacity={0.3} />
+            <stop offset="95%" stopColor={PALETTE[0]} stopOpacity={0} />
+          </linearGradient>
+        </defs>
+        <CartesianGrid strokeDasharray="3 3" className="stroke-border/30" />
+        <XAxis dataKey="time" className="fill-muted-foreground text-xs" tick={{ fontSize: 11 }} />
+        <YAxis className="fill-muted-foreground text-xs" tick={{ fontSize: 11 }} unit={unit} />
+        <RechartsTooltip contentStyle={tooltipStyle} />
+        <Legend wrapperStyle={{ fontSize: '12px' }} />
+        <Area
+          type="monotone"
+          dataKey="avg"
+          name="Avg"
+          stroke={PALETTE[0]}
+          fill={`url(#grad-gauge-${group.name})`}
+          strokeWidth={2}
+          dot={false}
+        />
+        <Area
+          type="monotone"
+          dataKey="max"
+          name="Max"
+          stroke={PALETTE[1]}
+          fill="none"
+          strokeWidth={1.5}
+          strokeDasharray="4 2"
+          dot={false}
+        />
+        <Area
+          type="monotone"
+          dataKey="min"
+          name="Min"
+          stroke={PALETTE[2]}
+          fill="none"
+          strokeWidth={1.5}
+          strokeDasharray="4 2"
+          dot={false}
+        />
+      </AreaChart>
+    </ResponsiveContainer>
+  );
 }
 
 /** Renders a Histogram metric as a LineChart with P50/P95/P99 */
 function HistogramChart({ group }: { group: MetricGroup }) {
-    const data = useMemo(() => {
-        return toTimeSeries(group.dataPoints, (items) => {
-            // For histograms, use the sum/count to compute mean, and raw values for percentiles
-            const vals = items.map(i => {
-                if (i.count && i.count > 0) return i.value / i.count;
+  const data = useMemo(() => {
+    return toTimeSeries(group.dataPoints, (items) => {
+      // For histograms, use the sum/count to compute mean, and raw values for percentiles
+      const vals = items.map((i) => {
+        if (i.count && i.count > 0) return i.value / i.count;
 
-                return i.value;
-            });
+        return i.value;
+      });
 
-            const p = percentiles(vals);
+      const p = percentiles(vals);
 
-            return {
-                p50: Math.round(p.p50 * 100) / 100,
-                p95: Math.round(p.p95 * 100) / 100,
-                p99: Math.round(p.p99 * 100) / 100,
-                avg: p.avg,
-            };
-        });
-    }, [group.dataPoints]);
+      return {
+        p50: Math.round(p.p50 * 100) / 100,
+        p95: Math.round(p.p95 * 100) / 100,
+        p99: Math.round(p.p99 * 100) / 100,
+        avg: p.avg,
+      };
+    });
+  }, [group.dataPoints]);
 
-    if (data.length === 0) return null;
+  if (data.length === 0) return null;
 
-    const unit = formatUnit(group.unit);
+  const unit = formatUnit(group.unit);
 
-    return (
-        <ResponsiveContainer width="100%" height={200}>
-            <RechartsLineChart data={data} margin={{ top: 5, right: 20, bottom: 5, left: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" className="stroke-border/30" />
-                <XAxis dataKey="time" className="text-xs fill-muted-foreground" tick={{ fontSize: 11 }} />
-                <YAxis className="text-xs fill-muted-foreground" tick={{ fontSize: 11 }} unit={unit} />
-                <RechartsTooltip contentStyle={tooltipStyle} />
-                <Legend wrapperStyle={{ fontSize: '12px' }} />
-                <Line type="monotone" dataKey="p50" name="P50" stroke={PALETTE[0]} strokeWidth={2} dot={false} />
-                <Line type="monotone" dataKey="p95" name="P95" stroke={PALETTE[1]} strokeWidth={2} dot={false} />
-                <Line type="monotone" dataKey="p99" name="P99" stroke={PALETTE[2]} strokeWidth={1.5} strokeDasharray="4 2" dot={false} />
-            </RechartsLineChart>
-        </ResponsiveContainer>
-    );
+  return (
+    <ResponsiveContainer width="100%" height={200}>
+      <RechartsLineChart data={data} margin={{ top: 5, right: 20, bottom: 5, left: 0 }}>
+        <CartesianGrid strokeDasharray="3 3" className="stroke-border/30" />
+        <XAxis dataKey="time" className="fill-muted-foreground text-xs" tick={{ fontSize: 11 }} />
+        <YAxis className="fill-muted-foreground text-xs" tick={{ fontSize: 11 }} unit={unit} />
+        <RechartsTooltip contentStyle={tooltipStyle} />
+        <Legend wrapperStyle={{ fontSize: '12px' }} />
+        <Line
+          type="monotone"
+          dataKey="p50"
+          name="P50"
+          stroke={PALETTE[0]}
+          strokeWidth={2}
+          dot={false}
+        />
+        <Line
+          type="monotone"
+          dataKey="p95"
+          name="P95"
+          stroke={PALETTE[1]}
+          strokeWidth={2}
+          dot={false}
+        />
+        <Line
+          type="monotone"
+          dataKey="p99"
+          name="P99"
+          stroke={PALETTE[2]}
+          strokeWidth={1.5}
+          strokeDasharray="4 2"
+          dot={false}
+        />
+      </RechartsLineChart>
+    </ResponsiveContainer>
+  );
 }
 
 export function MetricsViewer({ metrics, channelName }: MetricsViewerProps) {
-    const { t } = useTranslation('filters');
-    const [timeRange, setTimeRange] = useState<TimeRange>('1h');
+  const { t } = useTranslation('filters');
+  const [timeRange, setTimeRange] = useState<TimeRange>('1h');
 
-    const filtered = useMemo(() => filterByTimeRange(metrics, timeRange), [metrics, timeRange]);
+  const filtered = useMemo(() => filterByTimeRange(metrics, timeRange), [metrics, timeRange]);
 
-    const { groups, totalDataPoints, totalMetrics } = useMemo(() => {
-        const groupMap = new Map<string, MetricGroup>();
+  const { groups, totalDataPoints, totalMetrics } = useMemo(() => {
+    const groupMap = new Map<string, MetricGroup>();
 
-        for (const m of filtered) {
-            const key = m.name;
-            const existing = groupMap.get(key);
+    for (const m of filtered) {
+      const key = m.name;
+      const existing = groupMap.get(key);
 
-            if (existing) {
-                existing.dataPoints.push(m);
-            } else {
-                groupMap.set(key, {
-                    name: m.name,
-                    type: m.type,
-                    description: m.description,
-                    unit: m.unit,
-                    dataPoints: [m],
-                });
-            }
-        }
-
-        // Sort: Histograms first, then Gauges, then Sums — alphabetical within each type
-        const typeOrder = { Histogram: 0, Gauge: 1, Sum: 2 } satisfies Record<MetricType, number>;
-
-        const groups = Array.from(groupMap.values()).sort((a, b) => {
-            const orderDiff = typeOrder[a.type] - typeOrder[b.type];
-
-            if (orderDiff !== 0) return orderDiff;
-
-            return a.name.localeCompare(b.name);
+      if (existing) {
+        existing.dataPoints.push(m);
+      } else {
+        groupMap.set(key, {
+          name: m.name,
+          type: m.type,
+          description: m.description,
+          unit: m.unit,
+          dataPoints: [m],
         });
-
-        return {
-            groups,
-            totalDataPoints: filtered.length,
-            totalMetrics: groupMap.size,
-        };
-    }, [filtered]);
-
-    if (!channelName) {
-        return (
-            <div className="flex-1 flex items-center justify-center bg-background">
-                <p className="text-muted-foreground text-sm">Select a channel to view metrics</p>
-            </div>
-        );
+      }
     }
 
-    if (metrics.length === 0) {
-        return (
-            <div className="flex-1 flex flex-col items-center justify-center p-8 text-center bg-background">
-                <div className="w-16 h-16 rounded-full bg-muted flex items-center justify-center mb-6 shadow-sm ring-1 ring-border/50">
-                    <Activity className="w-8 h-8 text-muted-foreground/70" />
-                </div>
-                <h2 className="text-xl font-semibold mb-2 text-foreground tracking-tight">Waiting for Metrics</h2>
-                <p className="text-muted-foreground max-w-sm text-balance">
-                    Send OTLP metrics to the /v1/metrics endpoint to see data here.
-                </p>
-            </div>
-        );
-    }
+    // Sort: Histograms first, then Gauges, then Sums — alphabetical within each type
+    const typeOrder = { Histogram: 0, Gauge: 1, Sum: 2 } satisfies Record<MetricType, number>;
 
+    const groups = Array.from(groupMap.values()).sort((a, b) => {
+      const orderDiff = typeOrder[a.type] - typeOrder[b.type];
+
+      if (orderDiff !== 0) return orderDiff;
+
+      return a.name.localeCompare(b.name);
+    });
+
+    return {
+      groups,
+      totalDataPoints: filtered.length,
+      totalMetrics: groupMap.size,
+    };
+  }, [filtered]);
+
+  if (!channelName) {
     return (
-        <div className="flex flex-1 overflow-hidden">
-            {/* Left sidebar — time range */}
-            <Sidebar>
-                <SidebarHeader>
-                    <span className="font-semibold text-sm">Timeline</span>
-                </SidebarHeader>
-                <SidebarContent>
-                    <SidebarSection>
-                        <SidebarSectionTitle>{t('sidebar.timeline')}</SidebarSectionTitle>
-                        <TimeRangeSelect value={timeRange} onChange={setTimeRange} />
-                    </SidebarSection>
-
-                    {/* Summary stats */}
-                    <SidebarSection className="mt-4">
-                        <SidebarSectionTitle>Summary</SidebarSectionTitle>
-                        <div className="px-2 space-y-2">
-                            <SidebarStat icon={<Hash className="w-3.5 h-3.5" />} label="Data points" value={totalDataPoints.toLocaleString()} />
-                            <SidebarStat icon={<Activity className="w-3.5 h-3.5" />} label="Metrics" value={totalMetrics.toString()} />
-                            <SidebarStat icon={<BarChart3 className="w-3.5 h-3.5" />} label="Counters" value={groups.filter(g => g.type === 'Sum').length.toString()} />
-                            <SidebarStat icon={<Gauge className="w-3.5 h-3.5" />} label="Gauges" value={groups.filter(g => g.type === 'Gauge').length.toString()} />
-                        </div>
-                    </SidebarSection>
-                </SidebarContent>
-            </Sidebar>
-
-            {/* Main charts area */}
-            <div className="flex-1 overflow-y-auto p-4 bg-background">
-                {filtered.length === 0 ? (
-                    <div className="flex flex-col items-center justify-center py-12 text-center">
-                        <Clock className="w-8 h-8 text-muted-foreground/50 mb-3" />
-                        <p className="text-sm text-muted-foreground">No metrics in the selected time range</p>
-                        <button
-                            onClick={() => setTimeRange('all')}
-                            className="mt-2 text-xs text-primary hover:underline"
-                        >
-                            Show all data
-                        </button>
-                    </div>
-                ) : (
-                    <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
-                        {groups.map((group) => (
-                            <MetricChartCard key={group.name} group={group} />
-                        ))}
-                    </div>
-                )}
-            </div>
-        </div>
+      <div className="flex flex-1 items-center justify-center bg-background">
+        <p className="text-sm text-muted-foreground">Select a channel to view metrics</p>
+      </div>
     );
+  }
+
+  if (metrics.length === 0) {
+    return (
+      <div className="flex flex-1 flex-col items-center justify-center bg-background p-8 text-center">
+        <div className="mb-6 flex h-16 w-16 items-center justify-center rounded-full bg-muted shadow-sm ring-1 ring-border/50">
+          <Activity className="h-8 w-8 text-muted-foreground/70" />
+        </div>
+        <h2 className="mb-2 text-xl font-semibold tracking-tight text-foreground">
+          Waiting for Metrics
+        </h2>
+        <p className="max-w-sm text-balance text-muted-foreground">
+          Send OTLP metrics to the /v1/metrics endpoint to see data here.
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-1 overflow-hidden">
+      {/* Left sidebar — time range */}
+      <Sidebar>
+        <SidebarHeader>
+          <span className="text-sm font-semibold">Timeline</span>
+        </SidebarHeader>
+        <SidebarContent>
+          <SidebarSection>
+            <SidebarSectionTitle>{t('sidebar.timeline')}</SidebarSectionTitle>
+            <TimeRangeSelect value={timeRange} onChange={setTimeRange} />
+          </SidebarSection>
+
+          {/* Summary stats */}
+          <SidebarSection className="mt-4">
+            <SidebarSectionTitle>Summary</SidebarSectionTitle>
+            <div className="space-y-2 px-2">
+              <SidebarStat
+                icon={<Hash className="h-3.5 w-3.5" />}
+                label="Data points"
+                value={totalDataPoints.toLocaleString()}
+              />
+              <SidebarStat
+                icon={<Activity className="h-3.5 w-3.5" />}
+                label="Metrics"
+                value={totalMetrics.toString()}
+              />
+              <SidebarStat
+                icon={<BarChart3 className="h-3.5 w-3.5" />}
+                label="Counters"
+                value={groups.filter((g) => g.type === 'Sum').length.toString()}
+              />
+              <SidebarStat
+                icon={<Gauge className="h-3.5 w-3.5" />}
+                label="Gauges"
+                value={groups.filter((g) => g.type === 'Gauge').length.toString()}
+              />
+            </div>
+          </SidebarSection>
+        </SidebarContent>
+      </Sidebar>
+
+      {/* Main charts area */}
+      <div className="flex-1 overflow-y-auto bg-background p-4">
+        {filtered.length === 0 ? (
+          <div className="flex flex-col items-center justify-center py-12 text-center">
+            <Clock className="mb-3 h-8 w-8 text-muted-foreground/50" />
+            <p className="text-sm text-muted-foreground">No metrics in the selected time range</p>
+            <button
+              onClick={() => setTimeRange('all')}
+              className="mt-2 text-xs text-primary hover:underline"
+            >
+              Show all data
+            </button>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+            {groups.map((group) => (
+              <MetricChartCard key={group.name} group={group} />
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
 }
 
 function MetricChartCard({ group }: { group: MetricGroup }) {
-    const unit = formatUnit(group.unit);
+  const unit = formatUnit(group.unit);
 
-    const subtitle = [
-        typeLabel(group.type),
-        unit ? `(${unit})` : null,
-        group.description || null,
-    ].filter(Boolean).join(' · ');
+  const subtitle = [typeLabel(group.type), unit ? `(${unit})` : null, group.description || null]
+    .filter(Boolean)
+    .join(' · ');
 
-    return (
-        <ChartCard
-            title={group.name}
-            subtitle={subtitle}
-            badge={group.type}
-        >
-            {group.type === 'Sum' && <SumChart group={group} />}
-            {group.type === 'Gauge' && <GaugeChart group={group} />}
-            {group.type === 'Histogram' && <HistogramChart group={group} />}
-        </ChartCard>
-    );
+  return (
+    <ChartCard title={group.name} subtitle={subtitle} badge={group.type}>
+      {group.type === 'Sum' && <SumChart group={group} />}
+      {group.type === 'Gauge' && <GaugeChart group={group} />}
+      {group.type === 'Histogram' && <HistogramChart group={group} />}
+    </ChartCard>
+  );
 }
 
-function SidebarStat({ icon, label, value }: { icon: React.ReactNode; label: string; value: string }) {
-    return (
-        <div className="flex items-center justify-between py-1.5 px-2 rounded-md">
-            <div className="flex items-center gap-1.5 text-muted-foreground">
-                {icon}
-                <span className="text-xs">{label}</span>
-            </div>
-            <span className="text-sm font-semibold tabular-nums">{value}</span>
-        </div>
-    );
+function SidebarStat({
+  icon,
+  label,
+  value,
+}: {
+  icon: React.ReactNode;
+  label: string;
+  value: string;
+}) {
+  return (
+    <div className="flex items-center justify-between rounded-md px-2 py-1.5">
+      <div className="flex items-center gap-1.5 text-muted-foreground">
+        {icon}
+        <span className="text-xs">{label}</span>
+      </div>
+      <span className="text-sm font-semibold tabular-nums">{value}</span>
+    </div>
+  );
 }
 
-function ChartCard({ title, subtitle, badge, children }: { title: string; subtitle: string; badge?: MetricType; children: React.ReactNode }) {
-    return (
-        <div className="rounded-lg border border-border/50 bg-card">
-            <div className="px-4 py-3 border-b border-border/30 flex items-center justify-between">
-                <div>
-                    <h3 className="text-sm font-medium font-mono">{title}</h3>
-                    <p className="text-xs text-muted-foreground">{subtitle}</p>
-                </div>
-                {badge && (
-                    <div className="flex items-center gap-1 text-xs text-muted-foreground bg-muted px-2 py-1 rounded-md">
-                        {typeIcon(badge)}
-                        <span>{typeLabel(badge)}</span>
-                    </div>
-                )}
-            </div>
-            <div className="p-3">
-                {children}
-            </div>
+function ChartCard({
+  title,
+  subtitle,
+  badge,
+  children,
+}: {
+  title: string;
+  subtitle: string;
+  badge?: MetricType;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="rounded-lg border border-border/50 bg-card">
+      <div className="flex items-center justify-between border-b border-border/30 px-4 py-3">
+        <div>
+          <h3 className="font-mono text-sm font-medium">{title}</h3>
+          <p className="text-xs text-muted-foreground">{subtitle}</p>
         </div>
-    );
+        {badge && (
+          <div className="flex items-center gap-1 rounded-md bg-muted px-2 py-1 text-xs text-muted-foreground">
+            {typeIcon(badge)}
+            <span>{typeLabel(badge)}</span>
+          </div>
+        )}
+      </div>
+      <div className="p-3">{children}</div>
+    </div>
+  );
 }

@@ -1,9 +1,10 @@
-import build from "pino-abstract-transport";
-import { isString } from "@abbacchio/otlp-core";
-import { Transform } from "stream";
+import { Transform } from 'stream';
 
-import { AbbacchioClient, type AbbacchioClientOptions } from "../client.js";
-import { toError } from "./record.js";
+import { isString } from '@abbacchio/otlp-core';
+import build from 'pino-abstract-transport';
+
+import { AbbacchioClient, type AbbacchioClientOptions } from '../client.js';
+import { toError } from './record.js';
 
 export interface PinoTransportOptions extends AbbacchioClientOptions {}
 
@@ -57,7 +58,7 @@ export default async function pinoTransport(opts: PinoTransportOptions = {}) {
       async close() {
         await client.close();
       },
-    }
+    },
   );
 }
 
@@ -98,7 +99,10 @@ export function createPinoStream(opts: PinoTransportOptions = {}): AbbacchioPino
       }
     },
     flush(callback) {
-      client.flush().then(() => callback()).catch(callback);
+      client
+        .flush()
+        .then(() => callback())
+        .catch(callback);
     },
   });
 
@@ -108,6 +112,8 @@ export function createPinoStream(opts: PinoTransportOptions = {}): AbbacchioPino
     enable: () => client.enable(),
     disable: () => client.disable(),
     isEnabled: () => client.isEnabled(),
-    close: async () => { await client.close(); },
+    close: async () => {
+      await client.close();
+    },
   });
 }

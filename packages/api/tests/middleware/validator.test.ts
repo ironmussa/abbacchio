@@ -1,5 +1,7 @@
 import { describe, it, expect, beforeEach } from 'bun:test';
+
 import { Hono } from 'hono';
+
 import {
   createValidatorMiddleware,
   validateBatch,
@@ -32,8 +34,11 @@ describe('validateBatch', () => {
 
   it('should validate valid batch', () => {
     const result = validateBatch(
-      [{ level: 30, msg: 'test1' }, { level: 30, msg: 'test2' }],
-      config
+      [
+        { level: 30, msg: 'test1' },
+        { level: 30, msg: 'test2' },
+      ],
+      config,
     );
 
     expect(result.valid).toBe(true);
@@ -79,7 +84,7 @@ describe('validator middleware', () => {
         maxPayloadSize: 1000,
         maxBatchSize: 5,
         maxSingleLogSize: 200,
-      })
+      }),
     );
     app.post('/api/logs', (c) => {
       const body = getValidatedBody(c);
@@ -106,7 +111,10 @@ describe('validator middleware', () => {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        logs: [{ level: 30, msg: 'test1' }, { level: 30, msg: 'test2' }],
+        logs: [
+          { level: 30, msg: 'test1' },
+          { level: 30, msg: 'test2' },
+        ],
       }),
     });
 
@@ -125,15 +133,18 @@ describe('validator middleware', () => {
     expect(body.error).toBe('Invalid JSON');
   });
 
-  it.each(['0', 'false', 'null', '"hi"', '[1,2]'])('should reject non-object body %s with 400', async (raw) => {
-    const res = await app.request('/api/logs', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: raw,
-    });
+  it.each(['0', 'false', 'null', '"hi"', '[1,2]'])(
+    'should reject non-object body %s with 400',
+    async (raw) => {
+      const res = await app.request('/api/logs', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: raw,
+      });
 
-    expect(res.status).toBe(400);
-  });
+      expect(res.status).toBe(400);
+    },
+  );
 
   it('should reject a batch containing a non-object entry with 400', async () => {
     const res = await app.request('/api/logs', {

@@ -1,4 +1,4 @@
-'use strict'
+'use strict';
 
 /**
  * CommonJS wrapper for the Pino transport.
@@ -24,7 +24,7 @@
  */
 
 // Dynamic import the ESM module
-module.exports = async function(opts) {
+module.exports = async function (opts) {
   const { default: pinoTransport } = await import('./dist/transports/pino.js');
 
   return pinoTransport(opts);

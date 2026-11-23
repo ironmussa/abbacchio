@@ -1,20 +1,22 @@
 #!/usr/bin/env bun
 import 'dotenv/config';
-import { Hono } from 'hono';
-import { cors } from 'hono/cors';
-import { logger } from 'hono/logger';
-import { bodyLimit } from 'hono/body-limit';
+import { existsSync } from 'fs';
 import { join, dirname, resolve } from 'path';
 import { fileURLToPath } from 'url';
-import { existsSync } from 'fs';
-import routes from './routes/index.js';
-import { createRateLimiterMiddleware, resetRateLimiter } from './middleware/rate-limiter.js';
-import { createValidatorMiddleware } from './middleware/validator.js';
+
+import { Hono } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
+import { cors } from 'hono/cors';
+import { logger } from 'hono/logger';
+
+import { getDatabase, resetDatabase, resolveDbPath } from './lib/database.js';
+import { resetIdPool } from './lib/id-pool.js';
 import { resetLogBuffer, getLogBuffer } from './lib/log-buffer.js';
 import { resetMetricBuffer } from './lib/metric-buffer.js';
 import { resetTraceBuffer } from './lib/trace-buffer.js';
-import { resetIdPool } from './lib/id-pool.js';
-import { getDatabase, resetDatabase, resolveDbPath } from './lib/database.js';
+import { createRateLimiterMiddleware, resetRateLimiter } from './middleware/rate-limiter.js';
+import { createValidatorMiddleware } from './middleware/validator.js';
+import routes from './routes/index.js';
 
 // Configuration from environment
 const PORT = parseInt(process.env.PORT || '4000', 10);
@@ -22,9 +24,13 @@ const API_KEY = process.env.API_KEY;
 const IS_DEV = process.env.NODE_ENV !== 'production';
 const envCors = process.env.CORS_ORIGIN || 'http://localhost:4001,http://localhost:5173';
 
-const CORS_ORIGIN = envCors === '*'
-  ? '*'
-  : envCors.split(',').map((o) => o.trim()).filter(Boolean);
+const CORS_ORIGIN =
+  envCors === '*'
+    ? '*'
+    : envCors
+        .split(',')
+        .map((o) => o.trim())
+        .filter(Boolean);
 
 const ENABLE_RATE_LIMIT = process.env.ENABLE_RATE_LIMIT !== 'false';
 
@@ -41,10 +47,13 @@ const SHUTDOWN_TIMEOUT = parseInt(process.env.SHUTDOWN_TIMEOUT || '30000', 10);
 const app = new Hono();
 
 // Middleware
-app.use('*', cors({
-  origin: CORS_ORIGIN,
-  allowHeaders: ['Content-Type', 'X-Channel', 'X-API-KEY', 'X-Source', 'X-Instance-Id'],
-}));
+app.use(
+  '*',
+  cors({
+    origin: CORS_ORIGIN,
+    allowHeaders: ['Content-Type', 'X-Channel', 'X-API-KEY', 'X-Source', 'X-Instance-Id'],
+  }),
+);
 
 // Request logging. The OTLP ingest endpoints (/v1/*) are extremely high volume —
 // logging every POST (and every 429 when a producer floods) drowns the terminal
@@ -67,7 +76,9 @@ if (ENABLE_RATE_LIMIT) {
   app.use('/v1/*', createRateLimiterMiddleware());
 
   if (!TRUST_PROXY && !IS_DEV) {
-    console.warn('⚠️  Rate limiting active without TRUST_PROXY=true. Clients identified by User-Agent hash (less precise). Set TRUST_PROXY=true behind a reverse proxy.');
+    console.warn(
+      '⚠️  Rate limiting active without TRUST_PROXY=true. Clients identified by User-Agent hash (less precise). Set TRUST_PROXY=true behind a reverse proxy.',
+    );
   }
 }
 
@@ -79,10 +90,13 @@ const MAX_OTLP_PAYLOAD = parseInt(process.env.MAX_PAYLOAD_SIZE || '1048576', 10)
 
 // bodyLimit enforces the cap while streaming, so it also catches chunked
 // requests that omit or understate Content-Length.
-app.use('/v1/*', bodyLimit({
-  maxSize: MAX_OTLP_PAYLOAD,
-  onError: (c) => c.json({ error: 'Payload Too Large' }, 413),
-}));
+app.use(
+  '/v1/*',
+  bodyLimit({
+    maxSize: MAX_OTLP_PAYLOAD,
+    onError: (c) => c.json({ error: 'Payload Too Large' }, 413),
+  }),
+);
 
 // API key authentication (opt-in: set API_KEY env var to enable)
 if (API_KEY) {
@@ -97,7 +111,10 @@ if (API_KEY) {
 
     const keyBuffer = Buffer.from(key);
 
-    if (keyBuffer.length !== apiKeyBuffer.length || !crypto.timingSafeEqual(keyBuffer, apiKeyBuffer)) {
+    if (
+      keyBuffer.length !== apiKeyBuffer.length ||
+      !crypto.timingSafeEqual(keyBuffer, apiKeyBuffer)
+    ) {
       return c.json({ error: 'Unauthorized', message: 'Valid API key required' }, 401);
     }
 
@@ -108,11 +125,15 @@ if (API_KEY) {
   app.use('/v1/*', authMiddleware);
 } else if (!IS_DEV) {
   if (!ALLOW_ANON) {
-    console.error('FATAL: API_KEY is required in production. Set API_KEY (openssl rand -base64 32) or ALLOW_ANON=true to opt into anonymous access. Exiting.');
+    console.error(
+      'FATAL: API_KEY is required in production. Set API_KEY (openssl rand -base64 32) or ALLOW_ANON=true to opt into anonymous access. Exiting.',
+    );
     process.exit(1);
   }
 
-  console.warn('\n⚠️  WARNING: Running in production with ALLOW_ANON=true. All endpoints are unauthenticated.\n');
+  console.warn(
+    '\n⚠️  WARNING: Running in production with ALLOW_ANON=true. All endpoints are unauthenticated.\n',
+  );
 }
 
 // SECURITY: Add security headers to all responses
@@ -133,7 +154,10 @@ app.use('*', async (c, next) => {
 
   // Content Security Policy (relaxed for dashboard)
   if (!IS_DEV) {
-    c.header('Content-Security-Policy', "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'");
+    c.header(
+      'Content-Security-Policy',
+      "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'",
+    );
   }
 
   // HSTS - only in production with HTTPS

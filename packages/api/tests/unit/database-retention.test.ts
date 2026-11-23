@@ -1,4 +1,5 @@
 import { describe, it, expect, afterEach } from 'bun:test';
+
 import { LogDatabase } from '../../src/lib/database.js';
 import { LogBuffer } from '../../src/lib/log-buffer.js';
 import type { TraceSpan } from '../../src/types.js';

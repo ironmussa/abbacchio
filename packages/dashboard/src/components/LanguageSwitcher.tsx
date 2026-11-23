@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next';
+
 import {
   Select,
   SelectContent,
@@ -15,16 +16,14 @@ const languages = [
 export function LanguageSwitcher() {
   const { i18n } = useTranslation();
 
-  const currentLang = languages.find(
-    (l) => l.code === i18n.language.split('-')[0]
-  );
+  const currentLang = languages.find((l) => l.code === i18n.language.split('-')[0]);
 
   return (
     <Select
       value={i18n.language.split('-')[0]}
       onValueChange={(value) => i18n.changeLanguage(value)}
     >
-      <SelectTrigger className="w-14 h-8 px-2">
+      <SelectTrigger className="h-8 w-14 px-2">
         <SelectValue>{currentLang?.label}</SelectValue>
       </SelectTrigger>
       <SelectContent>

@@ -1,48 +1,40 @@
-import { useState, useMemo, useRef, useEffect, useCallback } from 'react';
-import { useSearchParams } from 'react-router-dom';
-import { useTranslation } from 'react-i18next';
 import { useVirtualizer } from '@tanstack/react-virtual';
+import { Sun, Moon, Check, Minus } from 'lucide-react';
+import { useState, useMemo, useRef, useEffect, useCallback } from 'react';
+import { useTranslation } from 'react-i18next';
+import { useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
-import { usePolling } from '../hooks/usePolling';
-import { useFilterParams } from '../hooks/useFilterParams';
-import { useSavedFilters } from '../hooks/useSavedFilters';
-import { useNewLogIds, useLogViewerShortcuts, usePreserveScrollOnPrepend, useLoadOlderOnScroll } from '../hooks/useLogListEffects';
-import type { JsonObject, LogEntry } from '../types';
-import { FilterBar } from './FilterBar';
-import { LogSidebar } from './LogSidebar';
-import { SaveFilterDialog } from './SaveFilterDialog';
-import { ExportDialog } from './ExportDialog';
-import { VirtualLogList } from './VirtualLogList';
-import { CommandPalette } from './CommandPalette';
-import { LanguageSwitcher } from './LanguageSwitcher';
-import { ChannelSwitcher, ChannelOptionsMenu, ViewTabs } from './LogViewerHeader';
-import { LogsEmptyState } from './LogsEmptyState';
-import { LogDetailSheet } from './LogDetailSheet';
-import { ConfirmDialog } from './ConfirmDialog';
+
+import { Breadcrumb, BreadcrumbList, BreadcrumbItem } from '@/components/ui/breadcrumb';
+import { Button } from '@/components/ui/button';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { formatLogsForClipboard, downloadLogs, type ExportFormat } from '@/lib/format-logs';
 import { filterLogs } from '@/lib/log-filters';
-import { Button } from '@/components/ui/button';
 
+import { useFilterParams } from '../hooks/useFilterParams';
 import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from '@/components/ui/tooltip';
-import {
-  Sun,
-  Moon,
-  Check,
-  Minus,
-} from 'lucide-react';
-import {
-  Breadcrumb,
-  BreadcrumbList,
-  BreadcrumbItem,
-} from '@/components/ui/breadcrumb';
+  useNewLogIds,
+  useLogViewerShortcuts,
+  usePreserveScrollOnPrepend,
+  useLoadOlderOnScroll,
+} from '../hooks/useLogListEffects';
+import { usePolling } from '../hooks/usePolling';
+import { useSavedFilters } from '../hooks/useSavedFilters';
+import type { JsonObject, LogEntry } from '../types';
+import { CommandPalette } from './CommandPalette';
+import { ConfirmDialog } from './ConfirmDialog';
+import { ExportDialog } from './ExportDialog';
+import { FilterBar } from './FilterBar';
+import { LanguageSwitcher } from './LanguageSwitcher';
+import { LogDetailSheet } from './LogDetailSheet';
+import { LogsEmptyState } from './LogsEmptyState';
+import { LogSidebar } from './LogSidebar';
+import { ChannelSwitcher, ChannelOptionsMenu, ViewTabs } from './LogViewerHeader';
 import { MetricsViewer } from './MetricsViewer';
-import { TracesViewer } from './TracesViewer';
+import { SaveFilterDialog } from './SaveFilterDialog';
 import { SqlQueryPanel } from './SqlQueryPanel';
+import { TracesViewer } from './TracesViewer';
+import { VirtualLogList } from './VirtualLogList';
 
 // Compute level counts from logs in memory
 function computeLevelCounts(logs: LogEntry[]) {
@@ -70,7 +62,11 @@ function computeNamespaceCounts(logs: LogEntry[]): Map<string, number> {
 }
 
 // Copy of the URL params with `key` set, or removed when `value` is null
-function withSearchParam(prev: URLSearchParams, key: string, value: string | null): URLSearchParams {
+function withSearchParam(
+  prev: URLSearchParams,
+  key: string,
+  value: string | null,
+): URLSearchParams {
   const next = new URLSearchParams(prev);
 
   if (value === null) {
@@ -93,15 +89,15 @@ function getInitialIsDark(): boolean {
 
 // IDs of the logs from one ID to another (inclusive, in list order), or null if either is not in the list
 function idsBetween(logs: LogEntry[], fromId: string, toId: string): string[] | null {
-  const fromIndex = logs.findIndex(log => log.id === fromId);
-  const toIndex = logs.findIndex(log => log.id === toId);
+  const fromIndex = logs.findIndex((log) => log.id === fromId);
+  const toIndex = logs.findIndex((log) => log.id === toId);
 
   if (fromIndex === -1 || toIndex === -1) return null;
 
   const start = Math.min(fromIndex, toIndex);
   const end = Math.max(fromIndex, toIndex);
 
-  return logs.slice(start, end + 1).map(log => log.id);
+  return logs.slice(start, end + 1).map((log) => log.id);
 }
 
 function toggleInSet(set: Set<string>, id: string): Set<string> {
@@ -141,7 +137,7 @@ function getRegexError(useRegex: boolean, searchQuery: string): string | null {
 
 // The command palette shows each channel with a connection status
 function toPaletteChannels(channels: Array<{ name: string }>) {
-  return channels.map(ch => ({
+  return channels.map((ch) => ({
     id: ch.name,
     name: ch.name,
     isConnected: true,
@@ -166,21 +162,29 @@ async function showDatabaseStats() {
 /**
  * Column headers, with the select-all checkbox
  */
-function LogTableHeader({ selectAllState, onSelectAll }: { selectAllState: SelectAllState; onSelectAll: () => void }) {
+function LogTableHeader({
+  selectAllState,
+  onSelectAll,
+}: {
+  selectAllState: SelectAllState;
+  onSelectAll: () => void;
+}) {
   const { t: tLogs } = useTranslation('logs');
 
   return (
-    <div className="flex items-center text-xs font-medium text-muted-foreground tracking-wider border-y border-border bg-background relative z-10">
+    <div className="relative z-10 flex items-center border-y border-border bg-background text-xs font-medium tracking-wider text-muted-foreground">
       <div
-        className="w-10 flex-shrink-0 border-r border-border py-2 flex items-center justify-center cursor-pointer hover:bg-muted/50"
+        className="flex w-10 flex-shrink-0 cursor-pointer items-center justify-center border-r border-border py-2 hover:bg-muted/50"
         onClick={onSelectAll}
       >
-        <div className={`w-4 h-4 rounded border ${selectAllState !== 'none' ? 'bg-primary border-primary' : 'border-muted-foreground/50'} flex items-center justify-center transition-colors`}>
-          {selectAllState === 'all' && <Check className="w-3 h-3 text-primary-foreground" />}
-          {selectAllState === 'some' && <Minus className="w-3 h-3 text-primary-foreground" />}
+        <div
+          className={`h-4 w-4 rounded border ${selectAllState !== 'none' ? 'border-primary bg-primary' : 'border-muted-foreground/50'} flex items-center justify-center transition-colors`}
+        >
+          {selectAllState === 'all' && <Check className="h-3 w-3 text-primary-foreground" />}
+          {selectAllState === 'some' && <Minus className="h-3 w-3 text-primary-foreground" />}
         </div>
       </div>
-      <div className="flex-1 flex items-center gap-3 px-4 py-2">
+      <div className="flex flex-1 items-center gap-3 px-4 py-2">
         <span className="w-40 flex-shrink-0">{tLogs('drawer.timestamp')}</span>
         <span className="w-16 flex-shrink-0">Level</span>
         <span className="w-28 flex-shrink-0">Namespace</span>
@@ -228,10 +232,13 @@ export function LogViewer({ activeView, onViewChange }: LogViewerProps) {
   } = useFilterParams();
 
   // Server-side filters derived from URL params
-  const serverFilters = useMemo(() => ({
-    levels: levelFilters.length > 0 ? levelFilters : undefined,
-    namespaces: namespaceFilters.length > 0 ? namespaceFilters : undefined,
-  }), [levelFilters, namespaceFilters]);
+  const serverFilters = useMemo(
+    () => ({
+      levels: levelFilters.length > 0 ? levelFilters : undefined,
+      namespaces: namespaceFilters.length > 0 ? namespaceFilters : undefined,
+    }),
+    [levelFilters, namespaceFilters],
+  );
 
   // Simple polling-based data
   const {
@@ -255,16 +262,24 @@ export function LogViewer({ activeView, onViewChange }: LogViewerProps) {
   } = usePolling(initialChannel, initialPaused, serverFilters);
 
   // Sync isPaused to URL
-  const setIsPaused = useCallback((paused: boolean) => {
-    setIsPausedRaw(paused);
-    setSearchParams((prev) => withSearchParam(prev, 'paused', paused ? '1' : null), { replace: true });
-  }, [setIsPausedRaw, setSearchParams]);
+  const setIsPaused = useCallback(
+    (paused: boolean) => {
+      setIsPausedRaw(paused);
+      setSearchParams((prev) => withSearchParam(prev, 'paused', paused ? '1' : null), {
+        replace: true,
+      });
+    },
+    [setIsPausedRaw, setSearchParams],
+  );
 
   // Sync activeChannel to URL
-  const setActiveChannel = useCallback((name: string) => {
-    setActiveChannelRaw(name);
-    setSearchParams((prev) => withSearchParam(prev, 'channel', name), { replace: true });
-  }, [setActiveChannelRaw, setSearchParams]);
+  const setActiveChannel = useCallback(
+    (name: string) => {
+      setActiveChannelRaw(name);
+      setSearchParams((prev) => withSearchParam(prev, 'channel', name), { replace: true });
+    },
+    [setActiveChannelRaw, setSearchParams],
+  );
 
   // Keep URL in sync whenever activeChannel changes (auto-select, addChannel, etc.)
   useEffect(() => {
@@ -291,14 +306,19 @@ export function LogViewer({ activeView, onViewChange }: LogViewerProps) {
   // Also used as baseFilteredLogs for sidebar counts since the computation is identical
   const logs = useMemo(
     () => filterLogs(allLogs, { timeRange, searchQuery, useRegex, caseSensitive }, getDataString),
-    [allLogs, searchQuery, useRegex, caseSensitive, timeRange, getDataString]
+    [allLogs, searchQuery, useRegex, caseSensitive, timeRange, getDataString],
   );
 
   const baseFilteredLogs = logs;
 
   // Compute counts from base filtered logs (respects time range + search, but not level/namespace)
   const levelCounts = useMemo(() => computeLevelCounts(baseFilteredLogs), [baseFilteredLogs]);
-  const namespaceCounts = useMemo(() => computeNamespaceCounts(baseFilteredLogs), [baseFilteredLogs]);
+
+  const namespaceCounts = useMemo(
+    () => computeNamespaceCounts(baseFilteredLogs),
+    [baseFilteredLogs],
+  );
+
   const availableNamespaces = useMemo(() => Array.from(namespaceCounts.keys()), [namespaceCounts]);
 
   // Theme state
@@ -325,8 +345,12 @@ export function LogViewer({ activeView, onViewChange }: LogViewerProps) {
   const [lastSelectedId, setLastSelectedId] = useState<string | null>(null);
   const selectedIdsRef = useRef(selectedIds);
   const lastSelectedIdRef = useRef(lastSelectedId);
-  useEffect(() => { selectedIdsRef.current = selectedIds; }, [selectedIds]);
-  useEffect(() => { lastSelectedIdRef.current = lastSelectedId; }, [lastSelectedId]);
+  useEffect(() => {
+    selectedIdsRef.current = selectedIds;
+  }, [selectedIds]);
+  useEffect(() => {
+    lastSelectedIdRef.current = lastSelectedId;
+  }, [lastSelectedId]);
 
   // Data drawer state
   const [drawerLog, setDrawerLog] = useState<LogEntry | null>(null);
@@ -350,28 +374,31 @@ export function LogViewer({ activeView, onViewChange }: LogViewerProps) {
   const regexError = useMemo(() => getRegexError(useRegex, searchQuery), [useRegex, searchQuery]);
 
   // Handle row selection — uses refs to avoid recreating on every selection change
-  const handleRowSelect = useCallback((logId: string, shiftKey: boolean) => {
-    // Shift+click: add the range from the last selected row (no-op if either row is gone)
-    if (shiftKey && lastSelectedIdRef.current !== null) {
-      const range = idsBetween(logs, lastSelectedIdRef.current, logId);
+  const handleRowSelect = useCallback(
+    (logId: string, shiftKey: boolean) => {
+      // Shift+click: add the range from the last selected row (no-op if either row is gone)
+      if (shiftKey && lastSelectedIdRef.current !== null) {
+        const range = idsBetween(logs, lastSelectedIdRef.current, logId);
 
-      if (range) setSelectedIds(prev => new Set([...prev, ...range]));
+        if (range) setSelectedIds((prev) => new Set([...prev, ...range]));
 
-      return;
-    }
+        return;
+      }
 
-    setSelectedIds(prev => {
-      const newSelection = toggleInSet(prev, logId);
-      setLastSelectedId(newSelection.has(logId) ? logId : null);
+      setSelectedIds((prev) => {
+        const newSelection = toggleInSet(prev, logId);
+        setLastSelectedId(newSelection.has(logId) ? logId : null);
 
-      return newSelection;
-    });
-  }, [logs]);
+        return newSelection;
+      });
+    },
+    [logs],
+  );
 
   // Handle select all
   const handleSelectAll = useCallback(() => {
     if (logs.length === 0) return;
-    setSelectedIds(prev => {
+    setSelectedIds((prev) => {
       if (prev.size > 0) {
         setLastSelectedId(null);
 
@@ -380,16 +407,19 @@ export function LogViewer({ activeView, onViewChange }: LogViewerProps) {
 
       setLastSelectedId(logs[logs.length - 1]?.id ?? null);
 
-      return new Set(logs.map(log => log.id));
+      return new Set(logs.map((log) => log.id));
     });
   }, [logs]);
 
-  const selectAllState = useMemo(() => getSelectAllState(logs.length, selectedIds.size), [logs.length, selectedIds.size]);
+  const selectAllState = useMemo(
+    () => getSelectAllState(logs.length, selectedIds.size),
+    [logs.length, selectedIds.size],
+  );
 
   // Copy selected logs — uses refs to avoid recreating on every selection change
   const copySelectedLogs = useCallback(async () => {
     if (selectedIdsRef.current.size === 0) return;
-    const selectedLogs = logs.filter(log => selectedIdsRef.current.has(log.id));
+    const selectedLogs = logs.filter((log) => selectedIdsRef.current.has(log.id));
     const formatted = formatLogsForClipboard(selectedLogs);
 
     try {
@@ -421,7 +451,13 @@ export function LogViewer({ activeView, onViewChange }: LogViewerProps) {
   const searchInputRef = useRef<HTMLInputElement>(null);
 
   // Combined keyboard shortcuts (Ctrl+C copy, Escape deselect, Ctrl+F search)
-  useLogViewerShortcuts({ searchInputRef, selectedIdsRef, copySelectedLogs, setSelectedIds, setLastSelectedId });
+  useLogViewerShortcuts({
+    searchInputRef,
+    selectedIdsRef,
+    copySelectedLogs,
+    setSelectedIds,
+    setLastSelectedId,
+  });
 
   // Virtualization
   const rowVirtualizer = useVirtualizer({
@@ -499,47 +535,68 @@ export function LogViewer({ activeView, onViewChange }: LogViewerProps) {
   }, [channelToDelete, deleteChannel, tDialogs]);
 
   // Handle saving a filter
-  const handleSaveFilter = useCallback((name: string) => {
-    saveFilter(name, {
-      levels: levelFilters,
-      namespaces: namespaceFilters,
+  const handleSaveFilter = useCallback(
+    (name: string) => {
+      saveFilter(name, {
+        levels: levelFilters,
+        namespaces: namespaceFilters,
+        timeRange,
+        search: searchQuery,
+        caseSensitive,
+        useRegex,
+      });
+      toast.success(tFilters('savedFilters.toast.saved'));
+    },
+    [
+      saveFilter,
+      levelFilters,
+      namespaceFilters,
       timeRange,
-      search: searchQuery,
+      searchQuery,
       caseSensitive,
       useRegex,
-    });
-    toast.success(tFilters('savedFilters.toast.saved'));
-  }, [saveFilter, levelFilters, namespaceFilters, timeRange, searchQuery, caseSensitive, useRegex, tFilters]);
+      tFilters,
+    ],
+  );
 
   // Handle loading a saved filter
-  const handleLoadFilter = useCallback((filter: typeof savedFilters[0]) => {
-    setAllFilters({
-      levels: filter.levels,
-      namespaces: filter.namespaces,
-      timeRange: filter.timeRange,
-      search: filter.search,
-      caseSensitive: filter.caseSensitive,
-      useRegex: filter.useRegex,
-    });
-  }, [setAllFilters]);
+  const handleLoadFilter = useCallback(
+    (filter: (typeof savedFilters)[0]) => {
+      setAllFilters({
+        levels: filter.levels,
+        namespaces: filter.namespaces,
+        timeRange: filter.timeRange,
+        search: filter.search,
+        caseSensitive: filter.caseSensitive,
+        useRegex: filter.useRegex,
+      });
+    },
+    [setAllFilters],
+  );
 
   // Handle deleting a saved filter
-  const handleDeleteFilter = useCallback((filterId: string) => {
-    deleteFilter(filterId);
-    toast.success(tFilters('savedFilters.toast.deleted'));
-  }, [deleteFilter, tFilters]);
+  const handleDeleteFilter = useCallback(
+    (filterId: string) => {
+      deleteFilter(filterId);
+      toast.success(tFilters('savedFilters.toast.deleted'));
+    },
+    [deleteFilter, tFilters],
+  );
 
   // Handle exporting logs
-  const handleExport = useCallback((format: ExportFormat) => {
-    if (logs.length === 0 || !activeChannel) {
-      toast.error(tFilters('export.toast.noLogs'));
+  const handleExport = useCallback(
+    (format: ExportFormat) => {
+      if (logs.length === 0 || !activeChannel) {
+        toast.error(tFilters('export.toast.noLogs'));
 
-      return;
-    }
+        return;
+      }
 
-    downloadLogs(logs, format, activeChannel);
-    toast.success(tFilters('export.toast.success'));
-  }, [logs, activeChannel, tFilters]);
+      downloadLogs(logs, format, activeChannel);
+      toast.success(tFilters('export.toast.success'));
+    },
+    [logs, activeChannel, tFilters],
+  );
 
   // Copy a shareable link to the active channel
   const copyChannelLink = useCallback(() => {
@@ -580,9 +637,9 @@ export function LogViewer({ activeView, onViewChange }: LogViewerProps) {
 
   return (
     <TooltipProvider delayDuration={300}>
-      <div className="flex flex-col h-screen">
+      <div className="flex h-screen flex-col">
         {/* Header */}
-        <header className="flex items-center justify-between px-4 py-2.5 border-b border-border bg-background relative z-20">
+        <header className="relative z-20 flex items-center justify-between border-b border-border bg-background px-4 py-2.5">
           <Breadcrumb>
             <BreadcrumbList>
               <BreadcrumbItem>
@@ -603,12 +660,8 @@ export function LogViewer({ activeView, onViewChange }: LogViewerProps) {
             <LanguageSwitcher />
             <Tooltip>
               <TooltipTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  onClick={toggleTheme}
-                >
-                  {isDark ? <Sun className="w-5 h-5" /> : <Moon className="w-5 h-5" />}
+                <Button variant="ghost" size="icon" onClick={toggleTheme}>
+                  {isDark ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
                 </Button>
               </TooltipTrigger>
               <TooltipContent>{t('theme.toggleDarkMode')}</TooltipContent>
@@ -692,9 +745,7 @@ export function LogViewer({ activeView, onViewChange }: LogViewerProps) {
               )}
 
               {/* SQL Query Panel */}
-              {sqlMode && (
-                <SqlQueryPanel />
-              )}
+              {sqlMode && <SqlQueryPanel />}
 
               {/* Log table */}
               {sqlMode ? null : logs.length > 0 ? (
@@ -721,7 +772,11 @@ export function LogViewer({ activeView, onViewChange }: LogViewerProps) {
                 </>
               ) : (
                 /* Empty state */
-                <LogsEmptyState isLoading={isLoading} hasActiveFilters={hasActiveFilters} activeChannel={activeChannel} />
+                <LogsEmptyState
+                  isLoading={isLoading}
+                  hasActiveFilters={hasActiveFilters}
+                  activeChannel={activeChannel}
+                />
               )}
             </div>
           </div>
@@ -784,7 +839,8 @@ export function LogViewer({ activeView, onViewChange }: LogViewerProps) {
             switchLanguage: (lang) => i18n.changeLanguage(lang),
             currentLanguage: i18n.language.split('-')[0],
             clearFilters,
-            hasActiveFilters: levelFilters.length > 0 || namespaceFilters.length > 0 || searchQuery !== '',
+            hasActiveFilters:
+              levelFilters.length > 0 || namespaceFilters.length > 0 || searchQuery !== '',
             filterByLevel: toggleLevel,
             copyChannelLink,
             hasActiveChannel: !!activeChannel,

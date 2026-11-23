@@ -1,4 +1,5 @@
 import { EventEmitter } from 'events';
+
 import { DEFAULT_CHANNEL } from './log-buffer.js';
 
 /**
@@ -6,80 +7,80 @@ import { DEFAULT_CHANNEL } from './log-buffer.js';
  * Keeps the latest `maxPerChannel` items for at most `maxChannels` channels.
  */
 export class ChannelBuffer<T extends { channel?: string }> extends EventEmitter {
-    private channels: Map<string, T[]> = new Map();
-    private maxPerChannel: number;
-    private maxChannels: number;
+  private channels: Map<string, T[]> = new Map();
+  private maxPerChannel: number;
+  private maxChannels: number;
 
-    constructor(maxPerChannel: number, maxChannels: number) {
-        super();
-        this.maxPerChannel = maxPerChannel;
-        this.maxChannels = maxChannels;
+  constructor(maxPerChannel: number, maxChannels: number) {
+    super();
+    this.maxPerChannel = maxPerChannel;
+    this.maxChannels = maxChannels;
+  }
+
+  /**
+   * Register a channel, evicting the least recently written one at the cap.
+   * Map keeps insertion order, so re-inserting on write keeps it LRU-ordered.
+   */
+  private registerChannel(channel: string): void {
+    const existing = this.channels.get(channel);
+
+    if (existing) {
+      this.channels.delete(channel);
+      this.channels.set(channel, existing);
+
+      return;
     }
 
-    /**
-     * Register a channel, evicting the least recently written one at the cap.
-     * Map keeps insertion order, so re-inserting on write keeps it LRU-ordered.
-     */
-    private registerChannel(channel: string): void {
-        const existing = this.channels.get(channel);
+    if (this.channels.size >= this.maxChannels) {
+      const oldest = this.channels.keys().next().value;
 
-        if (existing) {
-            this.channels.delete(channel);
-            this.channels.set(channel, existing);
-
-            return;
-        }
-
-        if (this.channels.size >= this.maxChannels) {
-            const oldest = this.channels.keys().next().value;
-
-            if (oldest !== undefined) this.channels.delete(oldest);
-        }
-
-        this.channels.set(channel, []);
+      if (oldest !== undefined) this.channels.delete(oldest);
     }
 
-    /**
-     * Add a batch of items, grouped by channel.
-     */
-    addBatch(items: T[]): void {
-        if (items.length === 0) return;
+    this.channels.set(channel, []);
+  }
 
-        const itemsByChannel = new Map<string, T[]>();
+  /**
+   * Add a batch of items, grouped by channel.
+   */
+  addBatch(items: T[]): void {
+    if (items.length === 0) return;
 
-        for (const item of items) {
-            const channel = item.channel || DEFAULT_CHANNEL;
+    const itemsByChannel = new Map<string, T[]>();
 
-            if (!itemsByChannel.has(channel)) {
-                itemsByChannel.set(channel, []);
-            }
+    for (const item of items) {
+      const channel = item.channel || DEFAULT_CHANNEL;
 
-            itemsByChannel.get(channel)!.push(item);
-        }
+      if (!itemsByChannel.has(channel)) {
+        itemsByChannel.set(channel, []);
+      }
 
-        for (const [channel, channelItems] of itemsByChannel) {
-            this.registerChannel(channel);
-            const stored = this.channels.get(channel)!;
-            stored.push(...channelItems);
-
-            // Keep only the most recent N items
-            if (stored.length > this.maxPerChannel) {
-                stored.splice(0, stored.length - this.maxPerChannel);
-            }
-        }
+      itemsByChannel.get(channel)!.push(item);
     }
 
-    /**
-     * Get all currently buffered items for a channel
-     */
-    getAll(channel: string = DEFAULT_CHANNEL): T[] {
-        return this.channels.get(channel) || [];
-    }
+    for (const [channel, channelItems] of itemsByChannel) {
+      this.registerChannel(channel);
+      const stored = this.channels.get(channel)!;
+      stored.push(...channelItems);
 
-    /**
-     * Get all channels that have buffered items
-     */
-    getChannels(): string[] {
-        return Array.from(this.channels.keys());
+      // Keep only the most recent N items
+      if (stored.length > this.maxPerChannel) {
+        stored.splice(0, stored.length - this.maxPerChannel);
+      }
     }
+  }
+
+  /**
+   * Get all currently buffered items for a channel
+   */
+  getAll(channel: string = DEFAULT_CHANNEL): T[] {
+    return this.channels.get(channel) || [];
+  }
+
+  /**
+   * Get all channels that have buffered items
+   */
+  getChannels(): string[] {
+    return Array.from(this.channels.keys());
+  }
 }

@@ -1,5 +1,4 @@
-import os from "node:os";
-import { readOtelEnv } from "./otel-env.js";
+import os from 'node:os';
 
 import {
   FlowControl,
@@ -24,9 +23,9 @@ import {
   type OtlpPayload,
   type PayloadContext,
   type SpanRecord,
-} from "@abbacchio/otlp-core";
+} from '@abbacchio/otlp-core';
 
-export type { MetricRecord, SpanRecord } from "@abbacchio/otlp-core";
+export type { MetricRecord, SpanRecord } from '@abbacchio/otlp-core';
 
 interface EmitterIdentity {
   source: string | undefined;
@@ -37,7 +36,7 @@ interface EmitterIdentity {
 function defaultIdentity(): EmitterIdentity {
   try {
     const hostname = os.hostname();
-    const pid = typeof process !== "undefined" ? process.pid : undefined;
+    const pid = typeof process !== 'undefined' ? process.pid : undefined;
 
     return {
       source: hostname || undefined,
@@ -83,7 +82,8 @@ function toOtlpAnyValue(val: unknown): OtlpAnyValue {
  */
 // oxlint-disable-next-line anti-slop/no-unknown-parameters -- part of the decoding boundary above
 function stringifyValue(val: unknown): string {
-  const value = val instanceof Error ? { name: val.name, message: val.message, stack: val.stack } : val;
+  const value =
+    val instanceof Error ? { name: val.name, message: val.message, stack: val.stack } : val;
 
   try {
     return JSON.stringify(value) ?? String(val);
@@ -273,10 +273,18 @@ export class AbbacchioClient {
       maxPointsPerSecond: options.maxPointsPerSecond ?? 2000,
     });
 
-    this.logs = this.buffer((batch) => this.post('/v1/logs', () => buildLogsPayload(batch, this.payloadContext())));
-    this.metrics = this.buffer((batch) => this.post('/v1/metrics', () => buildMetricsPayload(batch, this.payloadContext())));
-    this.histograms = this.buffer((batch) => this.post('/v1/metrics', () => this.encodeHistograms(batch)));
-    this.spans = this.buffer((batch) => this.post('/v1/traces', () => buildSpansPayload(batch, this.payloadContext())));
+    this.logs = this.buffer((batch) =>
+      this.post('/v1/logs', () => buildLogsPayload(batch, this.payloadContext())),
+    );
+    this.metrics = this.buffer((batch) =>
+      this.post('/v1/metrics', () => buildMetricsPayload(batch, this.payloadContext())),
+    );
+    this.histograms = this.buffer((batch) =>
+      this.post('/v1/metrics', () => this.encodeHistograms(batch)),
+    );
+    this.spans = this.buffer((batch) =>
+      this.post('/v1/traces', () => buildSpansPayload(batch, this.payloadContext())),
+    );
   }
 
   private buffer<T>(send: (batch: T[]) => Promise<boolean>): SignalBuffer<T> {
@@ -384,19 +392,21 @@ export class AbbacchioClient {
 
   /** Aggregate observations into one OTLP histogram data point per name + attributes. */
   private encodeHistograms(records: HistogramRecord[]): OtlpMetricsPayload {
-    const otlpMetrics = groupHistograms(records, AbbacchioClient.DEFAULT_BOUNDS).map((group): OtlpMetric => {
-      const first = group.records[0];
+    const otlpMetrics = groupHistograms(records, AbbacchioClient.DEFAULT_BOUNDS).map(
+      (group): OtlpMetric => {
+        const first = group.records[0];
 
-      return {
-        name: first.name,
-        description: first.description || '',
-        unit: first.unit || '',
-        histogram: {
-          dataPoints: [histogramDataPoint(group)],
-          aggregationTemporality: 1, // DELTA
-        },
-      };
-    });
+        return {
+          name: first.name,
+          description: first.description || '',
+          unit: first.unit || '',
+          histogram: {
+            dataPoints: [histogramDataPoint(group)],
+            aggregationTemporality: 1, // DELTA
+          },
+        };
+      },
+    );
 
     return wrapMetrics(otlpMetrics, this.payloadContext());
   }
@@ -431,7 +441,8 @@ export class AbbacchioClient {
   async close(): Promise<void> {
     this.closed = true;
 
-    for (const buffer of [this.logs, this.metrics, this.histograms, this.spans]) buffer.cancelTimer();
+    for (const buffer of [this.logs, this.metrics, this.histograms, this.spans])
+      buffer.cancelTimer();
 
     await Promise.all([
       this.flushLogs(true),

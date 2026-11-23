@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'bun:test';
+
 import { isValidElement, type ReactNode } from 'react';
+
 import { highlightText } from '../src/lib/highlight-text';
 
 interface MarkProps {
@@ -30,7 +32,11 @@ describe('highlightText', () => {
   });
 
   it('highlights every plain match case-insensitively by default', () => {
-    expect(segments(highlightText('Foo bar foo', 'foo'))).toEqual([['0', 'Foo'], ' bar ', ['1', 'foo']]);
+    expect(segments(highlightText('Foo bar foo', 'foo'))).toEqual([
+      ['0', 'Foo'],
+      ' bar ',
+      ['1', 'foo'],
+    ]);
   });
 
   it('respects case sensitivity', () => {
@@ -43,7 +49,12 @@ describe('highlightText', () => {
   });
 
   it('supports regex queries and skips empty matches', () => {
-    expect(segments(highlightText('err 42 ok 7', '\\d+', false, true))).toEqual(['err ', ['0', '42'], ' ok ', ['1', '7']]);
+    expect(segments(highlightText('err 42 ok 7', '\\d+', false, true))).toEqual([
+      'err ',
+      ['0', '42'],
+      ' ok ',
+      ['1', '7'],
+    ]);
     expect(segments(highlightText('xfoo', 'foo|', false, true))).toEqual(['x', ['0', 'foo']]);
     expect(highlightText('abc', 'z*', false, true)).toBe('abc');
   });

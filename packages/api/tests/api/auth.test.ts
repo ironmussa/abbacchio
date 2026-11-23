@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'bun:test';
+
 import { createTestApp } from '../helpers/test-app.js';
 
 const API_KEY = 'test-secret-key';
@@ -40,8 +41,7 @@ describe('Authentication', () => {
 
       expect(response.status).toBe(200);
     });
-
-});
+  });
 
   describe('with API key configured', () => {
     describe('valid authentication', () => {
@@ -158,6 +158,5 @@ describe('Authentication', () => {
         expect(response.status).toBe(401);
       });
     });
-
   });
 });

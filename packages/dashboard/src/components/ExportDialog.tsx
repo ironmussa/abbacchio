@@ -1,5 +1,15 @@
+import {
+  FileJson,
+  FileSpreadsheet,
+  Database,
+  Download,
+  Check,
+  type LucideIcon,
+} from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+
+import { Button } from '@/components/ui/button';
 import {
   Dialog,
   DialogContent,
@@ -8,8 +18,6 @@ import {
   DialogTitle,
   DialogFooter,
 } from '@/components/ui/dialog';
-import { Button } from '@/components/ui/button';
-import { FileJson, FileSpreadsheet, Database, Download, Check, type LucideIcon } from 'lucide-react';
 import type { ExportFormat } from '@/lib/format-logs';
 import { cn } from '@/lib/utils';
 
@@ -70,7 +78,7 @@ export function ExportDialog({
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <Download className="w-5 h-5" />
+            <Download className="h-5 w-5" />
             {t('export.title')}
           </DialogTitle>
           <DialogDescription>
@@ -91,23 +99,23 @@ export function ExportDialog({
                   'w-full flex items-start gap-3 p-3 rounded-lg border transition-colors text-left',
                   isSelected
                     ? 'border-primary bg-primary/5'
-                    : 'border-border hover:border-muted-foreground/50 hover:bg-muted/50'
+                    : 'border-border hover:border-muted-foreground/50 hover:bg-muted/50',
                 )}
               >
-                <div className={cn(
-                  'mt-0.5 w-4 h-4 rounded-full border-2 flex items-center justify-center flex-shrink-0',
-                  isSelected ? 'border-primary bg-primary' : 'border-muted-foreground/50'
-                )}>
-                  {isSelected && <Check className="w-2.5 h-2.5 text-primary-foreground" />}
+                <div
+                  className={cn(
+                    'mt-0.5 w-4 h-4 rounded-full border-2 flex items-center justify-center flex-shrink-0',
+                    isSelected ? 'border-primary bg-primary' : 'border-muted-foreground/50',
+                  )}
+                >
+                  {isSelected && <Check className="h-2.5 w-2.5 text-primary-foreground" />}
                 </div>
-                <div className="flex-1 min-w-0">
+                <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
-                    <Icon className="w-4 h-4 text-muted-foreground" />
+                    <Icon className="h-4 w-4 text-muted-foreground" />
                     <span className="font-medium">{option.label}</span>
                   </div>
-                  <p className="text-sm text-muted-foreground mt-0.5">
-                    {option.description}
-                  </p>
+                  <p className="mt-0.5 text-sm text-muted-foreground">{option.description}</p>
                 </div>
               </button>
             );
@@ -118,7 +126,7 @@ export function ExportDialog({
             {tCommon('actions.cancel')}
           </Button>
           <Button onClick={handleExport} disabled={logCount === 0}>
-            <Download className="w-4 h-4 mr-2" />
+            <Download className="mr-2 h-4 w-4" />
             {t('export.button')}
           </Button>
         </DialogFooter>

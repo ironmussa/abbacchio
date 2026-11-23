@@ -4,11 +4,21 @@
  */
 
 import { isNumber, isString, type Attributes } from '@abbacchio/otlp-core';
+
 import { getChromeMemory } from './chrome-memory.js';
-import { AbbacchioClient, type AbbacchioClientOptions, type LogEntry, type MetricRecord } from './client.js';
+import {
+  AbbacchioClient,
+  type AbbacchioClientOptions,
+  type LogEntry,
+  type MetricRecord,
+} from './client.js';
 import { isObject } from './guards.js';
 import { startNetworkCapture, stopNetworkCapture, type NetworkCaptureOptions } from './network.js';
-import { startWebVitalsCapture, stopWebVitalsCapture, type WebVitalsCaptureOptions } from './web-vitals.js';
+import {
+  startWebVitalsCapture,
+  stopWebVitalsCapture,
+  type WebVitalsCaptureOptions,
+} from './web-vitals.js';
 
 export interface LoggerOptions extends AbbacchioClientOptions, NetworkCaptureOptions {
   /** Logger name (used as namespace attribute). Defaults to 'app' */
@@ -149,7 +159,11 @@ export class Logger {
     return entry;
   }
 
-  private log(level: number, msgOrData: string | Attributes, dataOrMsg?: string | Attributes): void {
+  private log(
+    level: number,
+    msgOrData: string | Attributes,
+    dataOrMsg?: string | Attributes,
+  ): void {
     if (level < this.minLevel) return;
 
     let msg: string;
@@ -232,7 +246,7 @@ export class Logger {
   async traceWithMemory<T>(
     name: string,
     operation: () => Promise<T> | T,
-    attrs?: Record<string, string>
+    attrs?: Record<string, string>,
   ): Promise<T> {
     const startMemory = getMemoryUsageBytes();
     const span = this.startSpan(name, attrs);

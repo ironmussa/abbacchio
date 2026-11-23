@@ -1,4 +1,4 @@
-import { isNumber, isString } from "@abbacchio/otlp-core";
+import { isNumber, isString } from '@abbacchio/otlp-core';
 
 /** A logger timestamp: a Date, an ISO string or epoch milliseconds. */
 export function isTimestamp(value: unknown): value is Date | string | number {

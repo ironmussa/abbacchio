@@ -1,4 +1,9 @@
+import { X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+
+import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import { LevelBadge } from '@/components/ui/CustomBadge';
 import {
   Sidebar,
   SidebarHeader,
@@ -6,12 +11,9 @@ import {
   SidebarSection,
   SidebarSectionTitle,
 } from '@/components/ui/sidebar';
-import { Checkbox } from '@/components/ui/checkbox';
-import { Button } from '@/components/ui/button';
-import { LevelBadge } from '@/components/ui/CustomBadge';
-import { X } from 'lucide-react';
-import { TimeRangeSelect } from './TimeRangeSelect';
+
 import type { LogLevelLabel, FilterLevels, FilterNamespaces, TimeRange } from '../types';
+import { TimeRangeSelect } from './TimeRangeSelect';
 
 interface LevelCounts {
   all: number;
@@ -48,7 +50,7 @@ const LEVELS: LogLevelLabel[] = ['trace', 'debug', 'info', 'warn', 'error', 'fat
 function CountDisplay({ loaded, server }: { loaded: number; server?: number }) {
   if (server !== undefined && server > loaded) {
     return (
-      <span className="tabular-nums text-xs text-muted-foreground">
+      <span className="text-xs tabular-nums text-muted-foreground">
         {loaded.toLocaleString()}
         <span className="text-muted-foreground/60"> / {server.toLocaleString()}</span>
       </span>
@@ -56,9 +58,7 @@ function CountDisplay({ loaded, server }: { loaded: number; server?: number }) {
   }
 
   return (
-    <span className="tabular-nums text-xs text-muted-foreground">
-      {loaded.toLocaleString()}
-    </span>
+    <span className="text-xs tabular-nums text-muted-foreground">{loaded.toLocaleString()}</span>
   );
 }
 
@@ -87,10 +87,13 @@ export function LogSidebar({
     <Sidebar>
       <SidebarHeader>
         <div className="flex flex-col gap-0.5">
-          <span className="font-semibold text-sm">{t('sidebar.title')}</span>
+          <span className="text-sm font-semibold">{t('sidebar.title')}</span>
           {isPartial && (
             <span className="text-xs text-muted-foreground">
-              {t('sidebar.showing', { loaded: loadedCount.toLocaleString(), total: serverTotal.toLocaleString() })}
+              {t('sidebar.showing', {
+                loaded: loadedCount.toLocaleString(),
+                total: serverTotal.toLocaleString(),
+              })}
             </span>
           )}
         </div>
@@ -113,7 +116,7 @@ export function LogSidebar({
                 className="h-5 px-1.5 text-xs text-muted-foreground hover:text-foreground"
                 onClick={clearLevels}
               >
-                <X className="w-3 h-3 mr-1" />
+                <X className="mr-1 h-3 w-3" />
                 {t('sidebar.clear')}
               </Button>
             )}
@@ -126,13 +129,10 @@ export function LogSidebar({
             return (
               <label
                 key={level}
-                className="flex items-center justify-between w-full px-2 py-1.5 text-sm rounded-md cursor-pointer hover:bg-muted"
+                className="flex w-full cursor-pointer items-center justify-between rounded-md px-2 py-1.5 text-sm hover:bg-muted"
               >
                 <span className="flex items-center gap-2">
-                  <Checkbox
-                    checked={isChecked}
-                    onCheckedChange={() => toggleLevel(level)}
-                  />
+                  <Checkbox checked={isChecked} onCheckedChange={() => toggleLevel(level)} />
                   <LevelBadge level={level} />
                 </span>
                 <CountDisplay loaded={count} server={serverCount} />
@@ -153,7 +153,7 @@ export function LogSidebar({
                   className="h-5 px-1.5 text-xs text-muted-foreground hover:text-foreground"
                   onClick={clearNamespaces}
                 >
-                  <X className="w-3 h-3 mr-1" />
+                  <X className="mr-1 h-3 w-3" />
                   {t('sidebar.clear')}
                 </Button>
               )}
@@ -166,14 +166,14 @@ export function LogSidebar({
               return (
                 <label
                   key={namespace}
-                  className="flex items-center justify-between w-full px-2 py-1.5 text-sm rounded-md cursor-pointer hover:bg-muted"
+                  className="flex w-full cursor-pointer items-center justify-between rounded-md px-2 py-1.5 text-sm hover:bg-muted"
                 >
                   <span className="flex items-center gap-2">
                     <Checkbox
                       checked={isChecked}
                       onCheckedChange={() => toggleNamespace(namespace)}
                     />
-                    <span className="text-sm truncate">{namespace}</span>
+                    <span className="truncate text-sm">{namespace}</span>
                   </span>
                   <CountDisplay loaded={count} server={serverCount} />
                 </label>

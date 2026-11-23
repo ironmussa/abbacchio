@@ -9,6 +9,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## Monorepo Structure
 
 This package is part of a bun workspace:
+
 - `packages/dashboard` - React frontend (Vite + Tailwind) - **you are here**
 - `packages/api` - Backend server (Hono framework, Bun runtime)
 - `packages/transport` - Client libraries for loggers (Pino, Winston, Bunyan, Console)
@@ -39,16 +40,16 @@ bun test tests        # Unit tests
 
 ### Core Files
 
-| File | Purpose |
-|------|---------|
-| `src/hooks/usePolling.ts` | Initial load, SSE stream + reconnect backfill, backward pagination, metrics/traces/channels polling |
-| `src/lib/log-window.ts` | Append/dedupe/cap logic for the in-memory log window (unit-tested in `tests/`) |
-| `src/hooks/useFilterParams.ts` | Filter state synced to URL params |
-| `src/hooks/useSqlQuery.ts` | Runs ad-hoc SQL via `POST /api/sql` |
-| `src/components/LogViewer.tsx` | Main UI container |
-| `src/components/LogRow.tsx` | Individual log entry display |
-| `src/components/FilterBar.tsx` | Search and filter controls |
-| `src/components/MetricsViewer.tsx` / `TracesViewer.tsx` | Metrics and traces views |
+| File                                                    | Purpose                                                                                             |
+| ------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `src/hooks/usePolling.ts`                               | Initial load, SSE stream + reconnect backfill, backward pagination, metrics/traces/channels polling |
+| `src/lib/log-window.ts`                                 | Append/dedupe/cap logic for the in-memory log window (unit-tested in `tests/`)                      |
+| `src/hooks/useFilterParams.ts`                          | Filter state synced to URL params                                                                   |
+| `src/hooks/useSqlQuery.ts`                              | Runs ad-hoc SQL via `POST /api/sql`                                                                 |
+| `src/components/LogViewer.tsx`                          | Main UI container                                                                                   |
+| `src/components/LogRow.tsx`                             | Individual log entry display                                                                        |
+| `src/components/FilterBar.tsx`                          | Search and filter controls                                                                          |
+| `src/components/MetricsViewer.tsx` / `TracesViewer.tsx` | Metrics and traces views                                                                            |
 
 ### Data Flow
 
@@ -68,9 +69,10 @@ GET /api/logs?beforeId= (older)┘                    (virtual scrolling via @ta
 ### Path Alias
 
 TypeScript is configured with `@/*` → `src/*` for imports:
+
 ```typescript
-import { LogEntry } from '@/types';
 import { usePolling } from '@/hooks/usePolling';
+import { LogEntry } from '@/types';
 ```
 
 ## Key Technologies

@@ -4,6 +4,7 @@
  */
 
 import { isString } from '@abbacchio/otlp-core';
+
 import type { LogEntry } from './client.js';
 
 export interface NetworkCaptureOptions {
@@ -47,7 +48,13 @@ const xhrRequests = new WeakMap<XMLHttpRequest, XhrRequestInfo>();
 /** `XMLHttpRequest.open` arguments, covering both of its overloads. */
 type XhrOpenArgs =
   | [method: string, url: string | URL]
-  | [method: string, url: string | URL, async: boolean, username?: string | null, password?: string | null];
+  | [
+      method: string,
+      url: string | URL,
+      async: boolean,
+      username?: string | null,
+      password?: string | null,
+    ];
 
 /** `XMLHttpRequest.open` as one signature, so captured arguments can be forwarded as-is. */
 type XhrOpen = (this: XMLHttpRequest, ...args: XhrOpenArgs) => void;
@@ -88,8 +95,8 @@ function patchFetch() {
   if (!originalFetch || typeof window === 'undefined') return;
 
   window.fetch = async function (...args: Parameters<typeof window.fetch>) {
-    const url = isString(args[0]) ? args[0] : (args[0] instanceof URL ? args[0].href : args[0].url);
-    
+    const url = isString(args[0]) ? args[0] : args[0] instanceof URL ? args[0].href : args[0].url;
+
     if (shouldIgnore(url)) {
       return originalFetch!.apply(this, args);
     }
@@ -113,14 +120,17 @@ function patchFetch() {
       entry.network.status = response.status;
       entry.network.duration = Date.now() - startTime;
       entry.level = response.status >= 400 ? 40 : 30; // Warn on 4xx/5xx
-      
+
       if (logCallback) logCallback(entry);
 
       return response;
     } catch (err) {
       entry.level = 50; // Error
       entry.network.duration = Date.now() - startTime;
-      entry.error = err instanceof Error ? { message: err.message, name: err.name, stack: err.stack } : { message: String(err) };
+      entry.error =
+        err instanceof Error
+          ? { message: err.message, name: err.name, stack: err.stack }
+          : { message: String(err) };
 
       if (logCallback) logCallback(entry);
       throw err;
@@ -148,7 +158,10 @@ function patchXHR() {
     originalOpen.apply(this, args);
   };
 
-  window.XMLHttpRequest.prototype.send = function (this: XMLHttpRequest, ...args: Parameters<XMLHttpRequest['send']>) {
+  window.XMLHttpRequest.prototype.send = function (
+    this: XMLHttpRequest,
+    ...args: Parameters<XMLHttpRequest['send']>
+  ) {
     const reqData = xhrRequests.get(this);
 
     if (reqData) {
@@ -178,7 +191,7 @@ function patchWebSocket() {
   class AbbacchioWebSocket extends originalWebSocket {
     constructor(url: string | URL, protocols?: string | string[]) {
       super(url, protocols);
-      
+
       const wsUrl = url.toString();
 
       if (shouldIgnore(wsUrl)) return;
@@ -233,7 +246,7 @@ function patchWebSocket() {
 
 export function startNetworkCapture(
   opts: NetworkCaptureOptions,
-  onEntry: (entry: LogEntry) => void
+  onEntry: (entry: LogEntry) => void,
 ): void {
   if (typeof window === 'undefined') return;
 
@@ -244,7 +257,7 @@ export function startNetworkCapture(
   if (!originalWebSocket) originalWebSocket = window.WebSocket;
 
   stopNetworkCapture();
-  
+
   options = opts;
   logCallback = onEntry;
   isCapturing = true;

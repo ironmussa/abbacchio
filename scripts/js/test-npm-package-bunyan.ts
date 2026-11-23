@@ -12,9 +12,10 @@
  *   --channel <name>  Channel name(s), comma-separated (default: npm-test-bunyan)
  */
 
-import bunyan from 'bunyan';
 // @ts-expect-error - resolved by bun workspace
 import { bunyanStream } from '@abbacchio/transport/transports/bunyan';
+import bunyan from 'bunyan';
+
 import {
   npmTestExtras,
   parseScriptArgs,

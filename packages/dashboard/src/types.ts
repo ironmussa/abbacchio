@@ -77,7 +77,7 @@ export const TIME_RANGE_OPTIONS = {
   '3d': 3 * 24 * 60 * 60 * 1000,
   '1w': 7 * 24 * 60 * 60 * 1000,
   '2w': 14 * 24 * 60 * 60 * 1000,
-  'all': 0,
+  all: 0,
 } as const;
 
 export type TimeRange = keyof typeof TIME_RANGE_OPTIONS;

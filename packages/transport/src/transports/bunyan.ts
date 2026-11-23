@@ -1,8 +1,9 @@
-import { Writable } from "stream";
-import { isNumber, type Attributes } from "@abbacchio/otlp-core";
+import { Writable } from 'stream';
 
-import { AbbacchioClient, type AbbacchioClientOptions, type LogRecord } from "../client.js";
-import { isTimestamp, toError } from "./record.js";
+import { isNumber, type Attributes } from '@abbacchio/otlp-core';
+
+import { AbbacchioClient, type AbbacchioClientOptions, type LogRecord } from '../client.js';
+import { isTimestamp, toError } from './record.js';
 
 export interface BunyanStreamOptions extends AbbacchioClientOptions {
   /** Bunyan log level (optional) */
@@ -44,7 +45,7 @@ export class AbbacchioBunyanStream extends Writable {
   _write(
     chunk: Attributes,
     _encoding: BufferEncoding,
-    callback: (error?: Error | null) => void
+    callback: (error?: Error | null) => void,
   ): void {
     try {
       const log = this.transformLog(chunk);
@@ -69,14 +70,27 @@ export class AbbacchioBunyanStream extends Writable {
     };
   }
 
-  setServiceName(name: string): void { this.client.setServiceName(name); }
-  getServiceName(): string { return this.client.getServiceName(); }
-  enable(): void { this.client.enable(); }
-  disable(): void { this.client.disable(); }
-  isEnabled(): boolean { return this.client.isEnabled(); }
+  setServiceName(name: string): void {
+    this.client.setServiceName(name);
+  }
+  getServiceName(): string {
+    return this.client.getServiceName();
+  }
+  enable(): void {
+    this.client.enable();
+  }
+  disable(): void {
+    this.client.disable();
+  }
+  isEnabled(): boolean {
+    return this.client.isEnabled();
+  }
 
   _final(callback: (error?: Error | null) => void): void {
-    this.client.close().then(() => callback()).catch(callback);
+    this.client
+      .close()
+      .then(() => callback())
+      .catch(callback);
   }
 }
 
@@ -84,7 +98,7 @@ export class AbbacchioBunyanStream extends Writable {
 export interface BunyanStreamEntry {
   stream: AbbacchioBunyanStream;
   level?: number | string;
-  type: "raw";
+  type: 'raw';
 }
 
 export function bunyanStream(opts?: BunyanStreamOptions): BunyanStreamEntry {
@@ -93,7 +107,7 @@ export function bunyanStream(opts?: BunyanStreamOptions): BunyanStreamEntry {
   return {
     stream,
     level: opts?.level,
-    type: "raw",
+    type: 'raw',
   };
 }
 

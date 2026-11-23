@@ -213,8 +213,12 @@ export class AbbacchioClient {
       (batch) => this.post('/v1/logs', () => buildLogsPayload(batch, this.payloadContext())),
       () => void this.flush(),
     );
-    this.metrics = this.buffer((batch) => this.post('/v1/metrics', () => buildMetricsPayload(batch, this.payloadContext())));
-    this.spans = this.buffer((batch) => this.post('/v1/traces', () => buildSpansPayload(batch, this.payloadContext())));
+    this.metrics = this.buffer((batch) =>
+      this.post('/v1/metrics', () => buildMetricsPayload(batch, this.payloadContext())),
+    );
+    this.spans = this.buffer((batch) =>
+      this.post('/v1/traces', () => buildSpansPayload(batch, this.payloadContext())),
+    );
 
     // Flush on page unload
     if (typeof window !== 'undefined') {
@@ -223,7 +227,10 @@ export class AbbacchioClient {
     }
   }
 
-  private buffer<T>(send: (batch: T[]) => Promise<boolean>, onFlushDue?: () => void): SignalBuffer<T> {
+  private buffer<T>(
+    send: (batch: T[]) => Promise<boolean>,
+    onFlushDue?: () => void,
+  ): SignalBuffer<T> {
     return new SignalBuffer<T>({
       flow: this.flow,
       batchSize: () => this.batchSize,
@@ -235,11 +242,19 @@ export class AbbacchioClient {
   }
 
   /** Base URL telemetry is sent to (network capture must ignore it to avoid self-capture). */
-  getEndpoint(): string { return this.endpoint; }
+  getEndpoint(): string {
+    return this.endpoint;
+  }
 
-  enable(): void { this.enabled = true; }
-  disable(): void { this.enabled = false; }
-  isEnabled(): boolean { return this.enabled; }
+  enable(): void {
+    this.enabled = true;
+  }
+  disable(): void {
+    this.enabled = false;
+  }
+  isEnabled(): boolean {
+    return this.enabled;
+  }
 
   /** Add a log to the buffer and trigger send if needed */
   add(log: LogEntry): void {
@@ -253,11 +268,7 @@ export class AbbacchioClient {
 
   /** `force` sends even while paused by a 429 (close/unload: no later retry). */
   private async flushAll(force: boolean): Promise<void> {
-    await Promise.all([
-      this.flushLogs(force),
-      this.flushMetrics(force),
-      this.flushSpans(force),
-    ]);
+    await Promise.all([this.flushLogs(force), this.flushMetrics(force), this.flushSpans(force)]);
   }
 
   async flushLogs(force = false): Promise<void> {
@@ -322,7 +333,8 @@ export class AbbacchioClient {
       // keepalive lets the request outlive the page, but browsers reject
       // keepalive bodies over ~64KB, so larger final batches use a plain fetch.
       keepalive: (body) =>
-        this.unloading && new TextEncoder().encode(body).length < AbbacchioClient.KEEPALIVE_MAX_BYTES,
+        this.unloading &&
+        new TextEncoder().encode(body).length < AbbacchioClient.KEEPALIVE_MAX_BYTES,
     });
   }
 
@@ -330,7 +342,8 @@ export class AbbacchioClient {
   configure(options: Partial<AbbacchioClientOptions>): void {
     if (options.endpoint !== undefined) this.endpoint = options.endpoint;
 
-    if (options.url !== undefined && !options.endpoint) this.endpoint = endpointFromUrl(options.url);
+    if (options.url !== undefined && !options.endpoint)
+      this.endpoint = endpointFromUrl(options.url);
 
     if (options.serviceName !== undefined) this.serviceName = options.serviceName;
 
@@ -338,7 +351,8 @@ export class AbbacchioClient {
 
     if (options.instanceId !== undefined) this.instanceId = options.instanceId;
 
-    if (options.resourceAttributes !== undefined) this.resourceAttributes = options.resourceAttributes;
+    if (options.resourceAttributes !== undefined)
+      this.resourceAttributes = options.resourceAttributes;
 
     if (options.enabled !== undefined) this.enabled = options.enabled;
 

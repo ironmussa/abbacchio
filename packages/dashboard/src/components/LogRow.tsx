@@ -1,15 +1,13 @@
+import { Check, Copy, ShieldCheck } from 'lucide-react';
 import { useCallback, memo, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
+import { toast } from 'sonner';
+
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { highlightText } from '@/lib/highlight-text';
+
 import type { JsonObject, LogEntry } from '../types';
 import { LevelBadge, ChannelBadge } from './ui/CustomBadge';
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from '@/components/ui/tooltip';
-import { Check, Copy, ShieldCheck } from 'lucide-react';
-import { toast } from 'sonner';
-import { highlightText } from '@/lib/highlight-text';
 
 interface LogRowProps {
   log: LogEntry;
@@ -59,14 +57,20 @@ interface CopyableCellProps {
 function CopyableCell({ children, value, className = '' }: CopyableCellProps) {
   const { t } = useTranslation(['logs', 'common']);
 
-  const handleCopy = useCallback((e: React.MouseEvent) => {
-    e.stopPropagation();
-    navigator.clipboard.writeText(value).then(() => {
-      toast.success(t('logs:toast.valueCopied'));
-    }).catch(() => {
-      toast.error(t('logs:toast.copyFailed'));
-    });
-  }, [value, t]);
+  const handleCopy = useCallback(
+    (e: React.MouseEvent) => {
+      e.stopPropagation();
+      navigator.clipboard
+        .writeText(value)
+        .then(() => {
+          toast.success(t('logs:toast.valueCopied'));
+        })
+        .catch(() => {
+          toast.error(t('logs:toast.copyFailed'));
+        });
+    },
+    [value, t],
+  );
 
   return (
     <div className={`group/cell relative flex items-center ${className}`}>
@@ -76,9 +80,9 @@ function CopyableCell({ children, value, className = '' }: CopyableCellProps) {
           <TooltipTrigger asChild>
             <button
               onClick={handleCopy}
-              className="absolute right-0 top-1/2 -translate-y-1/2 opacity-0 group-hover/cell:opacity-100 p-1 hover:bg-muted rounded transition-opacity"
+              className="absolute right-0 top-1/2 -translate-y-1/2 rounded p-1 opacity-0 transition-opacity hover:bg-muted group-hover/cell:opacity-100"
             >
-              <Copy className="w-3 h-3 text-muted-foreground hover:text-foreground" />
+              <Copy className="h-3 w-3 text-muted-foreground hover:text-foreground" />
             </button>
           </TooltipTrigger>
           <TooltipContent>{t('common:actions.copy')}</TooltipContent>
@@ -108,7 +112,8 @@ function syntaxHighlightJson(jsonString: string): React.ReactNode {
   let m: RegExpExecArray | null;
 
   // Combined regex for all tokens
-  const allTokens = /("(?:\\.|[^"\\])*")(\s*:)?|(\b(?:true|false)\b)|(null)|(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)/g;
+  const allTokens =
+    /("(?:\\.|[^"\\])*")(\s*:)?|(\b(?:true|false)\b)|(null)|(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)/g;
 
   while ((m = allTokens.exec(jsonString)) !== null) {
     // Add plain text before this token
@@ -118,20 +123,40 @@ function syntaxHighlightJson(jsonString: string): React.ReactNode {
 
     if (m[1] && m[2]) {
       // Key: string followed by colon
-      parts.push(<span key={ki++} className={jsonColorClasses.key}>{m[1]}</span>);
+      parts.push(
+        <span key={ki++} className={jsonColorClasses.key}>
+          {m[1]}
+        </span>,
+      );
       parts.push(m[2]);
     } else if (m[1]) {
       // String value
-      parts.push(<span key={ki++} className={jsonColorClasses.string}>{m[1]}</span>);
+      parts.push(
+        <span key={ki++} className={jsonColorClasses.string}>
+          {m[1]}
+        </span>,
+      );
     } else if (m[3]) {
       // Boolean
-      parts.push(<span key={ki++} className={jsonColorClasses.boolean}>{m[3]}</span>);
+      parts.push(
+        <span key={ki++} className={jsonColorClasses.boolean}>
+          {m[3]}
+        </span>,
+      );
     } else if (m[4]) {
       // Null
-      parts.push(<span key={ki++} className={jsonColorClasses.null}>{m[4]}</span>);
+      parts.push(
+        <span key={ki++} className={jsonColorClasses.null}>
+          {m[4]}
+        </span>,
+      );
     } else if (m[5]) {
       // Number
-      parts.push(<span key={ki++} className={jsonColorClasses.number}>{m[5]}</span>);
+      parts.push(
+        <span key={ki++} className={jsonColorClasses.number}>
+          {m[5]}
+        </span>,
+      );
     }
 
     lastIndex = m.index + m[0].length;
@@ -153,7 +178,7 @@ function highlightData(
   dataString: string,
   query: string,
   caseSensitive = false,
-  useRegex = false
+  useRegex = false,
 ): React.ReactNode {
   // No query: apply syntax highlighting
   if (!query) {
@@ -197,7 +222,9 @@ function rowClassName(isNew: boolean, isSelected: boolean): string {
     'border-b border-border hover:bg-muted/50 transition-colors select-none',
     isNew ? 'animate-highlight' : '',
     isSelected ? 'bg-primary/10' : '',
-  ].filter(Boolean).join(' ');
+  ]
+    .filter(Boolean)
+    .join(' ');
 }
 
 /**
@@ -215,11 +242,11 @@ function SourceCell({ log }: { log: LogEntry }) {
 
   return (
     <CopyableCell value={log.instanceId || log.source || ''} className="w-full">
-      <span className="text-muted-foreground truncate flex items-center gap-1 min-w-0">
+      <span className="flex min-w-0 items-center gap-1 truncate text-muted-foreground">
         <Tooltip>
           <TooltipTrigger asChild>
             {log.sourceVerified ? (
-              <ShieldCheck className="w-3 h-3 flex-shrink-0 text-green-500" />
+              <ShieldCheck className="h-3 w-3 flex-shrink-0 text-green-500" />
             ) : (
               <span className="truncate">{label}</span>
             )}
@@ -252,25 +279,29 @@ export const LogRow = memo(function LogRow({
 
   // Memoize highlighting results to avoid regex operations on every render
   const highlightedMsg = useMemo(
-    () => searchQuery ? highlightText(log.msg, searchQuery, caseSensitive, useRegex) : log.msg,
-    [log.msg, searchQuery, caseSensitive, useRegex]
+    () => (searchQuery ? highlightText(log.msg, searchQuery, caseSensitive, useRegex) : log.msg),
+    [log.msg, searchQuery, caseSensitive, useRegex],
   );
 
   const highlightedData = useMemo(
     () => highlightData(dataString, searchQuery, caseSensitive, useRegex),
-    [dataString, searchQuery, caseSensitive, useRegex]
+    [dataString, searchQuery, caseSensitive, useRegex],
   );
 
   // Highlight namespace when regex matches
   const highlightedNamespace = useMemo(
-    () => log.namespace && searchQuery ? highlightText(log.namespace, searchQuery, caseSensitive, useRegex) : log.namespace,
-    [log.namespace, searchQuery, caseSensitive, useRegex]
+    () =>
+      log.namespace && searchQuery
+        ? highlightText(log.namespace, searchQuery, caseSensitive, useRegex)
+        : log.namespace,
+    [log.namespace, searchQuery, caseSensitive, useRegex],
   );
 
   // Check if level label matches the search (for highlighting the badge)
   const levelMatchesSearch = useMemo(
-    () => !!searchQuery && useRegex && regexMatchesNonEmpty(log.levelLabel, searchQuery, caseSensitive),
-    [searchQuery, useRegex, caseSensitive, log.levelLabel]
+    () =>
+      !!searchQuery && useRegex && regexMatchesNonEmpty(log.levelLabel, searchQuery, caseSensitive),
+    [searchQuery, useRegex, caseSensitive, log.levelLabel],
   );
 
   // Handle clicking on the row content to open drawer
@@ -281,13 +312,16 @@ export const LogRow = memo(function LogRow({
   }, [onDataClick, log]);
 
   // Handle clicking on the selection area for multi-select
-  const handleSelectionClick = useCallback((e: React.MouseEvent) => {
-    e.stopPropagation();
+  const handleSelectionClick = useCallback(
+    (e: React.MouseEvent) => {
+      e.stopPropagation();
 
-    if (onSelect) {
-      onSelect(log.id, e.shiftKey);
-    }
-  }, [onSelect, log.id]);
+      if (onSelect) {
+        onSelect(log.id, e.shiftKey);
+      }
+    },
+    [onSelect, log.id],
+  );
 
   return (
     <div className={rowClassName(isNew, isSelected)}>
@@ -295,22 +329,24 @@ export const LogRow = memo(function LogRow({
       <div className="flex items-center text-sm">
         {/* Selection area */}
         <div
-          className="w-10 flex-shrink-0 flex items-center justify-center py-1 cursor-pointer hover:bg-muted/80 border-r border-border"
+          className="flex w-10 flex-shrink-0 cursor-pointer items-center justify-center border-r border-border py-1 hover:bg-muted/80"
           onClick={handleSelectionClick}
         >
-          <div className={`w-4 h-4 rounded border ${isSelected ? 'bg-primary border-primary' : 'border-muted-foreground/50'} flex items-center justify-center transition-colors`}>
-            {isSelected && <Check className="w-3 h-3 text-primary-foreground" />}
+          <div
+            className={`h-4 w-4 rounded border ${isSelected ? 'border-primary bg-primary' : 'border-muted-foreground/50'} flex items-center justify-center transition-colors`}
+          >
+            {isSelected && <Check className="h-3 w-3 text-primary-foreground" />}
           </div>
         </div>
 
         {/* Clickable row content */}
         <div
-          className="flex-1 flex items-center gap-3 px-4 py-1 cursor-pointer"
+          className="flex flex-1 cursor-pointer items-center gap-3 px-4 py-1"
           onClick={handleRowClick}
         >
           {/* Date/Time */}
           <CopyableCell value={formattedTime} className="w-40 flex-shrink-0">
-            <span className="text-muted-foreground font-mono text-xs tabular-nums">
+            <span className="font-mono text-xs tabular-nums text-muted-foreground">
               {formattedTime}
             </span>
           </CopyableCell>
@@ -331,7 +367,7 @@ export const LogRow = memo(function LogRow({
           <div className="w-28 flex-shrink-0 font-mono text-xs">
             {log.namespace && (
               <CopyableCell value={log.namespace} className="w-full">
-                <span className="text-muted-foreground truncate block">{highlightedNamespace}</span>
+                <span className="block truncate text-muted-foreground">{highlightedNamespace}</span>
               </CopyableCell>
             )}
           </div>
@@ -342,17 +378,17 @@ export const LogRow = memo(function LogRow({
           </div>
 
           {/* Message */}
-          <div className="w-96 flex-shrink-0 text-foreground font-mono text-xs min-w-0">
+          <div className="w-96 min-w-0 flex-shrink-0 font-mono text-xs text-foreground">
             <CopyableCell value={log.msg} className="w-full">
               <span className="truncate">{highlightedMsg}</span>
             </CopyableCell>
           </div>
 
           {/* Data column */}
-          <div className="flex-1 font-mono text-xs text-muted-foreground min-w-0">
+          <div className="min-w-0 flex-1 font-mono text-xs text-muted-foreground">
             {showData && (
               <CopyableCell value={dataString} className="w-full">
-                <span className="truncate block">{highlightedData}</span>
+                <span className="block truncate">{highlightedData}</span>
               </CopyableCell>
             )}
           </div>

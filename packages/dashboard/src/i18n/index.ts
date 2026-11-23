@@ -1,19 +1,18 @@
 import i18n from 'i18next';
-import { initReactI18next } from 'react-i18next';
 import LanguageDetector from 'i18next-browser-languagedetector';
+import { initReactI18next } from 'react-i18next';
 
+import enCommands from './locales/en/commands.json';
 import enCommon from './locales/en/common.json';
+import enDialogs from './locales/en/dialogs.json';
 import enFilters from './locales/en/filters.json';
 import enLogs from './locales/en/logs.json';
-import enDialogs from './locales/en/dialogs.json';
-import enCommands from './locales/en/commands.json';
 import enOnboarding from './locales/en/onboarding.json';
-
+import esCommands from './locales/es/commands.json';
 import esCommon from './locales/es/common.json';
+import esDialogs from './locales/es/dialogs.json';
 import esFilters from './locales/es/filters.json';
 import esLogs from './locales/es/logs.json';
-import esDialogs from './locales/es/dialogs.json';
-import esCommands from './locales/es/commands.json';
 import esOnboarding from './locales/es/onboarding.json';
 
 export const defaultNS = 'common';

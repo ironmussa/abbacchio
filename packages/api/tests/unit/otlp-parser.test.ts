@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'bun:test';
+
 import { parseOtlpLogs, parseOtlpMetrics, parseOtlpTraces } from '../../src/lib/otlp-parser.js';
 import {
   createOtlpLogRequest,
@@ -30,15 +31,21 @@ describe('parseOtlpLogs', () => {
 
   it('should fall back to default channel when service.name is missing', () => {
     const request: any = {
-      resourceLogs: [{
-        resource: { attributes: [] },
-        scopeLogs: [{
-          logRecords: [{
-            severityNumber: 9,
-            body: { stringValue: 'no service name' },
-          }],
-        }],
-      }],
+      resourceLogs: [
+        {
+          resource: { attributes: [] },
+          scopeLogs: [
+            {
+              logRecords: [
+                {
+                  severityNumber: 9,
+                  body: { stringValue: 'no service name' },
+                },
+              ],
+            },
+          ],
+        },
+      ],
     };
 
     const logs = parseOtlpLogs(request, 'my-default');
@@ -48,18 +55,18 @@ describe('parseOtlpLogs', () => {
 
   it('should map OTLP severity numbers to Pino levels', () => {
     const testCases = [
-      { severity: 1, expectedPinoLevel: 10 },   // TRACE
-      { severity: 4, expectedPinoLevel: 10 },   // TRACE
-      { severity: 5, expectedPinoLevel: 20 },   // DEBUG
-      { severity: 8, expectedPinoLevel: 20 },   // DEBUG
-      { severity: 9, expectedPinoLevel: 30 },   // INFO
-      { severity: 12, expectedPinoLevel: 30 },  // INFO
-      { severity: 13, expectedPinoLevel: 40 },  // WARN
-      { severity: 16, expectedPinoLevel: 40 },  // WARN
-      { severity: 17, expectedPinoLevel: 50 },  // ERROR
-      { severity: 20, expectedPinoLevel: 50 },  // ERROR
-      { severity: 21, expectedPinoLevel: 60 },  // FATAL
-      { severity: 24, expectedPinoLevel: 60 },  // FATAL
+      { severity: 1, expectedPinoLevel: 10 }, // TRACE
+      { severity: 4, expectedPinoLevel: 10 }, // TRACE
+      { severity: 5, expectedPinoLevel: 20 }, // DEBUG
+      { severity: 8, expectedPinoLevel: 20 }, // DEBUG
+      { severity: 9, expectedPinoLevel: 30 }, // INFO
+      { severity: 12, expectedPinoLevel: 30 }, // INFO
+      { severity: 13, expectedPinoLevel: 40 }, // WARN
+      { severity: 16, expectedPinoLevel: 40 }, // WARN
+      { severity: 17, expectedPinoLevel: 50 }, // ERROR
+      { severity: 20, expectedPinoLevel: 50 }, // ERROR
+      { severity: 21, expectedPinoLevel: 60 }, // FATAL
+      { severity: 24, expectedPinoLevel: 60 }, // FATAL
     ];
 
     for (const { severity, expectedPinoLevel } of testCases) {
@@ -71,14 +78,20 @@ describe('parseOtlpLogs', () => {
 
   it('should default to level 30 (info) when severity is missing', () => {
     const request: any = {
-      resourceLogs: [{
-        resource: { attributes: [] },
-        scopeLogs: [{
-          logRecords: [{
-            body: { stringValue: 'no severity' },
-          }],
-        }],
-      }],
+      resourceLogs: [
+        {
+          resource: { attributes: [] },
+          scopeLogs: [
+            {
+              logRecords: [
+                {
+                  body: { stringValue: 'no severity' },
+                },
+              ],
+            },
+          ],
+        },
+      ],
     };
 
     const logs = parseOtlpLogs(request, 'default');
@@ -129,7 +142,7 @@ describe('parseOtlpLogs', () => {
     expect(logs).toHaveLength(5);
     expect(logs[0].msg).toBe('Batch log 1');
     expect(logs[4].msg).toBe('Batch log 5');
-    expect(logs.every(l => l.channel === 'batch-app')).toBe(true);
+    expect(logs.every((l) => l.channel === 'batch-app')).toBe(true);
   });
 
   it('should return empty array for empty resourceLogs', () => {

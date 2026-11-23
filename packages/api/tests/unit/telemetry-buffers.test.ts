@@ -1,10 +1,19 @@
 import { describe, it, expect } from 'bun:test';
-import { TraceBuffer } from '../../src/lib/trace-buffer.js';
+
 import { MetricBuffer } from '../../src/lib/metric-buffer.js';
+import { TraceBuffer } from '../../src/lib/trace-buffer.js';
 import type { MetricDataPoint, TraceSpan } from '../../src/types.js';
 
 function span(channel: string): TraceSpan {
-  return { traceId: 't', spanId: channel, name: 'op', startTimeMs: 0, endTimeMs: 1, channel, attributes: {} };
+  return {
+    traceId: 't',
+    spanId: channel,
+    name: 'op',
+    startTimeMs: 0,
+    endTimeMs: 1,
+    channel,
+    attributes: {},
+  };
 }
 
 function metric(channel: string): MetricDataPoint {

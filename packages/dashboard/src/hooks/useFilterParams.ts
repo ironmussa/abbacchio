@@ -1,7 +1,8 @@
-import { useSearchParams } from 'react-router-dom';
 import { useCallback, useMemo } from 'react';
-import type { LogLevelLabel, FilterLevels, FilterNamespaces, TimeRange } from '../types';
+import { useSearchParams } from 'react-router-dom';
+
 import { isTimeRange } from '../lib/guards';
+import type { LogLevelLabel, FilterLevels, FilterNamespaces, TimeRange } from '../types';
 
 const VALID_LEVELS: LogLevelLabel[] = ['trace', 'debug', 'info', 'warn', 'error', 'fatal'];
 
@@ -49,15 +50,11 @@ export function useFilterParams(): UseFilterParamsResult {
   const params = useMemo((): FilterParams => {
     const levelsParam = searchParams.get('levels') || '';
 
-    const levels = levelsParam
-      .split(',')
-      .filter(isValidLevel);
+    const levels = levelsParam.split(',').filter(isValidLevel);
 
     const namespacesParam = searchParams.get('namespaces') || '';
 
-    const namespaces = namespacesParam
-      .split(',')
-      .filter((n) => n.trim() !== '');
+    const namespaces = namespacesParam.split(',').filter((n) => n.trim() !== '');
 
     const timeParam = searchParams.get('time') || 'all';
     const timeRange = isTimeRange(timeParam) ? timeParam : 'all';
@@ -84,17 +81,17 @@ export function useFilterParams(): UseFilterParamsResult {
 
           return next;
         },
-        { replace: true }
+        { replace: true },
       );
     },
-    [setSearchParams]
+    [setSearchParams],
   );
 
   const setLevels = useCallback(
     (levels: FilterLevels) => {
       updateParam('levels', levels.length > 0 ? levels.join(',') : null);
     },
-    [updateParam]
+    [updateParam],
   );
 
   const toggleLevel = useCallback(
@@ -107,14 +104,14 @@ export function useFilterParams(): UseFilterParamsResult {
 
       setLevels(newLevels);
     },
-    [params.levels, setLevels]
+    [params.levels, setLevels],
   );
 
   const setNamespaces = useCallback(
     (namespaces: FilterNamespaces) => {
       updateParam('namespaces', namespaces.length > 0 ? namespaces.join(',') : null);
     },
-    [updateParam]
+    [updateParam],
   );
 
   const toggleNamespace = useCallback(
@@ -127,29 +124,29 @@ export function useFilterParams(): UseFilterParamsResult {
 
       setNamespaces(newNamespaces);
     },
-    [params.namespaces, setNamespaces]
+    [params.namespaces, setNamespaces],
   );
 
   const setTimeRange = useCallback(
     (range: TimeRange) => {
       updateParam('time', range === 'all' ? null : range);
     },
-    [updateParam]
+    [updateParam],
   );
 
   const setSearch = useCallback(
     (search: string) => updateParam('q', search || null),
-    [updateParam]
+    [updateParam],
   );
 
   const setCaseSensitive = useCallback(
     (caseSensitive: boolean) => updateParam('case', caseSensitive ? '1' : null),
-    [updateParam]
+    [updateParam],
   );
 
   const setUseRegex = useCallback(
     (useRegex: boolean) => updateParam('regex', useRegex ? '1' : null),
-    [updateParam]
+    [updateParam],
   );
 
   const setAllFilters = useCallback(
@@ -202,10 +199,10 @@ export function useFilterParams(): UseFilterParamsResult {
 
           return next;
         },
-        { replace: true }
+        { replace: true },
       );
     },
-    [setSearchParams]
+    [setSearchParams],
   );
 
   const clearFilters = useCallback(() => {
@@ -221,7 +218,7 @@ export function useFilterParams(): UseFilterParamsResult {
 
         return next;
       },
-      { replace: true }
+      { replace: true },
     );
   }, [setSearchParams]);
 

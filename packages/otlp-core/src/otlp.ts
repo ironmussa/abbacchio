@@ -92,17 +92,26 @@ interface OtlpResource {
 
 /** ExportLogsServiceRequest */
 export interface OtlpLogsPayload {
-  resourceLogs: { resource: OtlpResource; scopeLogs: { scope: { name: string }; logRecords: OtlpLogRecord[] }[] }[];
+  resourceLogs: {
+    resource: OtlpResource;
+    scopeLogs: { scope: { name: string }; logRecords: OtlpLogRecord[] }[];
+  }[];
 }
 
 /** ExportMetricsServiceRequest */
 export interface OtlpMetricsPayload {
-  resourceMetrics: { resource: OtlpResource; scopeMetrics: { scope: { name: string }; metrics: OtlpMetric[] }[] }[];
+  resourceMetrics: {
+    resource: OtlpResource;
+    scopeMetrics: { scope: { name: string }; metrics: OtlpMetric[] }[];
+  }[];
 }
 
 /** ExportTraceServiceRequest */
 export interface OtlpTracesPayload {
-  resourceSpans: { resource: OtlpResource; scopeSpans: { scope: { name: string }; spans: OtlpSpan[] }[] }[];
+  resourceSpans: {
+    resource: OtlpResource;
+    scopeSpans: { scope: { name: string }; spans: OtlpSpan[] }[];
+  }[];
 }
 
 /** Any OTLP/HTTP JSON export request. */
@@ -156,7 +165,6 @@ const PINO_TO_OTLP_SEVERITY = new Map<number, OtlpSeverity>([
   [60, { number: 21, text: 'FATAL' }],
 ]);
 
-
 /**
  * Resolve the base URL from the `endpoint` option or the deprecated full `url`
  * option, whose path is stripped.
@@ -182,9 +190,7 @@ export function buildResourceAttributes(
   serviceName: string,
   resourceAttributes: Record<string, string>,
 ): OtlpKeyValue[] {
-  const attrs: OtlpKeyValue[] = [
-    { key: 'service.name', value: { stringValue: serviceName } },
-  ];
+  const attrs: OtlpKeyValue[] = [{ key: 'service.name', value: { stringValue: serviceName } }];
 
   for (const [key, val] of Object.entries(resourceAttributes)) {
     attrs.push({ key, value: { stringValue: val } });
@@ -215,10 +221,12 @@ export function buildLogsPayload(
   });
 
   return {
-    resourceLogs: [{
-      resource: { attributes: resource },
-      scopeLogs: [{ scope: { name: scope }, logRecords }],
-    }],
+    resourceLogs: [
+      {
+        resource: { attributes: resource },
+        scopeLogs: [{ scope: { name: scope }, logRecords }],
+      },
+    ],
   };
 }
 
@@ -228,10 +236,12 @@ export function wrapMetrics(
   { resource, scope }: Pick<PayloadContext, 'resource' | 'scope'>,
 ): OtlpMetricsPayload {
   return {
-    resourceMetrics: [{
-      resource: { attributes: resource },
-      scopeMetrics: [{ scope: { name: scope }, metrics }],
-    }],
+    resourceMetrics: [
+      {
+        resource: { attributes: resource },
+        scopeMetrics: [{ scope: { name: scope }, metrics }],
+      },
+    ],
   };
 }
 
@@ -300,9 +310,11 @@ export function buildSpansPayload(
   }));
 
   return {
-    resourceSpans: [{
-      resource: { attributes: resource },
-      scopeSpans: [{ scope: { name: scope }, spans: otlpSpans }],
-    }],
+    resourceSpans: [
+      {
+        resource: { attributes: resource },
+        scopeSpans: [{ scope: { name: scope }, spans: otlpSpans }],
+      },
+    ],
   };
 }

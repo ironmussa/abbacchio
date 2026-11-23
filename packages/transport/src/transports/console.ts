@@ -4,13 +4,13 @@ import {
   bindConsole,
   isString,
   type ConsoleMethod,
-} from "@abbacchio/otlp-core";
+} from '@abbacchio/otlp-core';
 
-import { AbbacchioClient, type AbbacchioClientOptions } from "../client.js";
+import { AbbacchioClient, type AbbacchioClientOptions } from '../client.js';
 
 export interface ConsoleInterceptorOptions extends AbbacchioClientOptions {
   /** Which console methods to intercept. Defaults to all. */
-  methods?: ("log" | "info" | "warn" | "error" | "debug")[];
+  methods?: ('log' | 'info' | 'warn' | 'error' | 'debug')[];
   /** Whether to still output to original console. Defaults to true. */
   passthrough?: boolean;
 }
@@ -32,13 +32,13 @@ function formatArgs(args: unknown[]): string {
         return String(arg);
       }
     })
-    .join(" ");
+    .join(' ');
 }
 
 function createInterceptedMethod(
   method: ConsoleMethod,
   client: AbbacchioClient,
-  passthrough: boolean
+  passthrough: boolean,
 ): (...args: unknown[]) => void {
   return (...args: unknown[]) => {
     const log = {
@@ -85,11 +85,7 @@ export function interceptConsole(opts: ConsoleInterceptorOptions = {}): void {
   activeClient = new AbbacchioClient(opts);
 
   for (const method of methods) {
-    console[method] = createInterceptedMethod(
-      method,
-      activeClient,
-      passthrough
-    );
+    console[method] = createInterceptedMethod(method, activeClient, passthrough);
   }
 }
 

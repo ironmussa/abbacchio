@@ -32,24 +32,24 @@ bun run dev
 ### 3. Send logs
 
 ```typescript
-import pino from "pino";
+import pino from 'pino';
 
 const logger = pino({
   transport: {
     targets: [
-      { target: "pino-pretty" },
+      { target: 'pino-pretty' },
       {
-        target: "abbacchio/transports/pino",
+        target: 'abbacchio/transports/pino',
         options: {
-          url: "http://localhost:4000/api/logs",
-          channel: "my-app",
+          url: 'http://localhost:4000/api/logs',
+          channel: 'my-app',
         },
       },
     ],
   },
 });
 
-logger.info({ user: "john" }, "User logged in");
+logger.info({ user: 'john' }, 'User logged in');
 ```
 
 ## OpenTelemetry (OTLP) Support
@@ -73,7 +73,7 @@ const logger = pino({
       loggerName: 'my-app',
       serviceVersion: '1.0.0',
       resourceAttributes: {
-        'service.name': 'my-app',  // Used as channel in Abbacchio
+        'service.name': 'my-app', // Used as channel in Abbacchio
       },
     },
   },
@@ -96,11 +96,11 @@ node app.js
 
 ### OTLP Endpoints
 
-| Signal  | Endpoint      | Description                    |
-|---------|---------------|--------------------------------|
-| Logs    | `POST /v1/logs`    | OTLP JSON log records     |
+| Signal  | Endpoint           | Description                  |
+| ------- | ------------------ | ---------------------------- |
+| Logs    | `POST /v1/logs`    | OTLP JSON log records        |
 | Metrics | `POST /v1/metrics` | OTLP JSON metric data points |
-| Traces  | `POST /v1/traces`  | OTLP JSON trace spans      |
+| Traces  | `POST /v1/traces`  | OTLP JSON trace spans        |
 
 The `service.name` resource attribute is used as the **channel** in Abbacchio. If not present, falls back to the `X-Channel` header or `default`.
 
@@ -123,8 +123,10 @@ No code changes required.
 Abbacchio provides built-in utilities to measure execution time and memory consumption for specific operations, tracking the memory delta as OTLP Spans. This works universally across both Node.js (`process.memoryUsage`) and Chromium-based browsers (`performance.memory`).
 
 #### In Node.js (Backend)
+
 ```typescript
 import { traceWithMemory } from '@abbacchio/transport';
+
 import { telemetry } from './lib/telemetry.js'; // Your AbbacchioClient instance
 
 await traceWithMemory(telemetry, 'heavy_video_processing', async () => {
@@ -134,6 +136,7 @@ await traceWithMemory(telemetry, 'heavy_video_processing', async () => {
 ```
 
 #### In the Browser (React)
+
 ```tsx
 import { useLogger } from '@abbacchio/browser-transport/react';
 
@@ -146,7 +149,7 @@ function VideoProcessor() {
       await uploadFile(file);
     });
   };
-  
+
   return <button onClick={handleUpload}>Upload</button>;
 }
 ```
@@ -175,11 +178,13 @@ See [Comparing Versions](docs/performance-comparison.md).
 Abbacchio is optimized to handle massive amounts of logs quickly. For ephemeral environments like AI Agent Sandboxes where you don't need persistent disk storage, you can run Abbacchio entirely in-memory with strict memory bounding.
 
 Set the following environment variables:
+
 ```bash
 SQLITE_PATH=":memory:"       # Run completely in RAM (lightning fast, no disk I/O)
 SQLITE_MAX_LOGS="50000"      # Strictly bounds memory size (~50MB) via O(1) rowid pruning
 SQLITE_TTL_MS="1800000"      # Optional: Automatically prune logs older than 30 minutes
 ```
+
 This configuration guarantees your sandbox will not hit an Out-Of-Memory (OOM) error, even if an agent spams millions of logs, while keeping ingestion speed at its absolute maximum.
 
 ## Documentation

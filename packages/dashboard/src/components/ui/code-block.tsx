@@ -1,5 +1,5 @@
-import type { ReactNode } from 'react';
 import { Highlight, themes } from 'prism-react-renderer';
+import type { ReactNode } from 'react';
 
 interface CodeBlockProps {
   code: string;
@@ -11,7 +11,7 @@ export function CodeBlock({ code, language }: CodeBlockProps) {
   if (language === 'bash') {
     return (
       <pre
-        className="text-xs rounded p-3 overflow-x-auto"
+        className="overflow-x-auto rounded p-3 text-xs"
         style={{
           background: 'transparent',
           color: 'rgb(214, 222, 235)',
@@ -27,7 +27,7 @@ export function CodeBlock({ code, language }: CodeBlockProps) {
     <Highlight theme={themes.nightOwl} code={code} language={language}>
       {({ style, tokens, getLineProps, getTokenProps }) => (
         <pre
-          className="text-xs rounded p-3 overflow-x-auto"
+          className="overflow-x-auto rounded p-3 text-xs"
           style={{ ...style, margin: 0, background: 'transparent' }}
         >
           {tokens.map((line, i) => (
@@ -61,9 +61,7 @@ function highlightBash(code: string): ReactNode {
       // Add text before the match
       if (match.index > lastIndex) {
         parts.push(
-          <span key={key++}>
-            {highlightBashTokens(remaining.slice(lastIndex, match.index))}
-          </span>
+          <span key={key++}>{highlightBashTokens(remaining.slice(lastIndex, match.index))}</span>,
         );
       }
 
@@ -71,25 +69,17 @@ function highlightBash(code: string): ReactNode {
       parts.push(
         <span key={key++} style={{ color: 'rgb(173, 219, 103)' }}>
           {match[0]}
-        </span>
+        </span>,
       );
       lastIndex = match.index + match[0].length;
     }
 
     // Add remaining text
     if (lastIndex < remaining.length) {
-      parts.push(
-        <span key={key++}>
-          {highlightBashTokens(remaining.slice(lastIndex))}
-        </span>
-      );
+      parts.push(<span key={key++}>{highlightBashTokens(remaining.slice(lastIndex))}</span>);
     }
 
-    return (
-      <div key={i}>
-        {parts.length > 0 ? parts : highlightBashTokens(line)}
-      </div>
-    );
+    return <div key={i}>{parts.length > 0 ? parts : highlightBashTokens(line)}</div>;
   });
 }
 
@@ -100,17 +90,29 @@ function highlightBashTokens(text: string): ReactNode {
   return tokens.map((token, i) => {
     // Flags like -X, -H, -d
     if (/^-[a-zA-Z]/.test(token)) {
-      return <span key={i} style={{ color: 'rgb(127, 219, 202)' }}>{token}</span>;
+      return (
+        <span key={i} style={{ color: 'rgb(127, 219, 202)' }}>
+          {token}
+        </span>
+      );
     }
 
     // Commands like curl, npm
     if (/^(curl|npm|install|pnpm|yarn)$/.test(token)) {
-      return <span key={i} style={{ color: 'rgb(130, 170, 255)' }}>{token}</span>;
+      return (
+        <span key={i} style={{ color: 'rgb(130, 170, 255)' }}>
+          {token}
+        </span>
+      );
     }
 
     // URLs
     if (token.includes('http://') || token.includes('https://')) {
-      return <span key={i} style={{ color: 'rgb(255, 203, 139)' }}>{token}</span>;
+      return (
+        <span key={i} style={{ color: 'rgb(255, 203, 139)' }}>
+          {token}
+        </span>
+      );
     }
 
     return <span key={i}>{token}</span>;

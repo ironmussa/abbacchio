@@ -131,9 +131,8 @@ export class FlowControl {
     if (status === 429) {
       const retryAfterSec = Number(retryAfter);
 
-      const backoff = Number.isFinite(retryAfterSec) && retryAfterSec > 0
-        ? retryAfterSec * 1000
-        : this.backoffMs;
+      const backoff =
+        Number.isFinite(retryAfterSec) && retryAfterSec > 0 ? retryAfterSec * 1000 : this.backoffMs;
 
       this.pausedUntil = Date.now() + backoff;
       this.backoffMs = Math.min(this.backoffMs * 2, FlowControl.MAX_BACKOFF_MS);

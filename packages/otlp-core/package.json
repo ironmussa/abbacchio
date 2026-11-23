@@ -2,6 +2,22 @@
   "name": "@abbacchio/otlp-core",
   "version": "0.1.0",
   "description": "Shared OTLP encoding, flow control and HTTP export for the Abbacchio transports",
+  "keywords": [
+    "abbacchio",
+    "opentelemetry",
+    "otlp"
+  ],
+  "license": "MIT",
+  "author": "",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/mood-agency/abbacchio",
+    "directory": "packages/otlp-core"
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -12,30 +28,14 @@
       "default": "./dist/index.js"
     }
   },
-  "files": [
-    "dist",
-    "README.md"
-  ],
   "scripts": {
     "build": "tsrs",
     "dev": "tsrs --watch",
     "test": "bun test src/tests",
     "prepublishOnly": "npm run build"
   },
-  "keywords": [
-    "abbacchio",
-    "opentelemetry",
-    "otlp"
-  ],
-  "author": "",
-  "license": "MIT",
   "devDependencies": {
     "tsrs": "0.18.0-ts7.1.0-dev.20260929",
     "typescript": "^5.9.3"
-  },
-  "repository": {
-    "type": "git",
-    "url": "https://github.com/mood-agency/abbacchio",
-    "directory": "packages/otlp-core"
   }
 }

@@ -5,11 +5,13 @@ A simple HTML page to test sending logs to Abbacchio from the browser.
 ## Usage
 
 1. Start the Abbacchio API server:
+
    ```bash
    bun run dev
    ```
 
 2. Open `index.html` in your browser, or serve it:
+
    ```bash
    npx serve scripts/browser
    # Then open http://localhost:3000
@@ -34,5 +36,6 @@ A simple HTML page to test sending logs to Abbacchio from the browser.
 ## CORS Note
 
 If you're running the HTML file directly from the filesystem (`file://`), you may encounter CORS issues. Either:
+
 - Serve the file with a local server (`npx serve`)
 - Configure your Abbacchio API to allow CORS from all origins during development

@@ -14,7 +14,7 @@
  *     });
  *   </script>
  */
-(function(global) {
+(function (global) {
   'use strict';
 
   const config = {
@@ -92,7 +92,7 @@
     }
 
     if (Array.isArray(value)) {
-      return value.map(item => safeSerialize(item, seen));
+      return value.map((item) => safeSerialize(item, seen));
     }
 
     // Handle DOM elements
@@ -118,7 +118,7 @@
    * Format console arguments into a message and data
    */
   function formatArgs(args) {
-    const serialized = args.map(arg => safeSerialize(arg));
+    const serialized = args.map((arg) => safeSerialize(arg));
 
     // Build message string
     const msgParts = [];
@@ -142,7 +142,8 @@
 
     return {
       msg: msgParts.join(' '),
-      data: dataObjects.length > 0 ? (dataObjects.length === 1 ? dataObjects[0] : dataObjects) : null,
+      data:
+        dataObjects.length > 0 ? (dataObjects.length === 1 ? dataObjects[0] : dataObjects) : null,
     };
   }
 
@@ -163,11 +164,13 @@
       for (let i = 0; i < lines.length; i++) {
         const line = lines[i];
 
-        if (line.includes('abbacchio-console') ||
-            line.includes('createInterceptor') ||
-            line.includes('at console.') ||
-            line.includes('at Object.') ||
-            line.trim() === 'Error') {
+        if (
+          line.includes('abbacchio-console') ||
+          line.includes('createInterceptor') ||
+          line.includes('at console.') ||
+          line.includes('at Object.') ||
+          line.trim() === 'Error'
+        ) {
           continue;
         }
 
@@ -272,7 +275,7 @@
    * Create interceptor for a console method
    */
   function createInterceptor(method) {
-    return function(...args) {
+    return function (...args) {
       // Always call original
       originalConsole[method](...args);
 
@@ -361,5 +364,4 @@
   } else {
     global.AbbacchioConsole = AbbacchioConsole;
   }
-
 })(typeof window !== 'undefined' ? window : this);

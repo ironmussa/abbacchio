@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from 'react';
 import type { RefObject, MutableRefObject, Dispatch, SetStateAction } from 'react';
+
 import type { LogEntry } from '../types';
 
 /**
@@ -7,7 +8,7 @@ import type { LogEntry } from '../types';
  * (prevLastId is gone, e.g. trimmed, or it is still the last log)
  */
 function appendedIdsSince(allLogs: LogEntry[], prevLastId: string): Set<string> | null {
-  const prevIdx = allLogs.findIndex(l => l.id === prevLastId);
+  const prevIdx = allLogs.findIndex((l) => l.id === prevLastId);
 
   if (prevIdx === -1 || prevIdx >= allLogs.length - 1) return null;
 
@@ -38,7 +39,8 @@ export function useNewLogIds(allLogs: LogEntry[]): Set<string> {
     const prevLastId = prevAllLogsLastIdRef.current;
 
     // Only highlight if the last log changed (i.e., new logs appended at the end)
-    const newIds = prevLastId && lastId !== prevLastId ? appendedIdsSince(allLogs, prevLastId) : null;
+    const newIds =
+      prevLastId && lastId !== prevLastId ? appendedIdsSince(allLogs, prevLastId) : null;
 
     if (newIds) {
       setNewLogIds(newIds);
@@ -73,7 +75,9 @@ export function useLogViewerShortcuts({
   setLastSelectedId,
 }: LogViewerShortcutsOptions) {
   const copySelectedLogsRef = useRef(copySelectedLogs);
-  useEffect(() => { copySelectedLogsRef.current = copySelectedLogs; }, [copySelectedLogs]);
+  useEffect(() => {
+    copySelectedLogsRef.current = copySelectedLogs;
+  }, [copySelectedLogs]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -99,15 +103,20 @@ export function useLogViewerShortcuts({
     window.addEventListener('keydown', handleKeyDown);
 
     return () => window.removeEventListener('keydown', handleKeyDown);
-  // Registered once: everything it reads is a ref or a stable state setter
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    // Registered once: everything it reads is a ref or a stable state setter
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 }
 
 /**
  * How many logs were prepended: the first log ID changed and the array got longer (0 otherwise)
  */
-function prependedCount(prevFirstId: string | null, currentFirstId: string | undefined, prevLen: number, len: number): number {
+function prependedCount(
+  prevFirstId: string | null,
+  currentFirstId: string | undefined,
+  prevLen: number,
+  len: number,
+): number {
   if (!prevFirstId || !currentFirstId || prevFirstId === currentFirstId) return 0;
 
   return Math.max(len - prevLen, 0);
@@ -116,7 +125,10 @@ function prependedCount(prevFirstId: string | null, currentFirstId: string | und
 /**
  * Scroll position preservation when older logs are prepended
  */
-export function usePreserveScrollOnPrepend(scrollContainerRef: RefObject<HTMLDivElement>, logs: LogEntry[]) {
+export function usePreserveScrollOnPrepend(
+  scrollContainerRef: RefObject<HTMLDivElement>,
+  logs: LogEntry[],
+) {
   const prevFirstLogIdRef = useRef<string | null>(null);
   const prevLogLengthRef = useRef(0);
 
@@ -145,8 +157,8 @@ export function usePreserveScrollOnPrepend(scrollContainerRef: RefObject<HTMLDiv
 
     prevFirstLogIdRef.current = currentFirstId;
     prevLogLengthRef.current = logs.length;
-  // scrollContainerRef is a stable ref object, as in the original effect
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    // scrollContainerRef is a stable ref object, as in the original effect
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [logs]);
 }
 
@@ -191,7 +203,7 @@ export function useLoadOlderOnScroll(
         clearTimeout(loadOlderTimeoutRef.current);
       }
     };
-  // scrollContainerRef is a stable ref object, as in the original effect
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    // scrollContainerRef is a stable ref object, as in the original effect
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hasMoreOlderLogs, isLoadingOlder, loadOlderLogs]);
 }

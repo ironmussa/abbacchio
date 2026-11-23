@@ -25,7 +25,7 @@ export function formatLogsForClipboard(logs: LogEntry[]): string {
  * Format logs as JSON for clipboard
  */
 function formatLogsAsJson(logs: LogEntry[]): string {
-  const cleanLogs = logs.map(log => ({
+  const cleanLogs = logs.map((log) => ({
     time: new Date(log.time).toISOString(),
     level: log.levelLabel,
     namespace: log.namespace || undefined,
@@ -63,14 +63,18 @@ function escapeSqlValue(value: string): string {
 function formatLogsAsCsv(logs: LogEntry[]): string {
   const headers = ['timestamp', 'level', 'namespace', 'channel', 'message', 'data'];
 
-  const rows = logs.map(log => [
-    new Date(log.time).toISOString(),
-    log.levelLabel,
-    log.namespace || '',
-    log.channel,
-    log.msg,
-    Object.keys(log.data).length > 0 ? JSON.stringify(log.data) : '',
-  ].map(escapeCsvValue).join(','));
+  const rows = logs.map((log) =>
+    [
+      new Date(log.time).toISOString(),
+      log.levelLabel,
+      log.namespace || '',
+      log.channel,
+      log.msg,
+      Object.keys(log.data).length > 0 ? JSON.stringify(log.data) : '',
+    ]
+      .map(escapeCsvValue)
+      .join(','),
+  );
 
   return [headers.join(','), ...rows].join('\n');
 }
@@ -81,16 +85,15 @@ function formatLogsAsCsv(logs: LogEntry[]): string {
 function formatLogsAsSql(logs: LogEntry[], tableName: string = 'logs'): string {
   if (logs.length === 0) return '';
 
-  const statements = logs.map(log => {
+  const statements = logs.map((log) => {
     const timestamp = new Date(log.time).toISOString();
     const level = escapeSqlValue(log.levelLabel);
     const namespace = log.namespace ? `'${escapeSqlValue(log.namespace)}'` : 'NULL';
     const channel = escapeSqlValue(log.channel);
     const msg = escapeSqlValue(log.msg);
 
-    const data = Object.keys(log.data).length > 0
-      ? `'${escapeSqlValue(JSON.stringify(log.data))}'`
-      : 'NULL';
+    const data =
+      Object.keys(log.data).length > 0 ? `'${escapeSqlValue(JSON.stringify(log.data))}'` : 'NULL';
 
     return `INSERT INTO ${tableName} (timestamp, level, namespace, channel, message, data) VALUES ('${timestamp}', '${level}', ${namespace}, '${channel}', '${msg}', ${data});`;
   });

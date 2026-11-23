@@ -3,8 +3,24 @@
   "version": "0.2.0",
   "private": true,
   "description": "Real-time log viewer dashboard with HTTP ingestion for Pino, Winston, Bunyan, and other loggers",
+  "keywords": [
+    "bunyan",
+    "dashboard",
+    "http-polling",
+    "logging",
+    "logs",
+    "pino",
+    "real-time",
+    "transport",
+    "viewer",
+    "winston"
+  ],
+  "license": "MIT",
+  "author": "",
+  "workspaces": [
+    "packages/*"
+  ],
   "type": "module",
-  "packageManager": "bun@1.4.3",
   "scripts": {
     "dev": "concurrently -n api,dash -c blue,green \"bun run --filter @abbacchio/api dev\" \"bun run --filter @abbacchio/dashboard dev\"",
     "dev:api": "bun run --filter @abbacchio/api dev",
@@ -22,20 +38,6 @@
     "clean": "rm -rf packages/*/dist packages/*/node_modules node_modules",
     "bump": "node scripts/bump-version.js"
   },
-  "keywords": [
-    "pino",
-    "winston",
-    "bunyan",
-    "logs",
-    "logging",
-    "dashboard",
-    "real-time",
-    "http-polling",
-    "viewer",
-    "transport"
-  ],
-  "author": "",
-  "license": "MIT",
   "devDependencies": {
     "@oxlint/plugins": "1.89.0",
     "@shadcn/lint": "^0.2.3",
@@ -51,7 +53,5 @@
   "engines": {
     "node": ">=18"
   },
-  "workspaces": [
-    "packages/*"
-  ]
+  "packageManager": "bun@1.4.3"
 }

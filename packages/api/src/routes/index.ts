@@ -1,6 +1,18 @@
 import { Hono } from 'hono';
-import { getLogs, ingestLogs, clearLogs, deleteChannel, getChannels, getStats, getMetrics, getTraces, executeSql, getLogCounts, streamLogs } from './logs.handlers.js';
-import { compareRunsHandler, getVersions } from './compare.handlers.js';
+
+import {
+  getLogs,
+  ingestLogs,
+  clearLogs,
+  deleteChannel,
+  getChannels,
+  getStats,
+  getMetrics,
+  getTraces,
+  executeSql,
+  getLogCounts,
+  streamLogs,
+} from './logs.handlers.js';
 import { ingestOtlpLogs, ingestOtlpMetrics, ingestOtlpTraces } from './otlp.handlers.js';
 
 const router = new Hono();

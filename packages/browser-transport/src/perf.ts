@@ -74,7 +74,12 @@ let longTaskObserver: PerformanceObserver | null = null;
 let eventObserver: PerformanceObserver | null = null;
 let memoryIntervalId: ReturnType<typeof setInterval> | null = null;
 
-function baseEntry(options: PerfCaptureOptions, level: number, msg: string, source: string): LogEntry {
+function baseEntry(
+  options: PerfCaptureOptions,
+  level: number,
+  msg: string,
+  source: string,
+): LogEntry {
   const entry: LogEntry = {
     level,
     time: Date.now(),
@@ -129,11 +134,15 @@ export function startPerfCapture(
             }
 
             onEntry(log);
-          } catch { /* never throw */ }
+          } catch {
+            /* never throw */
+          }
         }
       });
       longTaskObserver.observe({ type: 'longtask', buffered: true });
-    } catch { /* ignore */ }
+    } catch {
+      /* ignore */
+    }
   }
 
   if (options.captureSlowEvents && supported.includes('event')) {
@@ -165,7 +174,9 @@ export function startPerfCapture(
             }
 
             onEntry(log);
-          } catch { /* never throw */ }
+          } catch {
+            /* never throw */
+          }
         }
       });
 
@@ -176,7 +187,9 @@ export function startPerfCapture(
       };
 
       eventObserver.observe(init);
-    } catch { /* ignore */ }
+    } catch {
+      /* ignore */
+    }
   }
 
   if (options.captureMemory) {
@@ -216,13 +229,21 @@ export function startPerfCapture(
 
 export function stopPerfCapture(): void {
   if (longTaskObserver) {
-    try { longTaskObserver.disconnect(); } catch { /* ignore */ }
+    try {
+      longTaskObserver.disconnect();
+    } catch {
+      /* ignore */
+    }
 
     longTaskObserver = null;
   }
 
   if (eventObserver) {
-    try { eventObserver.disconnect(); } catch { /* ignore */ }
+    try {
+      eventObserver.disconnect();
+    } catch {
+      /* ignore */
+    }
 
     eventObserver = null;
   }

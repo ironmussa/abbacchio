@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'bun:test';
+
 import { createTestApp } from '../helpers/test-app.js';
 
 describe('GET /api/logs', () => {
@@ -152,11 +153,13 @@ describe('GET /api/logs', () => {
     await app.request('/api/logs', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Channel': ch },
-      body: JSON.stringify({ logs: [
-        { level: 30, msg: 'User authentication successful' },
-        { level: 50, msg: 'Database connection failed' },
-        { level: 30, msg: 'Payment processed for order 123' },
-      ] }),
+      body: JSON.stringify({
+        logs: [
+          { level: 30, msg: 'User authentication successful' },
+          { level: 50, msg: 'Database connection failed' },
+          { level: 30, msg: 'Payment processed for order 123' },
+        ],
+      }),
     });
 
     const resp = await app.request(`/api/logs?channel=${ch}&search=authentication`);
@@ -173,10 +176,12 @@ describe('GET /api/logs', () => {
     await app.request('/api/logs', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Channel': ch },
-      body: JSON.stringify({ logs: [
-        { level: 30, msg: 'Request', userId: 'alice' },
-        { level: 30, msg: 'Request', userId: 'bob' },
-      ] }),
+      body: JSON.stringify({
+        logs: [
+          { level: 30, msg: 'Request', userId: 'alice' },
+          { level: 30, msg: 'Request', userId: 'bob' },
+        ],
+      }),
     });
 
     const resp = await app.request(`/api/logs?channel=${ch}&search=alice`);
@@ -193,11 +198,13 @@ describe('GET /api/logs', () => {
     await app.request('/api/logs', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Channel': ch },
-      body: JSON.stringify({ logs: [
-        { level: 30, msg: 'User login successful' },
-        { level: 30, msg: 'User logout completed' },
-        { level: 30, msg: 'System login attempt' },
-      ] }),
+      body: JSON.stringify({
+        logs: [
+          { level: 30, msg: 'User login successful' },
+          { level: 30, msg: 'User logout completed' },
+          { level: 30, msg: 'System login attempt' },
+        ],
+      }),
     });
 
     const resp = await app.request(`/api/logs?channel=${ch}&search=user login`);
@@ -214,11 +221,13 @@ describe('GET /api/logs', () => {
     await app.request('/api/logs', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Channel': ch },
-      body: JSON.stringify({ logs: [
-        { level: 30, msg: 'authentication started' },
-        { level: 30, msg: 'authorized access' },
-        { level: 30, msg: 'payment processed' },
-      ] }),
+      body: JSON.stringify({
+        logs: [
+          { level: 30, msg: 'authentication started' },
+          { level: 30, msg: 'authorized access' },
+          { level: 30, msg: 'payment processed' },
+        ],
+      }),
     });
 
     const resp = await app.request(`/api/logs?channel=${ch}&search=auth`);

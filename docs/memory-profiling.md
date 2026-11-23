@@ -17,9 +17,9 @@ npm install @abbacchio/browser-transport
 Install the profiler once during application startup:
 
 ```typescript
-import { installMemoryProfiler } from '@abbacchio/browser-transport'
+import { installMemoryProfiler } from '@abbacchio/browser-transport';
 
-const memoryProfiler = installMemoryProfiler()
+const memoryProfiler = installMemoryProfiler();
 ```
 
 Installation exposes `globalThis.__abbacchioMemory` for use from browser
@@ -28,11 +28,9 @@ profiler only in development builds:
 
 ```typescript
 if (import.meta.env.DEV) {
-  void import('@abbacchio/browser-transport').then(
-    ({ installMemoryProfiler }) => {
-      installMemoryProfiler({ hot: import.meta.hot })
-    },
-  )
+  void import('@abbacchio/browser-transport').then(({ installMemoryProfiler }) => {
+    installMemoryProfiler({ hot: import.meta.hot });
+  });
 }
 ```
 
@@ -52,23 +50,23 @@ __abbacchioMemory.start({
   intervalMs: 30_000,
   maxSamples: 1_440,
   label: 'baseline-idle',
-})
+});
 
 // Before and after a repeatable workflow:
-__abbacchioMemory.mark('open-and-close-editor:start')
+__abbacchioMemory.mark('open-and-close-editor:start');
 // Perform the workflow several times.
-__abbacchioMemory.mark('open-and-close-editor:end')
+__abbacchioMemory.mark('open-and-close-editor:end');
 
 // Add an immediate sample at any point.
-__abbacchioMemory.sample('after-recovery')
+__abbacchioMemory.sample('after-recovery');
 
 // Inspect the current session.
-__abbacchioMemory.status()
-__abbacchioMemory.getSamples()
+__abbacchioMemory.status();
+__abbacchioMemory.getSamples();
 
 // Stop sampling and export one JSON object per line.
-__abbacchioMemory.stop()
-__abbacchioMemory.download()
+__abbacchioMemory.stop();
+__abbacchioMemory.download();
 ```
 
 `start()` records an initial sample immediately. Starting again stops the
@@ -76,7 +74,7 @@ existing timer and clears prior samples by default. Use `reset: false` to keep
 the retained samples:
 
 ```javascript
-__abbacchioMemory.start({ reset: false, label: 'second-phase' })
+__abbacchioMemory.start({ reset: false, label: 'second-phase' });
 ```
 
 The sampling interval is clamped to a minimum of one second. Buffer capacity is
@@ -102,7 +100,7 @@ installMemoryProfiler({
     subscriptions: diagnostics.activeSubscriptions,
     framesReceived: diagnostics.framesReceived,
   }),
-})
+});
 ```
 
 Selector counts are stored in `sample.dom`. Values returned by `collectValues`
@@ -141,18 +139,18 @@ Each JSONL line has this shape:
 }
 ```
 
-| Field | Meaning |
-| --- | --- |
-| `sessionId` | Identifier shared by every sample of one run; the grouping key for persisted runs |
-| `sequence` | Monotonically increasing sample number for the retained session |
-| `elapsedMs` | Time since the session began |
-| `kind` | `sample` for measurements or `mark` for named checkpoints |
-| `label` | Optional phase or checkpoint name |
-| `heap.usedBytes` | Currently used JavaScript heap, when the browser exposes it |
-| `heap.totalBytes` | JavaScript heap currently allocated by the runtime |
-| `heap.limitBytes` | Approximate JavaScript heap limit |
-| `dom` | Built-in element, canvas, and image counts plus configured selectors |
-| `values` | Application-specific values returned by `collectValues` |
+| Field             | Meaning                                                                           |
+| ----------------- | --------------------------------------------------------------------------------- |
+| `sessionId`       | Identifier shared by every sample of one run; the grouping key for persisted runs |
+| `sequence`        | Monotonically increasing sample number for the retained session                   |
+| `elapsedMs`       | Time since the session began                                                      |
+| `kind`            | `sample` for measurements or `mark` for named checkpoints                         |
+| `label`           | Optional phase or checkpoint name                                                 |
+| `heap.usedBytes`  | Currently used JavaScript heap, when the browser exposes it                       |
+| `heap.totalBytes` | JavaScript heap currently allocated by the runtime                                |
+| `heap.limitBytes` | Approximate JavaScript heap limit                                                 |
+| `dom`             | Built-in element, canvas, and image counts plus configured selectors              |
+| `values`          | Application-specific values returned by `collectValues`                           |
 
 `performance.memory`, which supplies the heap fields, is primarily available in
 Chromium-based browsers. Unsupported browsers record `null` for those fields;
@@ -192,12 +190,12 @@ import {
   createClient,
   installMemoryProfiler,
   toMemoryProfilerMetrics,
-} from '@abbacchio/browser-transport'
+} from '@abbacchio/browser-transport';
 
 const client = createClient({
   endpoint: 'http://localhost:4000',
   serviceName: 'checkout-web',
-})
+});
 
 installMemoryProfiler({
   onSample: (sample) => {
@@ -207,10 +205,10 @@ installMemoryProfiler({
         value: point.value,
         type: 'gauge',
         attributes: point.attributes,
-      })
+      });
     }
   },
-})
+});
 ```
 
 The client batches points and flushes on `beforeunload` and `pagehide`, so a
@@ -222,10 +220,10 @@ sampling and never discards the local history.
 `toMemoryProfilerMetrics` flattens one sample into gauge points named
 `<prefix>.<path>`, lowercasing and snake-casing each key:
 
-| Sample field | Metric name |
-| --- | --- |
-| `heap.usedBytes` | `<prefix>.heap.used_bytes` |
-| `dom.editors` | `<prefix>.dom.editors` |
+| Sample field                                | Metric name                                     |
+| ------------------------------------------- | ----------------------------------------------- |
+| `heap.usedBytes`                            | `<prefix>.heap.used_bytes`                      |
+| `dom.editors`                               | `<prefix>.dom.editors`                          |
 | `values.browserPanel.totals.framesReceived` | `<prefix>.browser_panel.totals.frames_received` |
 
 Conversion rules:
@@ -306,11 +304,11 @@ The default filename is
 when needed:
 
 ```typescript
-installMemoryProfiler({ filenamePrefix: 'checkout-memory' })
+installMemoryProfiler({ filenamePrefix: 'checkout-memory' });
 ```
 
 ```javascript
-__abbacchioMemory.download('checkout-baseline.jsonl')
+__abbacchioMemory.download('checkout-baseline.jsonl');
 ```
 
 Because each line is a complete JSON object, tools such as `jq` can select a
@@ -324,17 +322,17 @@ jq -c \
 
 ## API summary
 
-| Method | Purpose |
-| --- | --- |
-| `start(options?)` | Start periodic sampling and return status |
-| `stop()` | Stop periodic sampling without clearing retained samples |
-| `sample(label?)` | Record and return an immediate measurement |
-| `mark(label)` | Record a named checkpoint |
-| `status()` | Return the run's `sessionId` plus timer and buffer status |
-| `getSamples()` | Return defensive copies of retained samples |
-| `clear()` | Clear retained samples and reset sequence numbers |
-| `download(filename?)` | Download retained samples as JSONL |
-| `dispose()` | Stop, clear, and remove the installed global API |
+| Method                | Purpose                                                   |
+| --------------------- | --------------------------------------------------------- |
+| `start(options?)`     | Start periodic sampling and return status                 |
+| `stop()`              | Stop periodic sampling without clearing retained samples  |
+| `sample(label?)`      | Record and return an immediate measurement                |
+| `mark(label)`         | Record a named checkpoint                                 |
+| `status()`            | Return the run's `sessionId` plus timer and buffer status |
+| `getSamples()`        | Return defensive copies of retained samples               |
+| `clear()`             | Clear retained samples and reset sequence numbers         |
+| `download(filename?)` | Download retained samples as JSONL                        |
+| `dispose()`           | Stop, clear, and remove the installed global API          |
 
 The global name and installation message can also be customized:
 
@@ -343,5 +341,5 @@ installMemoryProfiler({
   globalName: '__checkoutMemory',
   filenamePrefix: 'checkout-memory',
   readyMessage: '[checkout] Memory profiler ready',
-})
+});
 ```

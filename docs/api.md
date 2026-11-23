@@ -126,10 +126,10 @@ Execute SQL queries against stored logs.
 
 Abbacchio normalizes logs from different libraries:
 
-| Field                  | Type   | Description                               |
-| ---------------------- | ------ | ----------------------------------------- |
-| `level`                | number | Log level (10=trace, 20=debug, 30=info, 40=warn, 50=error, 60=fatal) |
-| `time`                 | number | Unix timestamp in ms (default: now)       |
-| `msg` or `message`     | string | Log message                               |
-| `namespace` or `name`  | string | Logger namespace (optional)               |
-| `...`                  | any    | Additional fields shown in expandable JSON|
+| Field                 | Type   | Description                                                          |
+| --------------------- | ------ | -------------------------------------------------------------------- |
+| `level`               | number | Log level (10=trace, 20=debug, 30=info, 40=warn, 50=error, 60=fatal) |
+| `time`                | number | Unix timestamp in ms (default: now)                                  |
+| `msg` or `message`    | string | Log message                                                          |
+| `namespace` or `name` | string | Logger namespace (optional)                                          |
+| `...`                 | any    | Additional fields shown in expandable JSON                           |

@@ -193,6 +193,7 @@ The database uses WAL (Write-Ahead Logging) mode, allowing the MCP server to rea
 ### "Database not found"
 
 The MCP server returns this when `~/.abbacchio/logs.db` (or `SQLITE_PATH`) doesn't exist. Ensure:
+
 1. The API has started at least once (it creates the file)
 2. The API and the MCP server use the same `SQLITE_PATH`, if you set one
 

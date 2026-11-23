@@ -40,8 +40,15 @@ describe('payload builders', () => {
 
     const [error, info] = payload.resourceLogs[0].scopeLogs[0].logRecords;
 
-    expect(payload.resourceLogs[0].resource.attributes.map((a) => a.key)).toEqual(['service.name', 'env']);
-    expect(error).toMatchObject({ severityNumber: 17, severityText: 'ERROR', timeUnixNano: '1000000' });
+    expect(payload.resourceLogs[0].resource.attributes.map((a) => a.key)).toEqual([
+      'service.name',
+      'env',
+    ]);
+    expect(error).toMatchObject({
+      severityNumber: 17,
+      severityText: 'ERROR',
+      timeUnixNano: '1000000',
+    });
     expect(error.attributes).toEqual([{ key: 'user', value: { stringValue: 'ana' } }]);
     expect(info).toMatchObject({ severityNumber: 9, body: { stringValue: 'plain' } });
   });

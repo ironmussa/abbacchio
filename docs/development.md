@@ -57,12 +57,12 @@ bun scripts/js/insert-test-logs-pino.ts [options]
 
 **Options:**
 
-| Option    | Short | Default | Description                  |
-| --------- | ----- | ------- | ---------------------------- |
-| `--count` | `-c`  | `5`     | Number of logs per channel   |
-| `--delay` | `-d`  | `100`   | Delay between logs in ms     |
-| `--name`  | `-n`  | random  | Log name/namespace           |
-| `--channel` | `-C` | 8 built-in | Channel name(s), comma-separated |
+| Option      | Short | Default    | Description                      |
+| ----------- | ----- | ---------- | -------------------------------- |
+| `--count`   | `-c`  | `5`        | Number of logs per channel       |
+| `--delay`   | `-d`  | `100`      | Delay between logs in ms         |
+| `--name`    | `-n`  | random     | Log name/namespace               |
+| `--channel` | `-C`  | 8 built-in | Channel name(s), comma-separated |
 
 **Examples:**
 
@@ -106,13 +106,13 @@ git push origin master --tags
 
 The tag triggers GitHub Actions workflows that automatically publish:
 
-| Package | Registry | Install |
-|---------|----------|---------|
-| `@abbacchio/otlp-core` | npm | Installed with the transports (published first) |
-| `@abbacchio/transport` | npm | `npm install @abbacchio/transport` |
-| `@abbacchio/browser-transport` | npm | `npm install @abbacchio/browser-transport` |
-| `abbacchio-transport` | PyPI | `pip install abbacchio-transport` |
-| Desktop app | GitHub Releases | Download from releases page |
+| Package                        | Registry        | Install                                         |
+| ------------------------------ | --------------- | ----------------------------------------------- |
+| `@abbacchio/otlp-core`         | npm             | Installed with the transports (published first) |
+| `@abbacchio/transport`         | npm             | `npm install @abbacchio/transport`              |
+| `@abbacchio/browser-transport` | npm             | `npm install @abbacchio/browser-transport`      |
+| `abbacchio-transport`          | PyPI            | `pip install abbacchio-transport`               |
+| Desktop app                    | GitHub Releases | Download from releases page                     |
 
 ### Prerequisites for publishing
 

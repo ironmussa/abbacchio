@@ -1,7 +1,8 @@
-import { useTranslation } from 'react-i18next';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { CodeBlock } from '@/components/ui/code-block';
 import { FileText, Loader2, SearchX } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
+
+import { CodeBlock } from '@/components/ui/code-block';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
 /**
  * Getting-started snippets shown when a channel has no logs yet
@@ -10,22 +11,28 @@ function GettingStarted({ activeChannel }: { activeChannel: string | null }) {
   const { t: tLogs } = useTranslation('logs');
 
   return (
-    <div className="text-center w-[625px] px-6 py-8">
-      <FileText className="w-16 h-16 mb-4 opacity-50 mx-auto" />
+    <div className="w-[625px] px-6 py-8 text-center">
+      <FileText className="mx-auto mb-4 h-16 w-16 opacity-50" />
       <p className="text-lg font-medium">{tLogs('empty.noLogs.title')}</p>
-      <p className="text-sm mt-1 mb-6">{tLogs('empty.noLogs.description')}</p>
+      <p className="mb-6 mt-1 text-sm">{tLogs('empty.noLogs.description')}</p>
 
       <Tabs defaultValue="otlp" className="text-left">
         <TabsList className="w-full">
-          <TabsTrigger value="otlp" className="flex-1">OTLP (Pino)</TabsTrigger>
-          <TabsTrigger value="http" className="flex-1">HTTP</TabsTrigger>
+          <TabsTrigger value="otlp" className="flex-1">
+            OTLP (Pino)
+          </TabsTrigger>
+          <TabsTrigger value="http" className="flex-1">
+            HTTP
+          </TabsTrigger>
         </TabsList>
         <TabsContent value="otlp" className="mt-2">
-          <div className="bg-muted/50 rounded-lg p-4 mb-3">
-            <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">{tLogs('install')}</p>
+          <div className="mb-3 rounded-lg bg-muted/50 p-4">
+            <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              {tLogs('install')}
+            </p>
             <CodeBlock code="npm install pino pino-opentelemetry-transport" language="bash" />
           </div>
-          <div className="bg-muted/50 rounded-lg p-4">
+          <div className="rounded-lg bg-muted/50 p-4">
             <CodeBlock
               language="javascript"
               code={`import pino from "pino";
@@ -51,8 +58,10 @@ logger.info("Hello from Pino OTLP!");`}
           </div>
         </TabsContent>
         <TabsContent value="http" className="mt-2">
-          <p className="text-sm text-muted-foreground mb-3">{tLogs('empty.welcome.httpDescription')}</p>
-          <div className="bg-muted/50 rounded-lg p-4">
+          <p className="mb-3 text-sm text-muted-foreground">
+            {tLogs('empty.welcome.httpDescription')}
+          </p>
+          <div className="rounded-lg bg-muted/50 p-4">
             <CodeBlock
               language="bash"
               code={`curl -X POST ${window.location.origin}/api/logs \\
@@ -76,21 +85,25 @@ interface LogsEmptyStateProps {
 /**
  * Shown in place of the log table: loading spinner, "no matches", or getting started
  */
-export function LogsEmptyState({ isLoading, hasActiveFilters, activeChannel }: LogsEmptyStateProps) {
+export function LogsEmptyState({
+  isLoading,
+  hasActiveFilters,
+  activeChannel,
+}: LogsEmptyStateProps) {
   const { t: tLogs } = useTranslation('logs');
 
   return (
-    <div className="flex flex-col items-center justify-center flex-1 text-muted-foreground">
+    <div className="flex flex-1 flex-col items-center justify-center text-muted-foreground">
       {isLoading ? (
         <>
-          <Loader2 className="w-16 h-16 mb-4 opacity-50 animate-spin" />
+          <Loader2 className="mb-4 h-16 w-16 animate-spin opacity-50" />
           <p className="text-lg">{tLogs('empty.loading')}</p>
         </>
       ) : hasActiveFilters ? (
         <>
-          <SearchX className="w-16 h-16 mb-4 opacity-50" />
+          <SearchX className="mb-4 h-16 w-16 opacity-50" />
           <p className="text-lg font-medium">{tLogs('empty.noMatches.title')}</p>
-          <p className="text-sm mt-1">{tLogs('empty.noMatches.description')}</p>
+          <p className="mt-1 text-sm">{tLogs('empty.noMatches.description')}</p>
         </>
       ) : (
         <GettingStarted activeChannel={activeChannel} />
