@@ -34,9 +34,12 @@
     "build:desktop": "bun run --filter @abbacchio/desktop build",
     "start": "bun run --filter @abbacchio/api start",
     "test": "bun run --filter '*' test",
-    "lint": "oxlint",
+    "lint": "bun lint --no-script",
+    "lint:fix": "bun lint --no-script --fix",
+    "format": "bun fmt --no-script",
+    "format:check": "bun fmt --no-script --check",
     "clean": "rm -rf packages/*/dist packages/*/node_modules node_modules",
-    "bump": "node scripts/bump-version.js"
+    "bump": "bun scripts/bump-version.js"
   },
   "devDependencies": {
     "@oxlint/plugins": "1.89.0",
@@ -45,7 +48,6 @@
     "bunyan": "^1.8.15",
     "concurrently": "^9.2.1",
     "fallow": "^3.34.1",
-    "oxlint": "1.89.0",
     "pino": "^10.3.1",
     "typescript": "^5.9.3",
     "winston": "^3.19.0"

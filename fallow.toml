@@ -25,6 +25,8 @@ ignoreDependencies = [
   "@abbacchio/transport",
   # Used by the vendored anti-slop plugin, which is ignored above.
   "@oxlint/plugins",
+  # Lint plugin that .oxlintrc.json loads by name for `bun lint`, never imported.
+  "@shadcn/lint",
   # Root devDependencies for the scripts/js smoke tests. fallow treats those
   # scripts as production entry points, so it reports the loggers as
   # devDependencies used in production; the private root is never deployed.
