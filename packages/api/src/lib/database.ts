@@ -132,6 +132,37 @@ interface CountRow {
   count: number;
 }
 
+/** A group of `logs` rows sharing channel, level and namespace. */
+interface LogTallyRow extends CountRow {
+  channel: string;
+  level_label: string;
+  ns: string;
+}
+
+/** How many logs of one channel have each level and each namespace. */
+interface ChannelTally {
+  levels: Map<string, number>;
+  namespaces: Map<string, number>;
+}
+
+/** The namespace key of a log that has none. */
+const NO_NAMESPACE = '(none)';
+
+const TALLY_COLUMNS = `channel, level_label, COALESCE(namespace, '${NO_NAMESPACE}') as ns, COUNT(*) as count`;
+
+function bump(map: Map<string, number>, key: string, delta: number): void {
+  const next = (map.get(key) ?? 0) + delta;
+
+  if (next > 0) map.set(key, next);
+  else map.delete(key);
+}
+
+function addInto(target: Record<string, number>, source: Map<string, number>): void {
+  for (const [key, count] of source) {
+    target[key] = (target[key] ?? 0) + count;
+  }
+}
+
 function buildFtsQuery(input: string): string {
   const trimmed = input.trim();
 
@@ -227,6 +258,11 @@ export class LogDatabase {
   private insertMetricStmt!: ReturnType<Database['prepare']>;
   private insertSpanStmt!: ReturnType<Database['prepare']>;
 
+  // Level and namespace counts of the `logs` table per channel. Counting them
+  // with GROUP BY scans the whole table on the event loop, so they are loaded
+  // once and then moved with every insert and delete.
+  private logTallies = new Map<string, ChannelTally>();
+
   // Pruning state
   private pruneTimer: ReturnType<typeof setInterval>;
 
@@ -299,6 +335,7 @@ export class LogDatabase {
 
     this.createTables();
     this.prepareStatements();
+    this.loadLogTallies();
 
     // Background pruning
     this.pruneTimer = setInterval(() => this.pruneIfNeeded(), 30_000);
@@ -455,6 +492,50 @@ export class LogDatabase {
     `);
   }
 
+  // ──────── LOG TALLIES ────────
+
+  private tally(row: LogTallyRow, sign: 1 | -1): void {
+    let channel = this.logTallies.get(row.channel);
+
+    if (!channel) {
+      channel = { levels: new Map(), namespaces: new Map() };
+      this.logTallies.set(row.channel, channel);
+    }
+
+    bump(channel.levels, row.level_label, sign * row.count);
+    bump(channel.namespaces, row.ns, sign * row.count);
+
+    if (channel.levels.size === 0) this.logTallies.delete(row.channel);
+  }
+
+  private loadLogTallies(): void {
+    this.logTallies.clear();
+
+    const rows = this.db
+      .prepare<LogTallyRow, []>(`SELECT ${TALLY_COLUMNS} FROM logs GROUP BY 1, 2, 3`)
+      .all();
+
+    for (const row of rows) this.tally(row, 1);
+  }
+
+  /**
+   * Delete the logs matching `where` and take them out of the tallies. The rows
+   * are counted first, which reads only the ones about to go.
+   */
+  private deleteLogsWhere(where: string, param: number): void {
+    const doomed = this.db
+      .prepare<LogTallyRow, number>(
+        `SELECT ${TALLY_COLUMNS} FROM logs WHERE ${where} GROUP BY 1, 2, 3`,
+      )
+      .all(param);
+
+    if (doomed.length === 0) return;
+
+    this.db.prepare(`DELETE FROM logs WHERE ${where}`).run(param);
+
+    for (const row of doomed) this.tally(row, -1);
+  }
+
   // ──────── LOGS ────────
 
   insert(entry: LogEntry): void {
@@ -495,9 +576,12 @@ export class LogDatabase {
     this.metricQueue = [];
     this.spanQueue = [];
 
+    // INSERT OR IGNORE skips a duplicate id, so only the rows written are tallied.
+    const written: LogEntry[] = [];
+
     const runTransaction = this.db.transaction(() => {
       for (const entry of logs) {
-        this.insertLogStmt.run({
+        const { changes } = this.insertLogStmt.run({
           $id: entry.id,
           $level: entry.level,
           $levelLabel: entry.levelLabel,
@@ -512,6 +596,8 @@ export class LogDatabase {
           $instanceId: entry.instanceId || null,
           $sourceVerified: entry.sourceVerified ? 1 : 0,
         });
+
+        if (changes > 0) written.push(entry);
       }
 
       for (const m of metrics) {
@@ -548,6 +634,18 @@ export class LogDatabase {
     });
 
     runTransaction();
+
+    for (const entry of written) {
+      this.tally(
+        {
+          channel: entry.channel,
+          level_label: entry.levelLabel,
+          ns: entry.namespace || NO_NAMESPACE,
+          count: 1,
+        },
+        1,
+      );
+    }
   }
 
   // ──────── QUERIES ────────
@@ -896,34 +994,17 @@ export class LogDatabase {
   }
 
   getCounts(channel?: string): LogCounts {
-    const where = channel ? 'WHERE channel = $channel' : '';
-    const params: SqlParams = channel ? { $channel: channel } : {};
-
-    const levelRows = this.db
-      .prepare<CountRow & { level_label: string }, SqlParams>(
-        `SELECT level_label, COUNT(*) as count FROM logs ${where} GROUP BY level_label`,
-      )
-      .all(params);
-
-    const nsRows = this.db
-      .prepare<CountRow & { ns: string }, SqlParams>(
-        `SELECT COALESCE(namespace, '(none)') as ns, COUNT(*) as count FROM logs ${where} GROUP BY ns`,
-      )
-      .all(params);
-
     const levels: Record<string, number> = {};
-    let total = 0;
-
-    for (const row of levelRows) {
-      levels[row.level_label] = row.count;
-      total += row.count;
-    }
-
     const namespaces: Record<string, number> = {};
+    const tallies = channel ? [this.logTallies.get(channel)] : [...this.logTallies.values()];
 
-    for (const row of nsRows) {
-      namespaces[row.ns] = row.count;
+    for (const tally of tallies) {
+      if (!tally) continue;
+      addInto(levels, tally.levels);
+      addInto(namespaces, tally.namespaces);
     }
+
+    const total = Object.values(levels).reduce((sum, count) => sum + count, 0);
 
     return { levels, namespaces, total };
   }
@@ -1028,11 +1109,7 @@ export class LogDatabase {
   // ──────── COMMON ────────
 
   getChannels(): string[] {
-    const rows = this.db
-      .prepare<{ channel: string }, []>('SELECT DISTINCT channel FROM logs ORDER BY channel')
-      .all();
-
-    return rows.map((r) => r.channel);
+    return [...this.logTallies.keys()].sort();
   }
 
   clear(channel?: string): void {
@@ -1040,10 +1117,12 @@ export class LogDatabase {
       this.db.prepare('DELETE FROM logs WHERE channel = ?').run(channel);
       this.db.prepare('DELETE FROM metrics WHERE channel = ?').run(channel);
       this.db.prepare('DELETE FROM traces WHERE channel = ?').run(channel);
+      this.logTallies.delete(channel);
     } else {
       this.db.run('DELETE FROM logs');
       this.db.run('DELETE FROM metrics');
       this.db.run('DELETE FROM traces');
+      this.logTallies.clear();
     }
   }
 
@@ -1055,6 +1134,7 @@ export class LogDatabase {
     });
 
     runTransaction();
+    this.logTallies.delete(channel);
   }
 
   private pruneIfNeeded(): void {
@@ -1062,7 +1142,7 @@ export class LogDatabase {
     if (this.config.ttlMs > 0) {
       const cutoff = Date.now() - this.config.ttlMs;
 
-      this.db.prepare('DELETE FROM logs WHERE time < ?').run(cutoff);
+      this.deleteLogsWhere('time < ?', cutoff);
       // metrics use unix nano
       this.db.prepare('DELETE FROM metrics WHERE time_unix_nano < ?').run(cutoff * 1_000_000);
       this.db.prepare('DELETE FROM traces WHERE start_time_ms < ?').run(cutoff);
@@ -1079,7 +1159,7 @@ export class LogDatabase {
         .get(this.config.maxLogs);
 
       if (logLimitResult && logLimitResult.rowid) {
-        this.db.prepare('DELETE FROM logs WHERE rowid <= ?').run(logLimitResult.rowid);
+        this.deleteLogsWhere('rowid <= ?', logLimitResult.rowid);
       }
 
       // Do the same for metrics and traces (assuming maxLogs applies roughly to them too)
