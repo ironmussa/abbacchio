@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from 'bun:test';
 
 import type { LogEntry } from '../client.js';
 import { startNetworkCapture, stopNetworkCapture, resetForTesting } from '../network.js';

@@ -23,9 +23,10 @@ jobs:
         with:
           node-version: 20
 
+      # bun lint and bun fmt first shipped in the 1.4.6 canary
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version-file: package.json
+          bun-version: canary
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
@@ -37,6 +38,9 @@ jobs:
       - name: Lint
         run: bun run lint
 
+      - name: Format check
+        run: bun run format:check
+
   # ============================================
   # Tests (the transports test otlp-core from source, so no build first)
   # ============================================
@@ -45,9 +49,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # bun lint and bun fmt first shipped in the 1.4.6 canary
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version-file: package.json
+          bun-version: canary
 
       - name: Install dependencies
         run: bun install --frozen-lockfile

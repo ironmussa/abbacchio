@@ -1,13 +1,13 @@
-#!/usr/bin/env node
+#!/usr/bin/env bun
 
 /**
  * Version bumping utility for the Abbacchio monorepo.
  *
  * Usage:
- *   node scripts/bump-version.js patch     # 0.1.3 → 0.1.4
- *   node scripts/bump-version.js minor     # 0.1.3 → 0.2.0
- *   node scripts/bump-version.js major     # 0.1.3 → 1.0.0
- *   node scripts/bump-version.js 0.2.0     # Set specific version
+ *   bun scripts/bump-version.js patch     # 0.1.3 → 0.1.4
+ *   bun scripts/bump-version.js minor     # 0.1.3 → 0.2.0
+ *   bun scripts/bump-version.js major     # 0.1.3 → 1.0.0
+ *   bun scripts/bump-version.js 0.2.0     # Set specific version
  */
 
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -97,7 +97,7 @@ function main() {
 Abbacchio Version Bump Utility
 
 Usage:
-  node scripts/bump-version.js <type|version>
+  bun scripts/bump-version.js <type|version>
 
 Arguments:
   patch     Bump patch version (0.1.3 → 0.1.4)
@@ -106,8 +106,8 @@ Arguments:
   <x.y.z>   Set specific version
 
 Examples:
-  node scripts/bump-version.js patch
-  node scripts/bump-version.js 0.2.0
+  bun scripts/bump-version.js patch
+  bun scripts/bump-version.js 0.2.0
 `);
     process.exit(0);
   }

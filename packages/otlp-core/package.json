@@ -32,7 +32,7 @@
     "build": "tsrs",
     "dev": "tsrs --watch",
     "test": "bun test src/tests",
-    "prepublishOnly": "npm run build"
+    "prepublishOnly": "bun run build"
   },
   "devDependencies": {
     "tsrs": "0.18.0-ts7.1.0-dev.20260929",

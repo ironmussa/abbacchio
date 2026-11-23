@@ -85,7 +85,11 @@ bun run test             # Run all tests
 - TypeScript throughout (except Python package)
 - ESM modules (`"type": "module"`)
 - Bun runtime for the API and the MCP server; the published transports target Node.js 18+
-- Lint with oxlint (`bun run lint`), including the vendored anti-slop rules in `tools/oxlint/anti-slop`; fallow gates commits and PRs (see AGENTS.md)
+- Bun 1.4.6 (canary, `bun upgrade --canary`) or newer runs the whole toolchain: `bun test`, `bun lint` and `bun fmt`
+- Test with `bun run test` (every package uses `bun:test`; the browser transport gets its DOM from the happy-dom preload in `src/__tests__/setup.ts`)
+- Lint with `bun run lint` (`bun lint`, which reads `.oxlintrc.json`), including the vendored anti-slop rules in `tools/oxlint/anti-slop`; `bun run lint:fix` applies the safe fixes
+- Format with `bun run format` (`bun fmt`, which reads `.oxfmtrc.json`), never prettier; CI runs `bun run format:check`
+- fallow gates commits and PRs (see AGENTS.md)
 
 <!-- fallow:agent-install v1 claude-import:start -->
 

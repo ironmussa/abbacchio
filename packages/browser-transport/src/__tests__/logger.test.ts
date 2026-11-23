@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach, type MockInstance } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach, type MockInstance } from 'bun:test';
 
 import { AbbacchioClient } from '../client.js';
 import { Logger, createLogger, LOG_LEVELS, loggerDependencies } from '../logger.js';

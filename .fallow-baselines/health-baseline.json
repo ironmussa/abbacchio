@@ -2,6 +2,9 @@
   "kind": "health",
   "finding_counts": {
     "packages/api/src/lib/database.ts": {
+      "complexity_high": {
+        "count": 1
+      },
       "crap_high": {
         "count": 1
       },
@@ -229,22 +232,7 @@
   },
   "runtime_coverage_findings": [],
   "target_keys": [
-    "packages/api/src/routes/logs.handlers.ts:hidden coupling",
-    "packages/browser-transport/src/client.ts:hidden coupling",
-    "packages/transport/src/client.ts:hidden coupling",
-    "packages/api/src/server.ts:hidden coupling",
-    "packages/transport/src/transports/bunyan.ts:hidden coupling",
-    "packages/transport/src/transports/winston.ts:hidden coupling",
-    "packages/dashboard/src/components/LogRow.tsx:hidden coupling",
     "packages/dashboard/src/components/LogViewer.tsx:complexity",
-    "packages/transport/src/transports/pino.ts:hidden coupling",
-    "packages/api/src/middleware/rate-limiter.ts:hidden coupling",
-    "packages/dashboard/src/components/FilterBar.tsx:hidden coupling",
-    "scripts/js/test-npm-package-winston.ts:hidden coupling",
-    "scripts/js/insert-test-logs-winston.ts:hidden coupling",
-    "packages/dashboard/src/hooks/usePolling.ts:complexity",
-    "scripts/js/insert-test-logs-pino.ts:hidden coupling",
-    "scripts/js/insert-test-logs-bunyan.ts:hidden coupling",
-    "scripts/js/test-npm-package-bunyan.ts:hidden coupling"
+    "packages/dashboard/src/hooks/usePolling.ts:complexity"
   ]
 }

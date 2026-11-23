@@ -1,33 +1,36 @@
 {
   "kind": "dupes",
   "clone_groups": [
-    "packages/browser-transport/src/console.ts:157-175|scripts/browser/abbacchio-console.js:130-152",
-    "packages/browser-transport/src/client.ts:202-213|packages/transport/src/client.ts:251-260",
-    "packages/browser-transport/src/client.ts:301-321|packages/transport/src/client.ts:425-445",
-    "packages/transport/src/transports/bunyan.ts:72-76|packages/transport/src/transports/winston.ts:77-81",
-    "packages/browser-transport/src/console.ts:194-204|scripts/browser/abbacchio-console.js:175-185",
-    "packages/browser-transport/src/console.ts:129-143|scripts/browser/abbacchio-console.js:99-114",
+    "packages/browser-transport/src/console.ts:165-183|scripts/browser/abbacchio-console.js:130-153",
+    "packages/browser-transport/src/client.ts:202-213|packages/transport/src/client.ts:252-262",
+    "packages/browser-transport/src/client.ts:312-332|packages/transport/src/client.ts:437-457",
+    "packages/transport/src/transports/bunyan.ts:73-86|packages/transport/src/transports/winston.ts:77-90",
+    "packages/browser-transport/src/console.ts:208-218|scripts/browser/abbacchio-console.js:178-188",
+    "packages/browser-transport/src/console.ts:137-151|scripts/browser/abbacchio-console.js:99-114",
     "packages/otlp-core/src/console.ts:19-25|scripts/browser/abbacchio-console.js:36-42",
-    "packages/dashboard/src/components/MetricsViewer.tsx:152-157|packages/dashboard/src/components/MetricsViewer.tsx:233-238"
+    "packages/browser-transport/src/client.ts:217-221|packages/transport/src/client.ts:268-272",
+    "packages/dashboard/src/components/MetricsViewer.tsx:163-168|packages/dashboard/src/components/MetricsViewer.tsx:270-275"
   ],
   "clone_fingerprints": [
     "dup:cf9080ce:2",
     "dup:fc11039c:2",
     "dup:44cbbd55:2",
-    "dup:d6e28cae:2",
+    "dup:53489c31:2",
     "dup:5732d18e:2",
     "dup:c744fbd9:2",
     "dup:069e6e5b:2",
-    "dup:211246fd:2"
+    "dup:7be1bb7c:2",
+    "dup:ba0f04ea:2"
   ],
   "normalized_clone_fingerprints": [
     "dup:d9a98f1f:2",
-    "dup:f7d06289:2",
+    "dup:b5cc7c79:2",
     "dup:4c1d2877:2",
     "dup:245343cf:2",
     "dup:c28f7dfa:2",
     "dup:4a4f80e4:2",
     "dup:5b71064a:2",
-    "dup:d608bf58:2"
+    "dup:e926165d:2",
+    "dup:a055f96d:2"
   ]
 }
