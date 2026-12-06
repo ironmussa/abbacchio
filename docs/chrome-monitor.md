@@ -164,6 +164,94 @@ A tab that is busy while nobody uses it is the usual finding: an animation, a
 timer or a render loop that never stops. The finding includes the tab's running
 animations when they were counted.
 
+## Heap snapshot
+
+The samples say how much memory a tab uses. A heap snapshot says what fills it.
+
+```bash
+abbacchio monitor heap --cdp-port 9222 --page localhost:5173
+```
+
+```
+Heap of https://localhost:5173/grid
+
+   688.2 MB  in 6,104,331 nodes
+   207.4 MB  of it is the text of loaded scripts
+    77.6 MB  in 14 array buffers (largest 77.6 MB)
+    14.1 MB  in 212 strings over 20 KB
+         38  detached DOM nodes
+
+By type
+   301.5 MB    412008  native
+   ...
+```
+
+The command asks the tab for the snapshot, reads it, prints the summary and
+stores the summary's numbers. The snapshot file is deleted afterwards.
+
+| Option | Meaning | Default |
+|--------|---------|---------|
+| `--cdp-port <n>` | The browser's `--remote-debugging-port` | |
+| `--page <text>` | Part of the tab's address. Required when more than one tab is open | |
+| `--file <path>` | Summarize a `.heapsnapshot` file instead of taking one | |
+| `--keep <path>` | Keep the snapshot file at this path | deleted |
+| `--no-store` | Print the summary without storing its numbers | |
+| `--json` | Print the summary as JSON | |
+| `--url`, `--channel` | As for `monitor chrome` | |
+
+Give either `--cdp-port` or `--file`. Exit codes: `0` done, `2` the snapshot
+could not be taken or read.
+
+- **The tab freezes** while Chrome builds the snapshot: seconds for a small
+  page, minutes for a heap near 1 GB. The command waits up to 10 minutes.
+- **The file is about as large as the heap** and holds the page's data (every
+  string in memory). That is why it is deleted unless you pass `--keep`.
+- **A browser without a debugging port** (your everyday Chrome) cannot be asked.
+  Save the snapshot there by hand (DevTools > Memory > Heap snapshot > Save) and
+  pass it with `--file`. The command never deletes a file given with `--file`.
+
+### What the summary says
+
+| Line | Meaning |
+|------|---------|
+| Total | Bytes of every node in the snapshot |
+| Text of loaded scripts | Script source kept in memory. A development server sends each module with an inline source map, so this is large there and small in a production build |
+| Array buffers | Binary buffers, with the largest one |
+| Strings over 20 KB | Large texts the page holds |
+| Detached DOM nodes | Elements removed from the document that JavaScript still references |
+| By type | V8's node types (`native`, `object`, `string`, `code`, ...) |
+| Strings stored outside the heap | By what they hold: `script source`, `source map`, `json`, `markup`, `data url`, `other text` |
+| Largest groups | The 25 largest groups by constructor or internal name |
+| Large strings held more than once | The same large text in several copies, with its first 100 characters |
+
+### What is stored
+
+Numbers only, in the monitor's channel, with the tab's address as `page` (for
+`--file`, the file's name). The text of strings is printed and never stored.
+
+| Metric | Attributes |
+|--------|------------|
+| `chrome.heap.total_bytes` | `page` |
+| `chrome.heap.nodes` | `page` |
+| `chrome.heap.detached_nodes` | `page` |
+| `chrome.heap.array_buffer_bytes` | `page` |
+| `chrome.heap.large_string_bytes` | `page` |
+| `chrome.heap.type_bytes` | `page`, `type` |
+| `chrome.heap.external_string_bytes` | `page`, `kind` |
+
+Compare two captures of the same page:
+
+```sql
+SELECT datetime(time_unix_nano / 1000000000, 'unixepoch') AS at,
+       json_extract(attributes, '$.type') AS type,
+       ROUND(value / 1048576.0, 1) AS mb
+FROM metrics
+WHERE channel = 'chrome-monitor'
+  AND name = 'chrome.heap.type_bytes'
+  AND json_extract(attributes, '$.page') = 'https://localhost:5173/grid'
+ORDER BY time_unix_nano, mb DESC;
+```
+
 ## From the API and MCP
 
 `GET /api/monitor/findings` returns the same findings. See the [API reference](api.md).
