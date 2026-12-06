@@ -223,7 +223,7 @@ export function formatHeapSummary(summary: HeapSummary, page: string): string {
     `${megabytes(summary.totalBytes)}  in ${summary.nodeCount.toLocaleString('en-US')} nodes`,
     `${megabytes(script)}  of it is the text of loaded scripts`,
     `${megabytes(summary.arrayBuffers.bytes)}  in ${summary.arrayBuffers.count} array buffers (largest ${megabytes(summary.arrayBuffers.largestBytes).trim()})`,
-    `${megabytes(summary.largeStrings.bytes)}  in ${summary.largeStrings.count} strings over ${LARGE_STRING_BYTES / 1024} KB`,
+    `${megabytes(summary.largeStrings.bytes)}  in ${summary.largeStrings.count} strings over ${LARGE_STRING_BYTES / 1024} KB (script text included)`,
     `${String(summary.detachedNodes).padStart(11)}  detached DOM nodes`,
     '',
     'By type',

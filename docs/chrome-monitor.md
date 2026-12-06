@@ -175,14 +175,14 @@ abbacchio monitor heap --cdp-port 9222 --page localhost:5173
 ```
 Heap of https://localhost:5173/grid
 
-   688.2 MB  in 6,104,331 nodes
-   207.4 MB  of it is the text of loaded scripts
-    77.6 MB  in 14 array buffers (largest 77.6 MB)
-    14.1 MB  in 212 strings over 20 KB
-         38  detached DOM nodes
+   713.9 MB  in 9,703,375 nodes
+   207.6 MB  of it is the text of loaded scripts
+    77.7 MB  in 57 array buffers (largest 77.6 MB)
+   215.3 MB  in 769 strings over 20 KB (script text included)
+        133  detached DOM nodes
 
 By type
-   301.5 MB    412008  native
+   435.9 MB   2992041  native
    ...
 ```
 
@@ -217,7 +217,7 @@ could not be taken or read.
 | Total | Bytes of every node in the snapshot |
 | Text of loaded scripts | Script source kept in memory. A development server sends each module with an inline source map, so this is large there and small in a production build |
 | Array buffers | Binary buffers, with the largest one |
-| Strings over 20 KB | Large texts the page holds |
+| Strings over 20 KB | Large texts the page holds. A loaded script is one of them, so subtract the line above to get the page's own data |
 | Detached DOM nodes | Elements removed from the document that JavaScript still references |
 | By type | V8's node types (`native`, `object`, `string`, `code`, ...) |
 | Strings stored outside the heap | By what they hold: `script source`, `source map`, `json`, `markup`, `data url`, `other text` |
