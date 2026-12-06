@@ -10,9 +10,33 @@ normal. A page can measure only its JavaScript heap. The memory a browser holds
 for rendering, workers and WebAssembly belongs to the tab's process, and only
 the operating system reports it.
 
-## Start the monitor
+## With the server
 
-With an Abbacchio server running:
+A server started in development (`bun run dev`, or any start with `NODE_ENV`
+unset or `development`) runs the monitor itself. There is nothing else to
+start: the samples appear in the `chrome-monitor` channel while the server is
+up, and the startup banner says so.
+
+| Variable | Meaning | Default |
+|----------|---------|---------|
+| `MONITOR_CHROME` | `true` / `false` force the monitor on or off | on in development, off otherwise |
+| `MONITOR_CHROME_INTERVAL` | Seconds between samples | `30` |
+| `MONITOR_CHROME_PROCESS` | Browser executable without extension | `chrome` |
+| `MONITOR_CHROME_CDP_PORT` | The browser's debugging port, for per-tab counters | none |
+| `MONITOR_CHROME_CHANNEL` | Channel of the samples | `chrome-monitor` |
+
+The monitor stays off in production, under `abbacchio sandbox` and under
+`abbacchio bench`: there the machine's browser is not what is being studied.
+Set `MONITOR_CHROME=true` to sample it anyway.
+
+A source that fails is written to the server's log once, and again only when
+the problem changes.
+
+## As its own process
+
+To sample into a server that does not run the monitor (a remote one, or one in
+production), or with different options, run it yourself. With an Abbacchio
+server running:
 
 ```bash
 abbacchio monitor chrome
