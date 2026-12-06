@@ -4,6 +4,8 @@
  *
  *   abbacchio [start]          Start the server, configured by environment variables.
  *   abbacchio sandbox [opts]   Throwaway instance for agents, CI and sandboxes.
+ *   abbacchio monitor chrome   Sample a running browser into Abbacchio.
+ *   abbacchio monitor check    Report what those samples say is wrong.
  *
  * The server reads its configuration from process.env when it is imported,
  * so every default is applied *before* the dynamic import below.
@@ -28,6 +30,11 @@ Usage:
                               database wiped on every start
   abbacchio bench [options]   Run a command against a baseline and the working tree,
                               compare every span and exit 1 on a regression
+  abbacchio monitor chrome [options]
+                              Sample a running browser from outside the page
+                              (process memory, per-tab counters) into Abbacchio
+  abbacchio monitor check [options]
+                              Report what the monitor's samples say is wrong
   abbacchio --help | --version
 
 Sandbox options:
@@ -57,6 +64,24 @@ Bench options:
       --format <f>      text|json|markdown (default: text)
       --json            Same as --format json
   Exit codes: 0 ok, 1 regression, 2 error, 3 not enough data
+
+Monitor options (both commands):
+      --url <url>       Abbacchio to write to / read from (default: $ABBACCHIO_URL
+                        or http://localhost:4000). The key comes from $ABBACCHIO_API_KEY
+      --channel <name>  Channel of the samples (default: chrome-monitor)
+Monitor chrome options:
+      --interval <s>    Seconds between samples (default: 30)
+      --process <name>  Browser executable without extension (default: chrome)
+      --cdp-port <n>    The browser's --remote-debugging-port. Adds per-tab
+                        counters: heap, DOM nodes, main-thread load. Without it
+                        only process memory is sampled
+      --no-animations   Do not count running animations (it evaluates one
+                        expression in each tab)
+  -q, --quiet           Only print errors
+Monitor check options:
+      --window <min>    Minutes of samples to read (default: 30)
+      --json            Print the findings as JSON
+  Exit codes: 0 nothing found, 1 findings, 2 error, 3 no samples in the window
 
 Environment variables always win over sandbox defaults; flags win over both.
 See https://github.com/ironmussa/abbacchio/blob/master/docs/configuration.md
@@ -304,6 +329,138 @@ async function benchCommand(args: string[]): Promise<void> {
   process.exit(code);
 }
 
+function monitorTarget(values: { url?: string; channel?: string }): { url: string; channel: string; apiKey?: string } {
+  const url = (values.url ?? process.env.ABBACCHIO_URL ?? 'http://localhost:4000').replace(/\/+$/, '');
+
+  if (!/^https?:\/\//.test(url)) fail(`--url must start with http:// or https://`);
+
+  return { url, channel: values.channel ?? 'chrome-monitor', apiKey: process.env.ABBACCHIO_API_KEY };
+}
+
+async function monitorChrome(args: string[]): Promise<void> {
+  let values;
+
+  try {
+    ({ values } = parseArgs({
+      args,
+      options: {
+        url: { type: 'string' },
+        channel: { type: 'string' },
+        interval: { type: 'string' },
+        process: { type: 'string' },
+        'cdp-port': { type: 'string' },
+        'no-animations': { type: 'boolean', default: false },
+        quiet: { type: 'boolean', short: 'q', default: false },
+      },
+      strict: true,
+      allowPositionals: false,
+    }));
+  } catch (err) {
+    fail(err instanceof Error ? err.message : String(err));
+  }
+
+  const cdpPort = values['cdp-port'];
+
+  if (cdpPort !== undefined && (!/^\d+$/.test(cdpPort) || Number(cdpPort) < 1 || Number(cdpPort) > 65535)) {
+    fail(`invalid --cdp-port "${cdpPort}"`);
+  }
+
+  const processName = values.process ?? 'chrome';
+
+  if (!/^[\w .-]+$/.test(processName)) fail(`invalid --process "${processName}"`);
+
+  const target = monitorTarget(values);
+  const intervalMs = parsePositiveInt(values.interval, '--interval', 30) * 1000;
+  const controller = new AbortController();
+
+  process.on('SIGINT', () => controller.abort());
+  process.on('SIGTERM', () => controller.abort());
+
+  const { runChromeMonitor } = await import('./monitor/chrome-monitor.js');
+
+  if (!values.quiet) {
+    console.log(`Sampling "${processName}" every ${intervalMs / 1000}s into ${target.url} (channel ${target.channel})`
+      + (cdpPort === undefined ? '; process memory only (no --cdp-port)' : `; tabs through port ${cdpPort}`));
+  }
+
+  await runChromeMonitor({
+    ...target,
+    intervalMs,
+    processName,
+    cdpPort: cdpPort === undefined ? undefined : Number(cdpPort),
+    countAnimations: !values['no-animations'],
+    signal: controller.signal,
+    report: (line) => {
+      // A cycle with a problem is always shown; a clean one only when not quiet.
+      if (line.includes('  (')) console.error(line);
+      else if (!values.quiet) console.log(line);
+    },
+  });
+}
+
+async function monitorCheck(args: string[]): Promise<void> {
+  let values;
+
+  try {
+    ({ values } = parseArgs({
+      args,
+      options: {
+        url: { type: 'string' },
+        channel: { type: 'string' },
+        window: { type: 'string' },
+        json: { type: 'boolean', default: false },
+      },
+      strict: true,
+      allowPositionals: false,
+    }));
+  } catch (err) {
+    fail(err instanceof Error ? err.message : String(err));
+  }
+
+  const target = monitorTarget(values);
+  const windowMinutes = parsePositiveInt(values.window, '--window', 30);
+  const query = new URLSearchParams({ channel: target.channel, windowMinutes: String(windowMinutes) });
+  const headers: Record<string, string> = target.apiKey ? { 'X-API-KEY': target.apiKey } : {};
+
+  const response = await fetch(`${target.url}/api/monitor/findings?${query}`, { headers }).catch(() => null);
+
+  if (!response?.ok) {
+    console.error(`abbacchio monitor check: ${target.url} ${response ? `answered ${response.status}` : 'is not reachable'}`);
+    process.exit(2);
+  }
+
+  // SAFETY: the response is this server's own /api/monitor/findings answer.
+  const report = await response.json() as {
+    samples: number;
+    truncated: boolean;
+    findings: Array<{ rule: string; message: string }>;
+  };
+
+  if (values.json) {
+    console.log(JSON.stringify(report, null, 2));
+  } else if (report.samples === 0) {
+    console.log(`No samples in channel "${target.channel}" in the last ${windowMinutes} minutes. Is "abbacchio monitor chrome" running?`);
+  } else if (report.findings.length === 0) {
+    console.log(`Nothing found in ${report.samples} samples of the last ${windowMinutes} minutes.`);
+  } else {
+    console.log(`${report.findings.length} finding(s) in ${report.samples} samples of the last ${windowMinutes} minutes:`);
+
+    for (const finding of report.findings) console.log(`  [${finding.rule}] ${finding.message}`);
+  }
+
+  process.exit(report.samples === 0 ? 3 : report.findings.length > 0 ? 1 : 0);
+}
+
+async function monitorCommand(args: string[]): Promise<void> {
+  const [what, ...rest] = args;
+
+  if (what === 'chrome') return monitorChrome(rest);
+
+  if (what === 'check') return monitorCheck(rest);
+
+  fail('monitor needs "chrome" or "check"');
+}
+
 async function main(): Promise<void> {
   const [command, ...rest] = process.argv.slice(2);
 
@@ -320,6 +477,9 @@ async function main(): Promise<void> {
       break;
     case 'bench':
       await benchCommand(rest);
+      break;
+    case 'monitor':
+      await monitorCommand(rest);
       break;
     case '-h':
     case '--help':
