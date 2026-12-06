@@ -123,11 +123,7 @@ export function toOtlpMetrics(points: MonitorPoint[], channel: string, atMs: num
   };
 }
 
-export interface ChromeMonitorOptions {
-  /** Abbacchio's address, e.g. `http://localhost:4000`. */
-  url: string;
-  apiKey?: string;
-  channel: string;
+export interface ChromeMonitorOptions extends MonitorDestination {
   intervalMs: number;
   /** Executable name without extension: `chrome`, `msedge`. */
   processName: string;
@@ -187,16 +183,29 @@ async function readPages(
   return points;
 }
 
-async function send(options: ChromeMonitorOptions, points: MonitorPoint[]): Promise<void> {
+/** Where a monitor's points go. */
+export interface MonitorDestination {
+  /** Abbacchio's address, e.g. `http://localhost:4000`. */
+  url: string;
+  apiKey?: string;
+  channel: string;
+}
+
+/** Stores points in Abbacchio as metrics read now. */
+export async function postMonitorPoints(
+  destination: MonitorDestination,
+  points: MonitorPoint[],
+  signal?: AbortSignal,
+): Promise<void> {
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
 
-  if (options.apiKey) headers['X-API-KEY'] = options.apiKey;
+  if (destination.apiKey) headers['X-API-KEY'] = destination.apiKey;
 
-  const response = await fetch(`${options.url}/v1/metrics`, {
+  const response = await fetch(`${destination.url}/v1/metrics`, {
     method: 'POST',
     headers,
-    body: JSON.stringify(toOtlpMetrics(points, options.channel, Date.now())),
-    signal: options.signal,
+    body: JSON.stringify(toOtlpMetrics(points, destination.channel, Date.now())),
+    signal,
   });
 
   if (!response.ok) throw new Error(`Abbacchio answered ${response.status} to the metrics`);
@@ -247,7 +256,7 @@ export async function runChromeMonitor(options: ChromeMonitorOptions): Promise<v
 
       if (points.length > 0) {
         try {
-          await send(options, points);
+          await postMonitorPoints(options, points, options.signal);
         } catch (error) {
           problems.push(`send: ${error instanceof Error ? error.message : String(error)}`);
         }

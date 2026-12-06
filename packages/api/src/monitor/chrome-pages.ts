@@ -57,6 +57,8 @@ export function pageLabel(url: string): string {
 
 interface ProtocolReply {
   id?: number;
+  method?: string;
+  params?: { chunk?: string };
   result?: Record<string, unknown>;
   error?: { message?: string };
 }
@@ -73,6 +75,7 @@ const ANIMATION_COUNT = "document.getAnimations().filter((a) => a.playState === 
 export class PageSession {
   private nextId = 1;
   private readonly pending = new Map<number, Pending>();
+  private onSnapshotChunk: ((chunk: string) => void) | undefined;
   closed = false;
 
   private constructor(
@@ -132,12 +135,32 @@ export class PageSession {
     return counters;
   }
 
+  /**
+   * Asks the tab for a snapshot of its JavaScript heap and hands over the
+   * pieces of the file as they arrive. The tab is frozen while Chrome builds
+   * the snapshot, and a large heap takes minutes, hence the separate timeout.
+   */
+  async takeHeapSnapshot(onChunk: (chunk: string) => void, timeoutMs: number): Promise<void> {
+    this.onSnapshotChunk = onChunk;
+
+    try {
+      await this.send('HeapProfiler.enable');
+      await this.send('HeapProfiler.takeHeapSnapshot', { reportProgress: false }, timeoutMs);
+    } finally {
+      this.onSnapshotChunk = undefined;
+    }
+  }
+
   close(): void {
     this.fail(new Error('session closed'));
     this.socket.close();
   }
 
-  private send(method: string, params: Record<string, string | boolean> = {}): Promise<Record<string, unknown>> {
+  private send(
+    method: string,
+    params: Record<string, string | boolean> = {},
+    timeoutMs = this.timeoutMs,
+  ): Promise<Record<string, unknown>> {
     if (this.closed) return Promise.reject(new Error('session closed'));
 
     const id = this.nextId++;
@@ -146,7 +169,7 @@ export class PageSession {
       const timer = setTimeout(() => {
         this.pending.delete(id);
         reject(new Error(`${method} timed out`));
-      }, this.timeoutMs);
+      }, timeoutMs);
 
       this.pending.set(id, { resolve, reject, timer });
       this.socket.send(JSON.stringify({ id, method, params }));
@@ -157,7 +180,14 @@ export class PageSession {
     // SAFETY: every field of a reply is optional and checked below.
     const reply = JSON.parse(data) as ProtocolReply;
 
-    if (reply.id === undefined) return; // an event, not an answer
+    if (reply.id === undefined) {
+      // An event, not an answer. The only one read is a piece of a heap snapshot.
+      if (reply.method === 'HeapProfiler.addHeapSnapshotChunk' && reply.params?.chunk !== undefined) {
+        this.onSnapshotChunk?.(reply.params.chunk);
+      }
+
+      return;
+    }
 
     const waiting = this.pending.get(reply.id);
 

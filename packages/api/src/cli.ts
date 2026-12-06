@@ -13,7 +13,7 @@
 
 import { mkdirSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
-import { dirname, join, resolve } from 'path';
+import { basename, dirname, join, resolve } from 'path';
 import { parseArgs } from 'util';
 
 // Replaced by the build (scripts/build.ts); absent when the source runs unbundled.
@@ -35,6 +35,8 @@ Usage:
                               (process memory, per-tab counters) into Abbacchio
   abbacchio monitor check [options]
                               Report what the monitor's samples say is wrong
+  abbacchio monitor heap [options]
+                              Take a heap snapshot of one tab and summarize it
   abbacchio --help | --version
 
 Sandbox options:
@@ -78,6 +80,14 @@ Monitor chrome options:
       --no-animations   Do not count running animations (it evaluates one
                         expression in each tab)
   -q, --quiet           Only print errors
+Monitor heap options:
+      --cdp-port <n>    The browser's --remote-debugging-port. The tab freezes
+                        while the snapshot is taken (seconds to minutes)
+      --page <text>     Part of the tab's address, when more than one is open
+      --file <path>     Summarize a .heapsnapshot saved from DevTools instead
+      --keep <path>     Keep the snapshot file there (default: deleted)
+      --no-store        Print the summary without storing its numbers
+      --json            Print the summary as JSON
 Monitor check options:
       --window <min>    Minutes of samples to read (default: 30)
       --json            Print the findings as JSON
@@ -451,6 +461,86 @@ async function monitorCheck(args: string[]): Promise<void> {
   process.exit(report.samples === 0 ? 3 : report.findings.length > 0 ? 1 : 0);
 }
 
+async function monitorHeap(args: string[]): Promise<void> {
+  let values;
+
+  try {
+    ({ values } = parseArgs({
+      args,
+      options: {
+        url: { type: 'string' },
+        channel: { type: 'string' },
+        'cdp-port': { type: 'string' },
+        page: { type: 'string' },
+        file: { type: 'string' },
+        keep: { type: 'string' },
+        'no-store': { type: 'boolean', default: false },
+        json: { type: 'boolean', default: false },
+      },
+      strict: true,
+      allowPositionals: false,
+    }));
+  } catch (err) {
+    fail(err instanceof Error ? err.message : String(err));
+  }
+
+  const cdpPort = values['cdp-port'];
+
+  if ((cdpPort === undefined) === (values.file === undefined)) fail('monitor heap needs either --cdp-port <n> or --file <path>');
+
+  if (cdpPort !== undefined && (!/^\d+$/.test(cdpPort) || Number(cdpPort) < 1 || Number(cdpPort) > 65535)) {
+    fail(`invalid --cdp-port "${cdpPort}"`);
+  }
+
+  if (values.file !== undefined && (values.keep !== undefined || values.page !== undefined)) {
+    fail('--keep and --page apply to a snapshot taken with --cdp-port');
+  }
+
+  const destination = monitorTarget(values);
+  const { captureHeapSnapshot, heapPoints, readHeapSnapshot } = await import('./monitor/heap-capture.js');
+  const { formatHeapSummary, summarizeHeapSnapshot } = await import('./monitor/heap-summary.js');
+  const { pageLabel } = await import('./monitor/chrome-pages.js');
+  const { postMonitorPoints } = await import('./monitor/chrome-monitor.js');
+  const { rmSync } = await import('fs');
+
+  const taken = values.file === undefined;
+
+  const path = values.file !== undefined
+    ? resolve(values.file)
+    : resolve(values.keep ?? join(tmpdir(), `abbacchio-heap-${Date.now()}.heapsnapshot`));
+
+  try {
+    // A saved file is named by its file name alone: the folder says where a person keeps things.
+    let page = basename(path);
+
+    if (taken) {
+      if (!values.json) console.error('Taking the snapshot. The tab is frozen until it is done.');
+
+      page = pageLabel((await captureHeapSnapshot(Number(cdpPort), values.page, path)).url);
+    }
+
+    const summary = summarizeHeapSnapshot(await readHeapSnapshot(path));
+
+    console.log(values.json ? JSON.stringify({ page, ...summary }, null, 2) : formatHeapSummary(summary, page));
+
+    if (!values['no-store']) {
+      try {
+        await postMonitorPoints(destination, heapPoints(summary, page));
+      } catch (err) {
+        console.error(`abbacchio monitor heap: summary not stored: ${err instanceof Error ? err.message : String(err)}`);
+      }
+    }
+
+    if (taken && values.keep !== undefined && !values.json) console.error(`Snapshot kept at ${path}`);
+  } catch (err) {
+    console.error(`abbacchio monitor heap: ${err instanceof Error ? err.message : String(err)}`);
+    process.exitCode = 2;
+  } finally {
+    // The file is as large as the heap and holds the page's data: keep it only when asked.
+    if (taken && values.keep === undefined) rmSync(path, { force: true });
+  }
+}
+
 async function monitorCommand(args: string[]): Promise<void> {
   const [what, ...rest] = args;
 
@@ -458,7 +548,9 @@ async function monitorCommand(args: string[]): Promise<void> {
 
   if (what === 'check') return monitorCheck(rest);
 
-  fail('monitor needs "chrome" or "check"');
+  if (what === 'heap') return monitorHeap(rest);
+
+  fail('monitor needs "chrome", "check" or "heap"');
 }
 
 async function main(): Promise<void> {
