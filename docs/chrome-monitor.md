@@ -1,0 +1,183 @@
+# Browser monitor
+
+`abbacchio monitor chrome` watches a running browser from outside the page and
+stores what it reads in Abbacchio as metrics. Nothing is installed in the
+application: the monitor is a separate process, and it keeps sampling while the
+application reloads, hangs or crashes.
+
+Use it when a tab's memory or CPU misbehaves and the page's own counters look
+normal. A page can measure only its JavaScript heap. The memory a browser holds
+for rendering, workers and WebAssembly belongs to the tab's process, and only
+the operating system reports it.
+
+## Start the monitor
+
+With an Abbacchio server running:
+
+```bash
+abbacchio monitor chrome
+```
+
+It samples every 30 seconds until you stop it (Ctrl+C), and prints one line per
+sample:
+
+```
+2026-12-06T07:12:18.335Z  processes=24 tabs=0 points=48
+```
+
+| Option | Meaning | Default |
+|--------|---------|---------|
+| `--url <url>` | The Abbacchio server to write to | `$ABBACCHIO_URL` or `http://localhost:4000` |
+| `--channel <name>` | Channel of the samples | `chrome-monitor` |
+| `--interval <s>` | Seconds between samples | `30` |
+| `--process <name>` | Browser executable without extension (`chrome`, `msedge`, `chromium`) | `chrome` |
+| `--cdp-port <n>` | The browser's debugging port, for per-tab counters | none |
+| `--no-animations` | Do not count running animations | counted |
+| `-q`, `--quiet` | Print only the samples that had a problem | |
+
+Set `ABBACCHIO_API_KEY` when the server requires a key.
+
+A source that fails (the browser is closed, the server is restarting) is
+reported on that sample's line and tried again on the next one. The monitor
+does not stop.
+
+## What it samples
+
+### Process memory (always)
+
+Read from the operating system, for every process of the browser:
+
+| Metric | Meaning |
+|--------|---------|
+| `chrome.process.private_bytes` | Memory committed to the process alone |
+| `chrome.process.working_set_bytes` | Memory the process holds in RAM |
+
+Attributes: `pid`, and `kind` (`browser`, `renderer`, `gpu`, `utility`, `other`).
+A tab's memory is in its `renderer` process; its canvases and layers are in the
+`gpu` process.
+
+On Windows the values come from `Win32_Process`. On Linux and macOS both
+metrics carry the resident set size from `ps`.
+
+### Tab counters (with `--cdp-port`)
+
+Read over the Chrome DevTools Protocol, for every open tab:
+
+| Metric | Meaning |
+|--------|---------|
+| `chrome.page.js_heap_used_bytes` | Live JavaScript heap |
+| `chrome.page.js_heap_total_bytes` | Heap allocated by the runtime |
+| `chrome.page.dom_nodes` | DOM nodes, attached or not |
+| `chrome.page.event_listeners` | Registered event listeners |
+| `chrome.page.running_animations` | Animations in the `running` state |
+| `chrome.page.main_thread_busy_ratio` | Share of the time the main thread spent working (0.3 = 30%) |
+| `chrome.page.script_ratio` | Share spent running JavaScript |
+| `chrome.page.layout_ratio` | Share spent in layout |
+| `chrome.page.style_recalc_ratio` | Share spent recalculating styles |
+| `chrome.page.layouts_per_second` | Layouts per second |
+| `chrome.page.style_recalcs_per_second` | Style recalculations per second |
+
+Attributes: `target` (the tab's id) and `page` (the tab's address without its
+query string or fragment).
+
+The ratios and rates need two samples of a tab, so a tab's first sample carries
+only the first five metrics.
+
+The browser must be started with a debugging port:
+
+```bash
+chrome --remote-debugging-port=9222 --user-data-dir=/path/to/a/profile
+```
+
+Chrome ignores the port on its default profile, so `--user-data-dir` is
+required. Anything on the machine that can reach the port controls that
+browser. Use a profile kept for development, not the one with your accounts.
+
+Without `--cdp-port` the monitor cannot tell which tab a process belongs to. Find
+the tab in the browser's own task manager by its process id.
+
+Counting animations evaluates one expression in each tab
+(`document.getAnimations()`). `--no-animations` turns that off; everything else
+is read without running code in the page.
+
+## Ask what is wrong
+
+```bash
+abbacchio monitor check
+```
+
+```
+1 finding(s) in 5280 samples of the last 30 minutes:
+  [memory-spike] renderer pid 15184 moved between 1,558 MB and 2,722 MB in the window.
+```
+
+| Option | Meaning | Default |
+|--------|---------|---------|
+| `--window <min>` | Minutes of samples to read | `30` |
+| `--json` | Print the findings as JSON | |
+| `--url`, `--channel` | As for `monitor chrome` | |
+
+Exit codes: `0` nothing found, `1` findings, `2` the server did not answer,
+`3` no samples in the window. The last one means no monitor is writing, which
+is not the same as nothing being wrong.
+
+### The rules
+
+| Rule | Reported when | Default limit |
+|------|---------------|---------------|
+| `memory-high` | The last sample of a renderer or GPU process is above the limit | 2,048 MB |
+| `memory-spike` | A process's memory moved by more than the limit inside the window | 800 MB |
+| `memory-floor-rising` | The lowest value of the last third of the window is above the lowest of the first third | 200 MB and 20% |
+| `main-thread-busy` | The median of a tab's main-thread share is above the limit | 0.25 |
+
+`memory-floor-rising` and `main-thread-busy` need at least 6 samples of a
+series. `memory-floor-rising` compares low points because a rise between two
+samples is often garbage that has not been collected yet; a low point that
+climbs is growth.
+
+`main-thread-busy` uses the median so that one burst of work is not reported.
+A tab that is busy while nobody uses it is the usual finding: an animation, a
+timer or a render loop that never stops. The finding includes the tab's running
+animations when they were counted.
+
+## From the API and MCP
+
+`GET /api/monitor/findings` returns the same findings. See the [API reference](api.md).
+
+The MCP server has a `monitor_findings` tool, so an agent can ask whether the
+browser is misbehaving. See [Claude Code](claude-code.md).
+
+## Study the samples later
+
+The samples are ordinary metrics in the `chrome-monitor` channel. With the SQL
+endpoint enabled:
+
+```sql
+-- The largest processes of the last hour
+SELECT json_extract(attributes, '$.kind') AS kind,
+       json_extract(attributes, '$.pid') AS pid,
+       ROUND(MIN(value) / 1048576) AS low_mb,
+       ROUND(MAX(value) / 1048576) AS high_mb
+FROM metrics
+WHERE channel = 'chrome-monitor'
+  AND name = 'chrome.process.private_bytes'
+  AND time_unix_nano >= (strftime('%s', 'now') - 3600) * 1000000000
+GROUP BY kind, pid
+ORDER BY high_mb DESC
+LIMIT 10;
+```
+
+```sql
+-- One process over time
+SELECT datetime(time_unix_nano / 1000000000, 'unixepoch') AS at,
+       ROUND(value / 1048576) AS mb
+FROM metrics
+WHERE channel = 'chrome-monitor'
+  AND name = 'chrome.process.private_bytes'
+  AND json_extract(attributes, '$.pid') = 15184
+ORDER BY time_unix_nano;
+```
+
+Samples follow the server's retention settings like any other metric. At the
+default interval a browser with 25 processes writes about 6,000 data points an
+hour.

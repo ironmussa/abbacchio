@@ -324,6 +324,7 @@ This configuration guarantees your sandbox will not hit an Out-Of-Memory (OOM) e
 
 - [OpenTelemetry](docs/opentelemetry.md) - OTLP integration and pino-opentelemetry-transport
 - [Browser Memory Profiling](docs/memory-profiling.md) - Track heap, DOM, and application counters over time
+- [Browser Monitor](docs/chrome-monitor.md) - Sample a running browser's process memory and tab load from outside the page
 - [Transports](docs/transports.md) - Pino, Winston, Bunyan, Console, HTTP
 - [API Reference](docs/api.md) - REST endpoints and log format
 - [Comparing Versions](docs/performance-comparison.md) - Detect performance regressions between builds

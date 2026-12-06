@@ -14,6 +14,7 @@ import {
   getLogCounts,
   streamLogs,
 } from './logs.handlers.js';
+import { getMonitorFindings } from './monitor.handlers.js';
 import { ingestOtlpLogs, ingestOtlpMetrics, ingestOtlpTraces } from './otlp.handlers.js';
 
 const router = new Hono();
@@ -44,6 +45,8 @@ router.get('/api/stream', streamLogs);
 router.get('/api/compare', compareRunsHandler);
 
 router.get('/api/versions', getVersions);
+
+router.get('/api/monitor/findings', getMonitorFindings);
 
 // OTLP Ingestion Routes (under /v1 per OpenTelemetry spec)
 router.post('/v1/logs', ingestOtlpLogs);

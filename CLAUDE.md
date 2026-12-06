@@ -68,8 +68,9 @@ bun run test             # Run all tests
 ## Important Files
 
 - `packages/api/src/server.ts` - Main API server entry point
-- `packages/api/src/cli.ts` - `abbacchio` command (`start`, `sandbox`, `bench`); bundled to `dist/cli.js` by `packages/api/scripts/build.ts`
+- `packages/api/src/cli.ts` - `abbacchio` command (`start`, `sandbox`, `bench`, `monitor`); bundled to `dist/cli.js` by `packages/api/scripts/build.ts`
 - `packages/api/src/bench.ts` - `abbacchio bench`: baseline (git worktree) vs working tree perf comparison
+- `packages/api/src/monitor/` - `abbacchio monitor chrome` (samples a browser's processes and tabs into the `chrome-monitor` channel) and the rules behind `abbacchio monitor check` / `GET /api/monitor/findings`; see `docs/chrome-monitor.md`
 - `packages/api/src/lib/compare.ts` - Run statistics and regression verdicts (`/api/compare`, `bench`)
 - `packages/api/src/routes/logs.handlers.ts` - Log ingestion and retrieval handlers
 - `packages/api/src/lib/database.ts` - SQLite persistence layer

@@ -133,6 +133,10 @@ Parameters:
 
 Compare a span or metric between two builds (selected by `service.version`, channel or time range) and get a regression verdict. These two tools call the Abbacchio HTTP API rather than the database, so set `ABBACCHIO_URL` (default `http://localhost:4000`) and `ABBACCHIO_API_KEY` if the server needs one. See [Comparing Versions](performance-comparison.md).
 
+### `monitor_findings`
+
+Reports what the browser monitor found in its recent samples: a process above a memory limit, a memory spike, a low point that keeps climbing, or a tab whose main thread stays busy. It needs `abbacchio monitor chrome` running and calls the HTTP API (`ABBACCHIO_URL`). See [Browser Monitor](chrome-monitor.md).
+
 ### Using the API server's database (sandboxes, CI)
 
 Point the MCP server at the database the API server writes:

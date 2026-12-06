@@ -89,6 +89,21 @@ export interface MetricSample {
   explicitBounds: number[] | null;
 }
 
+/** One stored data point of a metric, with the attributes it was recorded with. */
+export interface MetricPoint {
+  name: string;
+  timeMs: number;
+  value: number;
+  attributes: Record<string, string | number | boolean>;
+}
+
+interface MetricPointRow {
+  name: string;
+  time_unix_nano: number;
+  value: number;
+  attributes: string | null;
+}
+
 export interface VersionInfo {
   channel: string;
   version: string;
@@ -1020,6 +1035,34 @@ export class LogDatabase {
         count: r.count ?? null,
         bucketCounts: r.bucket_counts ? JSON.parse(r.bucket_counts) : null,
         explicitBounds: r.explicit_bounds ? JSON.parse(r.explicit_bounds) : null,
+      })),
+      truncated,
+    };
+  }
+
+  /**
+   * Every data point of a channel whose metric name starts with `prefix`, from
+   * `sinceMs` on, oldest first. For readers that study a window of one source
+   * (the browser monitor's rules), not for paging through a channel.
+   */
+  selectMetricPointsSince(channel: string, prefix: string, sinceMs: number, limit = MAX_COMPARE_SAMPLES): SampleSet<MetricPoint> {
+    this.flush();
+
+    // SAFETY: the row shape matches the SELECT column list.
+    const rows = this.db.prepare(
+      `SELECT name, time_unix_nano, value, attributes FROM metrics
+       WHERE channel = ? AND time_unix_nano >= ? AND substr(name, 1, ?) = ?
+       ORDER BY time_unix_nano DESC LIMIT ?`
+    ).all(channel, sinceMs * 1_000_000, prefix.length, prefix, limit + 1) as MetricPointRow[];
+
+    const truncated = rows.length > limit;
+
+    return {
+      samples: rows.slice(0, limit).reverse().map((r) => ({
+        name: r.name,
+        timeMs: r.time_unix_nano / 1_000_000,
+        value: r.value,
+        attributes: r.attributes ? JSON.parse(r.attributes) : {},
       })),
       truncated,
     };
