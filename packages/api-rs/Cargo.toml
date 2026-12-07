@@ -1,0 +1,39 @@
+[package]
+name = "abbacchio-api-rs"
+version = "0.1.0"
+edition = "2021"
+description = "Experimental Rust ingest server for Abbacchio, plus a load generator"
+license = "MIT"
+publish = false
+
+[[bin]]
+name = "abbacchio-ingest"
+path = "src/main.rs"
+
+[[bin]]
+name = "loadgen"
+path = "src/bin/loadgen.rs"
+
+[dependencies]
+axum = "0.8"
+tokio = { version = "1", features = [
+  "rt-multi-thread",
+  "macros",
+  "net",
+  "signal",
+  "sync",
+  "time",
+  "fs",
+] }
+tokio-stream = { version = "0.1", features = ["sync"] }
+futures-util = "0.3"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order", "raw_value"] }
+rusqlite = { version = "0.32", features = ["bundled"] }
+nanoid = "0.4"
+bytes = "1"
+reqwest = { version = "0.12", default-features = false }
+
+[profile.release]
+lto = "thin"
+opt-level = 3
