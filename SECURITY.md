@@ -30,14 +30,14 @@ In production (`NODE_ENV=production`), the API will:
 ### CORS Configuration
 
 ```bash
-# Development (default): allows all origins
+# Development only: allow all origins
 CORS_ORIGIN=*
 
 # Production: specify allowed origin
 CORS_ORIGIN=https://your-dashboard.com
 ```
 
-In production without explicit CORS_ORIGIN, defaults to `http://localhost:4001`.
+Without an explicit CORS_ORIGIN, defaults to `http://localhost:4001`, `http://localhost:5173` and `https://localhost:5173`. The scheme matters: `http` and `https` are different origins.
 
 ### Rate Limiting
 

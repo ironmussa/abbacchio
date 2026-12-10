@@ -17,6 +17,7 @@ import {
   type Tool,
 } from '@modelcontextprotocol/sdk/types.js';
 
+import { callApiTool, isApiTool } from './api-tools.js';
 import { callTool, MAX_SQL_ROWS } from './tools.js';
 
 // Database path
@@ -24,6 +25,10 @@ const DEFAULT_DB_PATH = join(homedir(), '.abbacchio', 'logs.db');
 
 // Same default as the API, which writes this file; `~/` means the home directory
 const SQLITE_PATH = process.env.SQLITE_PATH;
+
+// HTTP API used by tools that need server-side computation (compare_runs, list_versions, monitor_findings)
+const API_URL = (process.env.ABBACCHIO_URL || 'http://localhost:4000').replace(/\/+$/, '');
+const API_KEY = process.env.ABBACCHIO_API_KEY || process.env.API_KEY;
 
 const DB_PATH = SQLITE_PATH?.startsWith('~/')
   ? join(homedir(), SQLITE_PATH.slice(2))
@@ -165,6 +170,43 @@ const tools: Tool[] = [
     },
   },
   {
+    name: 'monitor_findings',
+    description:
+      'Report what the browser monitor ("abbacchio monitor chrome") found in its recent samples: a renderer or GPU process above a memory limit (memory-high), memory that jumped inside the window (memory-spike), a low point that keeps climbing (memory-floor-rising), a tab whose main thread stays busy (main-thread-busy, with its running animations by name in `details`), or a frame that blocked a tab (main-thread-blocked, with the functions of its CPU profile in `details`). `samples: 0` means no monitor is writing to the channel, not that nothing is wrong; `coverage.tabs` / `coverage.profiles` false mean the last two rules had nothing to read. Requires the Abbacchio API (ABBACCHIO_URL).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        channel: {
+          type: 'string',
+          description: "The monitor's channel",
+          default: 'chrome-monitor',
+        },
+        windowMinutes: { type: 'number', description: 'How far back to read', default: 30 },
+        highMb: {
+          type: 'number',
+          description: 'Report a process above this many megabytes',
+          default: 2048,
+        },
+        spikeMb: {
+          type: 'number',
+          description: 'Report memory that moved by more than this inside the window',
+          default: 800,
+        },
+        busyRatio: {
+          type: 'number',
+          description: 'Report a tab whose main thread is busier than this share (0-1)',
+          default: 0.25,
+        },
+        blockMs: {
+          type: 'number',
+          description:
+            'Report a tab with a frame that blocked its main thread for this many milliseconds',
+          default: 500,
+        },
+      },
+    },
+  },
+  {
     name: 'analyze_error',
     description: 'Search for logs related to an error message and provide context.',
     inputSchema: {
@@ -186,9 +228,15 @@ const server = new Server(
 
 server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools }));
 
-server.setRequestHandler(CallToolRequestSchema, async (request) =>
-  callTool(DB_PATH, request.params.name, request.params.arguments ?? {}),
-);
+server.setRequestHandler(CallToolRequestSchema, async (request) => {
+  const { name } = request.params;
+  const args = request.params.arguments ?? {};
+
+  // Tools served by the HTTP API do not need local database access.
+  return isApiTool(name)
+    ? callApiTool({ url: API_URL, key: API_KEY }, name, args)
+    : callTool(DB_PATH, name, args);
+});
 
 async function main() {
   const transport = new StdioServerTransport();

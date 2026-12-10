@@ -4,6 +4,8 @@
  *
  *   abbacchio [start]          Start the server, configured by environment variables.
  *   abbacchio sandbox [opts]   Throwaway instance for agents, CI and sandboxes.
+ *   abbacchio monitor chrome   Sample a running browser into Abbacchio.
+ *   abbacchio monitor check    Report what those samples say is wrong.
  *
  * The server reads its configuration from process.env when it is imported,
  * so every default is applied *before* the dynamic import below.
@@ -28,6 +30,13 @@ Usage:
                               database wiped on every start
   abbacchio bench [options]   Run a command against a baseline and the working tree,
                               compare every span and exit 1 on a regression
+  abbacchio monitor chrome [options]
+                              Sample a running browser from outside the page
+                              (process memory, per-tab counters) into Abbacchio
+  abbacchio monitor check [options]
+                              Report what the monitor's samples say is wrong
+  abbacchio monitor heap [options]
+                              Take a heap snapshot of one tab and summarize it
   abbacchio --help | --version
 
 Sandbox options:
@@ -57,6 +66,35 @@ Bench options:
       --format <f>      text|json|markdown (default: text)
       --json            Same as --format json
   Exit codes: 0 ok, 1 regression, 2 error, 3 not enough data
+
+Monitor options (both commands):
+      --url <url>       Abbacchio to write to / read from (default: $ABBACCHIO_URL
+                        or http://localhost:4000). The key comes from $ABBACCHIO_API_KEY
+      --channel <name>  Channel of the samples (default: chrome-monitor)
+Monitor chrome options:
+      --interval <s>    Seconds between samples (default: 30)
+      --process <name>  Browser executable without extension (default: chrome)
+      --cdp-port <n>    The browser's --remote-debugging-port. Adds per-tab
+                        counters: heap, DOM nodes, main-thread load. Without it
+                        only process memory is sampled
+      --no-animations   Do not count running animations (it evaluates one
+                        expression in each tab)
+      --profile         Keep each tab's CPU profiler on and store its longest
+                        main-thread block with the functions it went to. Needs
+                        --cdp-port; slows the tabs a little
+  -q, --quiet           Only print errors
+Monitor heap options:
+      --cdp-port <n>    The browser's --remote-debugging-port. The tab freezes
+                        while the snapshot is taken (seconds to minutes)
+      --page <text>     Part of the tab's address, when more than one is open
+      --file <path>     Summarize a .heapsnapshot saved from DevTools instead
+      --keep <path>     Keep the snapshot file there (default: deleted)
+      --no-store        Print the summary without storing its numbers
+      --json            Print the summary as JSON
+Monitor check options:
+      --window <min>    Minutes of samples to read (default: 30)
+      --json            Print the findings as JSON
+  Exit codes: 0 nothing found, 1 findings, 2 error, 3 no samples in the window
 
 Environment variables always win over sandbox defaults; flags win over both.
 See https://github.com/ironmussa/abbacchio/blob/master/docs/configuration.md
@@ -304,6 +342,12 @@ async function benchCommand(args: string[]): Promise<void> {
   process.exit(code);
 }
 
+async function monitorCommand(args: string[]): Promise<void> {
+  const { runMonitorCommand } = await import('./monitor/command.js');
+
+  await runMonitorCommand(args, fail);
+}
+
 async function main(): Promise<void> {
   const [command, ...rest] = process.argv.slice(2);
 
@@ -320,6 +364,9 @@ async function main(): Promise<void> {
       break;
     case 'bench':
       await benchCommand(rest);
+      break;
+    case 'monitor':
+      await monitorCommand(rest);
       break;
     case '-h':
     case '--help':

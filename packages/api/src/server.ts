@@ -16,13 +16,20 @@ import { resetMetricBuffer } from './lib/metric-buffer.js';
 import { resetTraceBuffer } from './lib/trace-buffer.js';
 import { createRateLimiterMiddleware, resetRateLimiter } from './middleware/rate-limiter.js';
 import { createValidatorMiddleware } from './middleware/validator.js';
+import {
+  embeddedMonitorSettings,
+  startEmbeddedMonitor,
+  stopEmbeddedMonitor,
+} from './monitor/with-server.js';
 import routes from './routes/index.js';
 
 // Configuration from environment
 const PORT = parseInt(process.env.PORT || '4000', 10);
 const API_KEY = process.env.API_KEY;
 const IS_DEV = process.env.NODE_ENV !== 'production';
-const envCors = process.env.CORS_ORIGIN || 'http://localhost:4001,http://localhost:5173';
+
+const envCors =
+  process.env.CORS_ORIGIN || 'http://localhost:4001,http://localhost:5173,https://localhost:5173';
 
 const CORS_ORIGIN =
   envCors === '*'
@@ -291,6 +298,8 @@ async function gracefulShutdown(signal: string): Promise<void> {
   }, SHUTDOWN_TIMEOUT);
 
   try {
+    stopEmbeddedMonitor();
+
     // Close the HTTP server to stop accepting new connections
     server.stop();
     console.log('HTTP server closed');
@@ -350,6 +359,18 @@ const server = Bun.serve({
   fetch: app.fetch,
   port: PORT,
 });
+
+// Sample the developer's browser beside the server (docs/chrome-monitor.md).
+const monitorSettings = embeddedMonitorSettings(process.env);
+
+if (monitorSettings) {
+  startEmbeddedMonitor(monitorSettings, server.port ?? PORT, API_KEY);
+
+  if (!QUIET) {
+    console.log(`  Browser monitor: sampling "${monitorSettings.processName}" every ${monitorSettings.intervalMs / 1000}s into channel "${monitorSettings.channel}" (MONITOR_CHROME=false to turn off)
+`);
+  }
+}
 
 // Export for programmatic use
 export { app, server, shouldServeDashboard };

@@ -113,6 +113,53 @@ curl 'http://localhost:4000/api/compare?source=span&name=checkout&baselineVersio
 
 See [Comparing Versions](performance-comparison.md) for every parameter and how values are computed.
 
+## GET /api/monitor/findings
+
+Report what the [browser monitor](chrome-monitor.md)'s recent samples say is wrong.
+
+```bash
+curl 'http://localhost:4000/api/monitor/findings?windowMinutes=30'
+```
+
+| Param                           | Meaning                                                           | Default              |
+| ------------------------------- | ----------------------------------------------------------------- | -------------------- |
+| `channel`                       | The monitor's channel                                             | `chrome-monitor`     |
+| `windowMinutes`                 | How far back to read (at most 1440)                               | `30`                 |
+| `highMb`, `spikeMb`, `risingMb` | Memory limits in megabytes                                        | `2048`, `800`, `200` |
+| `risingPct`                     | Growth of a process's low point that counts, in percent           | `20`                 |
+| `busyRatio`                     | Main-thread share (0-1) above which a tab is reported             | `0.25`               |
+| `blockMs`                       | Length of a frame, in milliseconds, above which a tab is reported | `500`                |
+| `minSamples`                    | Samples a series needs before a trend is claimed                  | `6`                  |
+
+```json
+{
+  "channel": "chrome-monitor",
+  "windowMinutes": 30,
+  "samples": 5280,
+  "truncated": false,
+  "lastSampleAt": 1796541148775,
+  "coverage": { "tabs": true, "profiles": false },
+  "findings": [
+    {
+      "rule": "memory-spike",
+      "subject": "renderer pid 15184",
+      "message": "renderer pid 15184 moved between 1,558 MB and 2,722 MB in the window.",
+      "evidence": { "lowBytes": 1633681408, "highBytes": 2854223872, "samples": 60 }
+    }
+  ]
+}
+```
+
+`samples: 0` means no monitor wrote to the channel in the window.
+
+`coverage` says what the samples can show: `tabs` is false when no tab was
+sampled (no `main-thread-busy` is possible), `profiles` is false when no long
+frame was read (no `main-thread-blocked` is possible).
+
+A finding may have `details`, an array of lines: the running animations by
+name for `main-thread-busy`, the functions of the CPU profile for
+`main-thread-blocked`.
+
 ## POST /api/sql
 
 Execute SQL queries against stored logs.

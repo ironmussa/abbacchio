@@ -8,6 +8,11 @@ in-memory buffer that can be exported as JSON Lines (JSONL).
 The profiler is local-only: it does not render a UI or send samples to an
 Abbacchio server.
 
+It runs inside the page, so it sees only what the page can see: the JavaScript
+heap and the DOM. Memory the browser holds for rendering, workers and WebAssembly
+is invisible to it. To watch a tab's whole process from outside, without
+changing the application, use the [browser monitor](chrome-monitor.md).
+
 ## Install
 
 ```bash
