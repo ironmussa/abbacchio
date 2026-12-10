@@ -90,3 +90,64 @@ describe('AbbacchioClient delivery', () => {
     expect(record.attributes).toContainEqual({ key: 'name', value: { stringValue: 'checkout' } });
   });
 });
+
+describe('AbbacchioClient delivery warnings', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it('says once that a refused or unreachable server is dropping telemetry', async () => {
+    // A CORS refusal reaches fetch as a bare network error.
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        throw new TypeError('Failed to fetch');
+      }),
+    );
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const client = new AbbacchioClient({ endpoint: 'http://test:4002', maxPointsPerSecond: 0 });
+
+    client.add({ level: 30, msg: 'one' });
+    await client.flush();
+    client.add({ level: 30, msg: 'two' });
+    await client.flush();
+
+    const messages = warn.mock.calls
+      .map((c) => String(c[0]))
+      .filter((m) => m.includes('not being delivered'));
+
+    expect(messages).toHaveLength(1);
+    expect(messages[0]).toContain('cannot reach http://test:4002/v1/logs');
+    expect(messages[0]).toContain('CORS_ORIGIN');
+    await client.close();
+  });
+
+  it('reports a refusing status once, and nothing for a rate limit or success', async () => {
+    let status = 401;
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('{}', { status })),
+    );
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const client = new AbbacchioClient({ endpoint: 'http://test:4002', maxPointsPerSecond: 0 });
+
+    const send = async () => {
+      client.add({ level: 30, msg: 'x' });
+      await client.flush();
+    };
+
+    await send();
+    await send();
+    status = 200;
+    await send();
+
+    const messages = warn.mock.calls
+      .map((c) => String(c[0]))
+      .filter((m) => m.includes('not being delivered'));
+
+    expect(messages).toEqual([expect.stringContaining('answered 401')]);
+    await client.close();
+  });
+});

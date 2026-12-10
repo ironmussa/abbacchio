@@ -14,7 +14,18 @@ export interface PostOtlpOptions {
   flow: FlowControl;
   /** Decide from the serialized body whether the request should use fetch keepalive. */
   keepalive?: (body: string) => boolean;
+  /**
+   * Told when the request did not reach the server (network error, which is
+   * also how a CORS refusal looks) or the server answered an error other than
+   * 429. Telemetry is dropped silently otherwise.
+   */
+  onDeliveryProblem?: (problem: DeliveryProblem) => void;
 }
+
+/** Why an export was not delivered: unreachable, or the server's error status. */
+export type DeliveryProblem =
+  | { kind: 'unreachable'; message: string }
+  | { kind: 'status'; status: number };
 
 /**
  * POST an OTLP JSON payload. Returns true when the server rate-limited the
@@ -36,7 +47,21 @@ export async function postOtlp(options: PostOtlpOptions): Promise<boolean> {
 
     if (options.keepalive) init.keepalive = options.keepalive(body);
 
-    const res = await fetch(`${options.endpoint}${options.path}`, init);
+    let res: Response;
+
+    try {
+      res = await fetch(`${options.endpoint}${options.path}`, init);
+    } catch (error) {
+      options.onDeliveryProblem?.({
+        kind: 'unreachable',
+        message: error instanceof Error ? error.message : String(error),
+      });
+
+      return false;
+    }
+
+    if (!res.ok && res.status !== 429)
+      options.onDeliveryProblem?.({ kind: 'status', status: res.status });
 
     return options.flow.recordResponse(res.status, res.headers.get('retry-after'));
   } catch {
