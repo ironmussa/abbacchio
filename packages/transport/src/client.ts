@@ -25,6 +25,8 @@ import {
   type SpanRecord,
 } from '@abbacchio/otlp-core';
 
+import { readOtelEnv } from './otel-env.js';
+
 export type { MetricRecord, SpanRecord } from '@abbacchio/otlp-core';
 
 interface EmitterIdentity {
@@ -257,16 +259,23 @@ export class AbbacchioClient {
   private spans: SignalBuffer<SpanRecord>;
 
   constructor(options: AbbacchioClientOptions = {}) {
-    this.endpoint = resolveEndpoint(options);
-    this.serviceName = options.serviceName || 'default';
+    // Standard OTEL_* environment variables fill in whatever the options leave unset.
+    const env = options.readEnv === false ? undefined : readOtelEnv();
+
+    // A legacy `url` option still wins over the environment.
+    this.endpoint = resolveEndpoint({
+      url: options.url,
+      endpoint: options.endpoint || (options.url ? undefined : env?.endpoint),
+    });
+    this.serviceName = options.serviceName || env?.serviceName || 'default';
     const fallback = defaultIdentity();
     this.source = options.source ?? fallback.source;
     this.instanceId = options.instanceId ?? fallback.instanceId;
     this.resourceAttributes = { ...env?.resourceAttributes, ...options.resourceAttributes };
     this.batchSize = options.batchSize || 10;
     this.interval = options.interval || 1000;
-    this.headers = options.headers || {};
-    this.enabled = options.enabled ?? true;
+    this.headers = { ...env?.headers, ...options.headers };
+    this.enabled = options.enabled ?? !env?.disabled;
 
     this.flow = new FlowControl({
       maxBufferSize: options.maxBufferSize ?? 10000,
