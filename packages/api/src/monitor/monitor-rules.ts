@@ -90,6 +90,65 @@ function seriesBy(
   return series;
 }
 
+function memoryLevelFindings(
+  subject: string,
+  series: MonitorSample[],
+  thresholds: MonitorThresholds,
+): MonitorFinding[] {
+  const findings: MonitorFinding[] = [];
+  const last = series.at(-1)!;
+  const values = series.map((sample) => sample.value);
+  const low = Math.min(...values);
+  const high = Math.max(...values);
+
+  if (last.value > thresholds.highBytes) {
+    findings.push({
+      rule: 'memory-high',
+      subject,
+      message: `${subject} holds ${megabytes(last.value)}, above ${megabytes(thresholds.highBytes)}.`,
+      evidence: { bytes: last.value, thresholdBytes: thresholds.highBytes },
+    });
+  }
+
+  if (high - low > thresholds.spikeBytes) {
+    findings.push({
+      rule: 'memory-spike',
+      subject,
+      message: `${subject} moved between ${megabytes(low)} and ${megabytes(high)} in the window.`,
+      evidence: { lowBytes: low, highBytes: high, samples: values.length },
+    });
+  }
+
+  return findings;
+}
+
+function risingFloorFindings(
+  subject: string,
+  values: number[],
+  thresholds: MonitorThresholds,
+): MonitorFinding[] {
+  if (values.length < thresholds.minSamples) return [];
+
+  // The low point of a stretch is what stays after a collection: a rise
+  // between two readings is often garbage not yet collected, a rising low is growth.
+  const third = Math.floor(values.length / 3);
+  const earlyLow = Math.min(...values.slice(0, third));
+  const lateLow = Math.min(...values.slice(-third));
+  const rise = lateLow - earlyLow;
+  const rising = rise > thresholds.risingBytes && rise > earlyLow * (thresholds.risingPct / 100);
+
+  if (!rising) return [];
+
+  return [
+    {
+      rule: 'memory-floor-rising',
+      subject,
+      message: `The low point of ${subject} rose from ${megabytes(earlyLow)} to ${megabytes(lateLow)}.`,
+      evidence: { earlyLowBytes: earlyLow, lateLowBytes: lateLow, samples: values.length },
+    },
+  ];
+}
+
 function processFindings(
   samples: MonitorSample[],
   thresholds: MonitorThresholds,
@@ -97,8 +156,7 @@ function processFindings(
   const findings: MonitorFinding[] = [];
 
   for (const [pid, series] of seriesBy(samples, 'chrome.process.private_bytes', 'pid')) {
-    const last = series.at(-1)!;
-    const kind = String(last.attributes.kind ?? 'process');
+    const kind = String(series.at(-1)!.attributes.kind ?? 'process');
 
     // The browser and utility processes are small and steady; a tab's memory
     // lives in its renderer, and its canvases and layers in the GPU process.
@@ -106,44 +164,11 @@ function processFindings(
 
     const subject = `${kind} pid ${pid}`;
     const values = series.map((sample) => sample.value);
-    const low = Math.min(...values);
-    const high = Math.max(...values);
 
-    if (last.value > thresholds.highBytes) {
-      findings.push({
-        rule: 'memory-high',
-        subject,
-        message: `${subject} holds ${megabytes(last.value)}, above ${megabytes(thresholds.highBytes)}.`,
-        evidence: { bytes: last.value, thresholdBytes: thresholds.highBytes },
-      });
-    }
-
-    if (high - low > thresholds.spikeBytes) {
-      findings.push({
-        rule: 'memory-spike',
-        subject,
-        message: `${subject} moved between ${megabytes(low)} and ${megabytes(high)} in the window.`,
-        evidence: { lowBytes: low, highBytes: high, samples: values.length },
-      });
-    }
-
-    if (values.length < thresholds.minSamples) continue;
-
-    // The low point of a stretch is what stays after a collection: a rise
-    // between two readings is often garbage not yet collected, a rising low is growth.
-    const third = Math.floor(values.length / 3);
-    const earlyLow = Math.min(...values.slice(0, third));
-    const lateLow = Math.min(...values.slice(-third));
-    const rise = lateLow - earlyLow;
-
-    if (rise > thresholds.risingBytes && rise > earlyLow * (thresholds.risingPct / 100)) {
-      findings.push({
-        rule: 'memory-floor-rising',
-        subject,
-        message: `The low point of ${subject} rose from ${megabytes(earlyLow)} to ${megabytes(lateLow)}.`,
-        evidence: { earlyLowBytes: earlyLow, lateLowBytes: lateLow, samples: values.length },
-      });
-    }
+    findings.push(
+      ...memoryLevelFindings(subject, series, thresholds),
+      ...risingFloorFindings(subject, values, thresholds),
+    );
   }
 
   return findings;
@@ -156,72 +181,118 @@ function lastReading(series: MonitorSample[] | undefined): MonitorSample[] {
   return last && series ? series.filter((sample) => sample.timeMs === last.timeMs) : [];
 }
 
+/** The median of a series' values, when it has any. */
+function seriesMedian(series: MonitorSample[] | undefined): number | undefined {
+  return series && series.length > 0 ? median(series.map((sample) => sample.value)) : undefined;
+}
+
+/** The series a busy tab is explained with, each by target. */
+interface BusyContext {
+  animations: Map<string, MonitorSample[]>;
+  outOfView: Map<string, MonitorSample[]>;
+  byName: Map<string, MonitorSample[]>;
+  script: Map<string, MonitorSample[]>;
+}
+
+/** Adds the tab's animations to the evidence. Returns what the message says of them. */
+function animationsClause(
+  evidence: Record<string, number>,
+  running: MonitorSample[] | undefined,
+  hidden: MonitorSample[] | undefined,
+): string {
+  const runningAnimations = seriesMedian(running);
+
+  if (runningAnimations === undefined) return '';
+
+  evidence.runningAnimations = runningAnimations;
+
+  const clause = ` with ${runningAnimations} animations running`;
+  const animationsOutOfView = seriesMedian(hidden);
+
+  if (animationsOutOfView === undefined) return clause;
+
+  evidence.animationsOutOfView = animationsOutOfView;
+
+  return animationsOutOfView > 0 ? `${clause}, ${animationsOutOfView} of them out of view` : clause;
+}
+
+/** Adds the tab's share of JavaScript to the evidence. Returns what the message says of it. */
+function scriptClause(
+  evidence: Record<string, number>,
+  scriptSeries: MonitorSample[] | undefined,
+  busy: number,
+): string {
+  const scriptRatio = seriesMedian(scriptSeries);
+
+  if (scriptRatio === undefined) return '';
+
+  evidence.scriptRatio = scriptRatio;
+
+  // Busy with little JavaScript: the browser is drawing frames, which is what a running animation asks for.
+  return scriptRatio < busy / 3
+    ? ` JavaScript is ${Math.round(scriptRatio * 100)}% of the time: the rest is the browser` +
+        " drawing frames (style, layout, paint), not the page's code."
+    : '';
+}
+
+function animationDetails(byName: MonitorSample[] | undefined): string[] {
+  return lastReading(byName)
+    .sort((a, b) => b.value - a.value)
+    .map(
+      (sample) =>
+        `${sample.value} × ${String(sample.attributes.animation)}` +
+        (sample.attributes.where === 'out-of-view' ? ' out of view' : ' in view'),
+    );
+}
+
+function busyFinding(
+  target: string,
+  series: MonitorSample[],
+  thresholds: MonitorThresholds,
+  context: BusyContext,
+): MonitorFinding | undefined {
+  if (series.length < thresholds.minSamples) return undefined;
+
+  // The median: a tab that is busy through the whole window, not one burst of work.
+  const busy = median(series.map((sample) => sample.value));
+
+  if (busy <= thresholds.busyRatio) return undefined;
+
+  const subject = String(series.at(-1)!.attributes.page ?? target);
+  const evidence: Record<string, number> = { busyRatio: busy, samples: series.length };
+
+  const message =
+    `The main thread of ${subject} was ${Math.round(busy * 100)}% busy through the window` +
+    animationsClause(evidence, context.animations.get(target), context.outOfView.get(target)) +
+    '.' +
+    scriptClause(evidence, context.script.get(target), busy);
+
+  const details = animationDetails(context.byName.get(target));
+  const finding: MonitorFinding = { rule: 'main-thread-busy', subject, message, evidence };
+
+  if (details.length > 0) finding.details = details;
+
+  return finding;
+}
+
 function busyFindings(samples: MonitorSample[], thresholds: MonitorThresholds): MonitorFinding[] {
   const findings: MonitorFinding[] = [];
-  const animations = seriesBy(samples, 'chrome.page.running_animations', 'target');
-  const outOfView = seriesBy(samples, 'chrome.page.animations_out_of_view', 'target');
-  const byName = seriesBy(samples, 'chrome.page.animations_by_name', 'target');
-  const script = seriesBy(samples, 'chrome.page.script_ratio', 'target');
+
+  const context: BusyContext = {
+    animations: seriesBy(samples, 'chrome.page.running_animations', 'target'),
+    outOfView: seriesBy(samples, 'chrome.page.animations_out_of_view', 'target'),
+    byName: seriesBy(samples, 'chrome.page.animations_by_name', 'target'),
+    script: seriesBy(samples, 'chrome.page.script_ratio', 'target'),
+  };
 
   for (const [target, series] of seriesBy(
     samples,
     'chrome.page.main_thread_busy_ratio',
     'target',
   )) {
-    if (series.length < thresholds.minSamples) continue;
+    const finding = busyFinding(target, series, thresholds, context);
 
-    // The median: a tab that is busy through the whole window, not one burst of work.
-    const busy = median(series.map((sample) => sample.value));
-
-    if (busy <= thresholds.busyRatio) continue;
-
-    const subject = String(series.at(-1)!.attributes.page ?? target);
-    const evidence: Record<string, number> = { busyRatio: busy, samples: series.length };
-    const running = animations.get(target);
-    let message = `The main thread of ${subject} was ${Math.round(busy * 100)}% busy through the window`;
-
-    if (running && running.length > 0) {
-      evidence.runningAnimations = median(running.map((sample) => sample.value));
-      message += ` with ${evidence.runningAnimations} animations running`;
-
-      const hidden = outOfView.get(target);
-
-      if (hidden && hidden.length > 0) {
-        evidence.animationsOutOfView = median(hidden.map((sample) => sample.value));
-
-        if (evidence.animationsOutOfView > 0)
-          message += `, ${evidence.animationsOutOfView} of them out of view`;
-      }
-    }
-
-    message += '.';
-
-    const scriptSeries = script.get(target);
-
-    if (scriptSeries && scriptSeries.length > 0) {
-      evidence.scriptRatio = median(scriptSeries.map((sample) => sample.value));
-
-      // Busy with little JavaScript: the browser is drawing frames, which is what a running animation asks for.
-      if (evidence.scriptRatio < busy / 3) {
-        message +=
-          ` JavaScript is ${Math.round(evidence.scriptRatio * 100)}% of the time: the rest is the browser` +
-          " drawing frames (style, layout, paint), not the page's code.";
-      }
-    }
-
-    const details = lastReading(byName.get(target))
-      .sort((a, b) => b.value - a.value)
-      .map(
-        (sample) =>
-          `${sample.value} × ${String(sample.attributes.animation)}` +
-          (sample.attributes.where === 'out-of-view' ? ' out of view' : ' in view'),
-      );
-
-    const finding: MonitorFinding = { rule: 'main-thread-busy', subject, message, evidence };
-
-    if (details.length > 0) finding.details = details;
-
-    findings.push(finding);
+    if (finding) findings.push(finding);
   }
 
   return findings;

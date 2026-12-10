@@ -56,7 +56,7 @@ export interface HeapSummary {
   repeatedStrings: RepeatedString[];
 }
 
-export const LARGE_STRING_BYTES = 20 * 1024;
+const LARGE_STRING_BYTES = 20 * 1024;
 
 const EXTERNAL_STRING_DATA = 'system / ExternalStringData';
 const ARRAY_BUFFER_DATA = 'system / JSArrayBufferData';
@@ -101,39 +101,184 @@ function largest(groups: Map<string, SizedGroup>, limit: number): SizedGroup[] {
   return [...groups.values()].sort((a, b) => b.bytes - a.bytes).slice(0, limit);
 }
 
-/**
- * @param topLimit How many constructor groups and repeated strings to keep.
- */
-export function summarizeHeapSnapshot(file: HeapSnapshotFile, topLimit = 25): HeapSummary {
+/** Where each field this reads sits in the snapshot's flat node and edge arrays. */
+interface SnapshotLayout {
+  nodeSize: number;
+  edgeSize: number;
+  typeAt: number;
+  nameAt: number;
+  selfSizeAt: number;
+  edgeCountAt: number;
+  /** Negative when the snapshot does not say which nodes are detached. */
+  detachedAt: number;
+  toNodeAt: number;
+  typeNames: string[];
+}
+
+function snapshotLayout(file: HeapSnapshotFile): SnapshotLayout {
   const {
     node_fields: nodeFields,
     node_types: nodeTypes,
     edge_fields: edgeFields,
   } = file.snapshot.meta;
 
-  const nodeSize = nodeFields.length;
-  const edgeSize = edgeFields.length;
-  const typeAt = nodeFields.indexOf('type');
-  const nameAt = nodeFields.indexOf('name');
-  const selfSizeAt = nodeFields.indexOf('self_size');
-  const edgeCountAt = nodeFields.indexOf('edge_count');
-  const detachedAt = nodeFields.indexOf('detachedness');
-  const toNodeAt = edgeFields.indexOf('to_node');
-  const typeNames = Array.isArray(nodeTypes[0]) ? nodeTypes[0] : [];
+  const layout: SnapshotLayout = {
+    nodeSize: nodeFields.length,
+    edgeSize: edgeFields.length,
+    typeAt: nodeFields.indexOf('type'),
+    nameAt: nodeFields.indexOf('name'),
+    selfSizeAt: nodeFields.indexOf('self_size'),
+    edgeCountAt: nodeFields.indexOf('edge_count'),
+    detachedAt: nodeFields.indexOf('detachedness'),
+    toNodeAt: edgeFields.indexOf('to_node'),
+    typeNames: Array.isArray(nodeTypes[0]) ? nodeTypes[0] : [],
+  };
 
-  if (typeAt < 0 || nameAt < 0 || selfSizeAt < 0 || edgeCountAt < 0 || toNodeAt < 0) {
+  const required = [
+    layout.typeAt,
+    layout.nameAt,
+    layout.selfSizeAt,
+    layout.edgeCountAt,
+    layout.toNodeAt,
+  ];
+
+  if (required.some((at) => at < 0)) {
     throw new Error('not a V8 heap snapshot: a field this reads is missing');
   }
 
+  return layout;
+}
+
+/** What is counted while the nodes are read. */
+interface HeapTally {
+  summary: HeapSummary;
+  byType: Map<string, SizedGroup>;
+  byName: Map<string, SizedGroup>;
+  external: Map<string, SizedGroup>;
+  repeated: Map<string, RepeatedString>;
+}
+
+interface HeapNode {
+  type: string;
+  name: string;
+  /** The index of the name in the snapshot's strings. */
+  nameIndex: number | undefined;
+  bytes: number;
+  edgeCount: number;
+}
+
+function readNode(file: HeapSnapshotFile, layout: SnapshotLayout, at: number): HeapNode {
+  const { nodes, strings } = file;
+  const nameIndex = nodes[at + layout.nameAt];
+
+  return {
+    type: layout.typeNames[nodes[at + layout.typeAt] ?? -1] ?? 'unknown',
+    name: strings[nameIndex ?? -1] ?? '',
+    nameIndex,
+    bytes: nodes[at + layout.selfSizeAt] ?? 0,
+    edgeCount: nodes[at + layout.edgeCountAt] ?? 0,
+  };
+}
+
+/**
+ * A string or buffer's bytes can live in a node of their own, outside the
+ * V8 heap: the owner points at it, and the owner's name says what it holds.
+ *
+ * @returns The bytes of the node's text that live outside the heap.
+ */
+function tallyOutsideData(
+  file: HeapSnapshotFile,
+  layout: SnapshotLayout,
+  tally: HeapTally,
+  node: HeapNode,
+  edgeIndex: number,
+): number {
   const { nodes, edges, strings } = file;
-  const byType = new Map<string, SizedGroup>();
-  const byName = new Map<string, SizedGroup>();
-  const external = new Map<string, SizedGroup>();
-  const repeated = new Map<string, RepeatedString>();
+  const { arrayBuffers } = tally.summary;
+  let textBytes = 0;
+
+  for (let e = 0; e < node.edgeCount; e++) {
+    const target = edges[edgeIndex + e * layout.edgeSize + layout.toNodeAt] ?? 0;
+    const targetName = strings[nodes[target + layout.nameAt] ?? -1];
+    const targetBytes = nodes[target + layout.selfSizeAt] ?? 0;
+
+    if (targetName === EXTERNAL_STRING_DATA) {
+      add(tally.external, classifyText(node.name), targetBytes);
+      textBytes += targetBytes;
+    } else if (targetName === ARRAY_BUFFER_DATA) {
+      arrayBuffers.count++;
+      arrayBuffers.bytes += targetBytes;
+      arrayBuffers.largestBytes = Math.max(arrayBuffers.largestBytes, targetBytes);
+    }
+  }
+
+  return textBytes;
+}
+
+function tallyLargeString(tally: HeapTally, node: HeapNode, textBytes: number): void {
+  const { largeStrings } = tally.summary;
+
+  largeStrings.count++;
+  largeStrings.bytes += textBytes;
+
+  // Two nodes with the same text are two copies. The snapshot stores each
+  // text once, so the same index means the same text; it also cuts a long
+  // text short, so the size is compared too.
+  const key = `${node.nameIndex}:${textBytes}`;
+  const seen = tally.repeated.get(key);
+
+  if (seen) {
+    seen.copies++;
+    seen.bytes += textBytes;
+  } else {
+    tally.repeated.set(key, {
+      copies: 1,
+      bytes: textBytes,
+      preview: node.name.slice(0, 100).replace(/\s+/g, ' '),
+    });
+  }
+}
+
+/** Counts the node at `at`, whose edges start at `edgeIndex`. Returns how many edges it has. */
+function tallyNode(
+  file: HeapSnapshotFile,
+  layout: SnapshotLayout,
+  tally: HeapTally,
+  at: number,
+  edgeIndex: number,
+): number {
+  const { summary } = tally;
+  const node = readNode(file, layout, at);
+  const isString = STRING_TYPES.has(node.type);
+
+  summary.totalBytes += node.bytes;
+
+  // 2 is V8's "detached" state; 1 is attached, 0 unknown.
+  if (layout.detachedAt >= 0 && file.nodes[at + layout.detachedAt] === 2) summary.detachedNodes++;
+
+  add(tally.byType, node.type, node.bytes);
+  add(
+    tally.byName,
+    isString ? '(string)' : `${node.type}: ${node.name || '(anonymous)'}`,
+    node.bytes,
+  );
+
+  const textBytes = node.bytes + tallyOutsideData(file, layout, tally, node, edgeIndex);
+
+  if (isString && textBytes >= LARGE_STRING_BYTES) tallyLargeString(tally, node, textBytes);
+
+  return node.edgeCount;
+}
+
+/**
+ * @param topLimit How many constructor groups and repeated strings to keep.
+ */
+export function summarizeHeapSnapshot(file: HeapSnapshotFile, topLimit = 25): HeapSummary {
+  const layout = snapshotLayout(file);
 
   const summary: HeapSummary = {
     totalBytes: 0,
-    nodeCount: nodes.length / nodeSize,
+    nodeCount: file.nodes.length / layout.nodeSize,
     detachedNodes: 0,
     byType: [],
     topGroups: [],
@@ -143,74 +288,24 @@ export function summarizeHeapSnapshot(file: HeapSnapshotFile, topLimit = 25): He
     repeatedStrings: [],
   };
 
+  const tally: HeapTally = {
+    summary,
+    byType: new Map(),
+    byName: new Map(),
+    external: new Map(),
+    repeated: new Map(),
+  };
+
   let edgeIndex = 0;
 
-  for (let i = 0; i < nodes.length; i += nodeSize) {
-    const type = typeNames[nodes[i + typeAt] ?? -1] ?? 'unknown';
-    const name = strings[nodes[i + nameAt] ?? -1] ?? '';
-    const bytes = nodes[i + selfSizeAt] ?? 0;
-    const edgeCount = nodes[i + edgeCountAt] ?? 0;
-    const isString = STRING_TYPES.has(type);
-
-    summary.totalBytes += bytes;
-
-    // 2 is V8's "detached" state; 1 is attached, 0 unknown.
-    if (detachedAt >= 0 && nodes[i + detachedAt] === 2) summary.detachedNodes++;
-
-    add(byType, type, bytes);
-    add(byName, isString ? '(string)' : `${type}: ${name || '(anonymous)'}`, bytes);
-
-    let textBytes = bytes;
-
-    // A string or buffer's bytes can live in a node of their own, outside the
-    // V8 heap: the owner points at it, and the owner's name says what it holds.
-    for (let e = 0; e < edgeCount; e++) {
-      const target = edges[edgeIndex + e * edgeSize + toNodeAt] ?? 0;
-      const targetName = strings[nodes[target + nameAt] ?? -1];
-      const targetBytes = nodes[target + selfSizeAt] ?? 0;
-
-      if (targetName === EXTERNAL_STRING_DATA) {
-        add(external, classifyText(name), targetBytes);
-        textBytes += targetBytes;
-      } else if (targetName === ARRAY_BUFFER_DATA) {
-        summary.arrayBuffers.count++;
-        summary.arrayBuffers.bytes += targetBytes;
-        summary.arrayBuffers.largestBytes = Math.max(
-          summary.arrayBuffers.largestBytes,
-          targetBytes,
-        );
-      }
-    }
-
-    edgeIndex += edgeCount * edgeSize;
-
-    if (isString && textBytes >= LARGE_STRING_BYTES) {
-      summary.largeStrings.count++;
-      summary.largeStrings.bytes += textBytes;
-
-      // Two nodes with the same text are two copies. The snapshot stores each
-      // text once, so the same index means the same text; it also cuts a long
-      // text short, so the size is compared too.
-      const key = `${nodes[i + nameAt]}:${textBytes}`;
-      const seen = repeated.get(key);
-
-      if (seen) {
-        seen.copies++;
-        seen.bytes += textBytes;
-      } else {
-        repeated.set(key, {
-          copies: 1,
-          bytes: textBytes,
-          preview: name.slice(0, 100).replace(/\s+/g, ' '),
-        });
-      }
-    }
+  for (let i = 0; i < file.nodes.length; i += layout.nodeSize) {
+    edgeIndex += tallyNode(file, layout, tally, i, edgeIndex) * layout.edgeSize;
   }
 
-  summary.byType = largest(byType, byType.size);
-  summary.topGroups = largest(byName, topLimit);
-  summary.externalStrings = largest(external, external.size);
-  summary.repeatedStrings = [...repeated.values()]
+  summary.byType = largest(tally.byType, tally.byType.size);
+  summary.topGroups = largest(tally.byName, topLimit);
+  summary.externalStrings = largest(tally.external, tally.external.size);
+  summary.repeatedStrings = [...tally.repeated.values()]
     .filter((entry) => entry.copies > 1)
     .sort((a, b) => b.bytes - a.bytes)
     .slice(0, topLimit);

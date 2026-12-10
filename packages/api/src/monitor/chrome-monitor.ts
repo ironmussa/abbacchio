@@ -148,13 +148,13 @@ export function animationPoints(target: PageTarget, reading: AnimationReading): 
 }
 
 /** A frame shorter than this is stored as a duration only: the profile is not read for it. */
-export const PROFILE_FRAME_MS = 200;
+const PROFILE_FRAME_MS = 200;
 
 /**
  * A profile left running longer than this is started over, so that it does not
  * grow without limit in a tab that never blocks.
  */
-export const PROFILE_MAX_AGE_MS = 10 * 60_000;
+const PROFILE_MAX_AGE_MS = 10 * 60_000;
 
 /** The frames that blocked the main thread in one cycle: the longest, and how many. */
 export function longFramePoints(target: PageTarget, frames: LongFramesReading): MonitorPoint[] {
@@ -299,14 +299,8 @@ async function readProfile(target: PageTarget, session: PageSession): Promise<Mo
   }
 }
 
-/** Reads every open tab, keeping one connection per tab between cycles. */
-async function readPages(
-  options: ChromeMonitorOptions,
-  pages: Map<string, TrackedPage>,
-): Promise<MonitorPoint[]> {
-  if (options.cdpPort === undefined) return [];
-
-  const targets = await listPageTargets(options.cdpPort, options.signal);
+/** Closes the connections of tabs that are gone or stopped answering. */
+function dropClosedPages(pages: Map<string, TrackedPage>, targets: PageTarget[]): void {
   const open = new Set(targets.map((target) => target.id));
 
   for (const [id, page] of pages) {
@@ -315,31 +309,55 @@ async function readPages(
     page.session.close();
     pages.delete(id);
   }
+}
+
+/** Reads one tab, connecting to it when this is its first cycle. */
+async function readPage(
+  options: ChromeMonitorOptions,
+  pages: Map<string, TrackedPage>,
+  target: PageTarget,
+): Promise<MonitorPoint[]> {
+  let page = pages.get(target.id);
+
+  if (!page) {
+    page = { session: await PageSession.open(target) };
+    pages.set(target.id, page);
+  }
+
+  const reading = {
+    atMs: Date.now(),
+    counters: await page.session.readCounters(options.countAnimations),
+  };
+
+  const points = pagePoints(target, reading, page.previous);
+
+  page.previous = reading;
+
+  if (options.countAnimations && page.session.lastAnimations) {
+    points.push(...animationPoints(target, page.session.lastAnimations));
+  }
+
+  if (options.profile) points.push(...(await readProfile(target, page.session)));
+
+  return points;
+}
+
+/** Reads every open tab, keeping one connection per tab between cycles. */
+async function readPages(
+  options: ChromeMonitorOptions,
+  pages: Map<string, TrackedPage>,
+): Promise<MonitorPoint[]> {
+  if (options.cdpPort === undefined) return [];
+
+  const targets = await listPageTargets(options.cdpPort, options.signal);
+
+  dropClosedPages(pages, targets);
 
   const points: MonitorPoint[] = [];
 
   for (const target of targets) {
     try {
-      let page = pages.get(target.id);
-
-      if (!page) {
-        page = { session: await PageSession.open(target) };
-        pages.set(target.id, page);
-      }
-
-      const reading = {
-        atMs: Date.now(),
-        counters: await page.session.readCounters(options.countAnimations),
-      };
-
-      points.push(...pagePoints(target, reading, page.previous));
-      page.previous = reading;
-
-      if (options.countAnimations && page.session.lastAnimations) {
-        points.push(...animationPoints(target, page.session.lastAnimations));
-      }
-
-      if (options.profile) points.push(...(await readProfile(target, page.session)));
+      points.push(...(await readPage(options, pages, target)));
     } catch {
       // A tab that closed or stopped answering: drop it, and connect again next cycle.
       pages.get(target.id)?.session.close();
@@ -394,6 +412,72 @@ function sleep(ms: number, signal: AbortSignal): Promise<void> {
   });
 }
 
+/** What one cycle read, and what went wrong reading it. */
+interface CycleReading {
+  points: MonitorPoint[];
+  problems: string[];
+  /** Processes found. */
+  found: number;
+}
+
+function problem(source: string, failure: PromiseRejectedResult): string {
+  return `${source}: ${String(failure.reason?.message ?? failure.reason)}`;
+}
+
+async function readSources(
+  options: ChromeMonitorOptions,
+  pages: Map<string, TrackedPage>,
+): Promise<CycleReading> {
+  const reading: CycleReading = { points: [], problems: [], found: 0 };
+
+  const [processes, pagesRead] = await Promise.allSettled([
+    listChromeProcesses(options.processName),
+    readPages(options, pages),
+  ]);
+
+  if (processes.status === 'fulfilled') {
+    reading.points.push(...processPoints(processes.value));
+    reading.found = processes.value.length;
+  } else {
+    reading.problems.push(problem('processes', processes));
+  }
+
+  if (pagesRead.status === 'fulfilled') reading.points.push(...pagesRead.value);
+  else reading.problems.push(problem('tabs', pagesRead));
+
+  return reading;
+}
+
+/** Sends the points of a cycle. A failure is a problem of the cycle, not the monitor's end. */
+async function sendPoints(options: ChromeMonitorOptions, reading: CycleReading): Promise<void> {
+  if (reading.points.length === 0) return;
+
+  try {
+    await postMonitorPoints(options, reading.points, options.signal);
+  } catch (error) {
+    reading.problems.push(`send: ${error instanceof Error ? error.message : String(error)}`);
+  }
+}
+
+async function runCycle(
+  options: ChromeMonitorOptions,
+  pages: Map<string, TrackedPage>,
+): Promise<void> {
+  const started = Date.now();
+  const reading = await readSources(options, pages);
+
+  if (options.signal.aborted) return;
+
+  await sendPoints(options, reading);
+
+  options.report(
+    `${new Date(started).toISOString()}  processes=${reading.found} tabs=${pages.size} points=${reading.points.length}` +
+      (reading.problems.length > 0 ? `  (${reading.problems.join('; ')})` : ''),
+  );
+
+  await sleep(Math.max(0, options.intervalMs - (Date.now() - started)), options.signal);
+}
+
 /**
  * Samples until the signal aborts. A failing source or a failing send is
  * reported and tried again on the next cycle: the monitor outlives a browser
@@ -403,41 +487,7 @@ export async function runChromeMonitor(options: ChromeMonitorOptions): Promise<v
   const pages = new Map<string, TrackedPage>();
 
   try {
-    while (!options.signal.aborted) {
-      const started = Date.now();
-      const points: MonitorPoint[] = [];
-      const problems: string[] = [];
-
-      const [processes, pagesRead] = await Promise.allSettled([
-        listChromeProcesses(options.processName),
-        readPages(options, pages),
-      ]);
-
-      if (processes.status === 'fulfilled') points.push(...processPoints(processes.value));
-      else problems.push(`processes: ${String(processes.reason?.message ?? processes.reason)}`);
-
-      if (pagesRead.status === 'fulfilled') points.push(...pagesRead.value);
-      else problems.push(`tabs: ${String(pagesRead.reason?.message ?? pagesRead.reason)}`);
-
-      if (options.signal.aborted) break;
-
-      if (points.length > 0) {
-        try {
-          await postMonitorPoints(options, points, options.signal);
-        } catch (error) {
-          problems.push(`send: ${error instanceof Error ? error.message : String(error)}`);
-        }
-      }
-
-      const found = processes.status === 'fulfilled' ? processes.value.length : 0;
-
-      options.report(
-        `${new Date(started).toISOString()}  processes=${found} tabs=${pages.size} points=${points.length}` +
-          (problems.length > 0 ? `  (${problems.join('; ')})` : ''),
-      );
-
-      await sleep(Math.max(0, options.intervalMs - (Date.now() - started)), options.signal);
-    }
+    while (!options.signal.aborted) await runCycle(options, pages);
   } finally {
     for (const page of pages.values()) page.session.close();
   }
