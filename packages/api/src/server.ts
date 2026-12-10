@@ -29,7 +29,11 @@ const PORT = parseInt(process.env.PORT || '4000', 10);
 const API_KEY = process.env.API_KEY;
 const IS_DEV = process.env.NODE_ENV !== 'production';
 
-const CORS_ORIGIN = resolveCorsOrigin(process.env.CORS_ORIGIN);
+// Unset: any loopback origin on any port (lib/cors-origin.ts). A refused
+// origin is logged once: the browser only reports it in the page's console.
+const CORS = resolveCorsOrigin(process.env.CORS_ORIGIN, (origin, hint) => {
+  console.warn(`⚠️  CORS: refused requests from ${origin}: ${hint}.`);
+});
 
 const ENABLE_RATE_LIMIT = process.env.ENABLE_RATE_LIMIT !== 'false';
 
@@ -49,7 +53,7 @@ const app = new Hono();
 app.use(
   '*',
   cors({
-    origin: CORS_ORIGIN,
+    origin: CORS.origin,
     allowHeaders: ['Content-Type', 'X-Channel', 'X-API-KEY', 'X-Source', 'X-Instance-Id'],
   }),
 );
@@ -345,6 +349,10 @@ if (!QUIET)
   ║   DB:        ${dbPath.padEnd(28)}║
   ║                                           ║
   ╚═══════════════════════════════════════════╝
+`);
+
+if (!QUIET)
+  console.log(`  CORS: ${CORS.describe}
 `);
 
 const server = Bun.serve({

@@ -44,4 +44,4 @@ export type { SignalBufferOptions } from './signal-buffer.js';
 
 export { postOtlp } from './http.js';
 
-export type { PostOtlpOptions } from './http.js';
+export type { DeliveryProblem, PostOtlpOptions } from './http.js';
