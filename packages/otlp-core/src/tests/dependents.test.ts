@@ -4,9 +4,9 @@ import browserTransport from '../../../browser-transport/package.json';
 import transport from '../../../transport/package.json';
 import core from '../../package.json';
 
-// The transports pin a semver range, not workspace:*, because npm publish does
-// not rewrite workspace ranges. On 0.x a minor bump of core falls outside
-// ^0.1.0, so a forgotten range update would silently install an old core.
+// The transports pin the exact core version, not workspace:*, because npm
+// publish does not rewrite workspace ranges. scripts/bump-version.js moves the
+// pin with every release; a forgotten one would install an old core.
 describe('dependents', () => {
   it.each([
     ['@abbacchio/transport', transport.dependencies['@abbacchio/otlp-core']],

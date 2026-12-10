@@ -2,97 +2,117 @@
 
 Este directorio contiene los workflows de CI/CD para Abbacchio.
 
-## Un solo comando para publicar todo
+## Publicar todo con un tag
+
+Todos los paquetes llevan la misma versión. Un tag publica todo con esa versión.
 
 ```bash
-# 1. Actualiza las versiones en package.json (si hay cambios en los paquetes npm)
-# 2. Commit los cambios
-git add .
-git commit -m "chore: release v0.2.0"
+# 1. Sube la versión en todos los paquetes (patch, minor, major o x.y.z)
+bun scripts/bump-version.js patch
+bun install
 
-# 3. Crea y pushea el tag
-git tag v0.2.0
-git push origin master --tags
-
-# Esto dispara AMBOS workflows en paralelo:
-# - Release Desktop App (Windows, macOS, Linux)
-# - Publish npm Packages (@abbacchio/transport, @abbacchio/browser-transport)
+# 2. Commit y tag
+git commit -am "chore: release v0.3.2"
+git tag v0.3.2
+git push origin master v0.3.2
 ```
+
+Un push a `master` sin tag no publica nada.
 
 ## Workflows
 
-| Workflow            | Archivo           | Trigger  | Qué hace                                           |
-| ------------------- | ----------------- | -------- | -------------------------------------------------- |
-| **Release Desktop** | `release.yml`     | Tag `v*` | Compila Tauri para Win/Mac/Linux → GitHub Releases |
-| **Publish npm**     | `npm-publish.yml` | Tag `v*` | Publica paquetes npm (si la versión no existe)     |
+| Workflow    | Archivo       | Trigger              | Qué hace                                            |
+| ----------- | ------------- | -------------------- | --------------------------------------------------- |
+| **CI**      | `ci.yml`      | Push y PR a `master` | Build, lint, formato y tests                        |
+| **Release** | `release.yml` | Tag `v*`             | Publica npm, PyPI y la app de escritorio            |
+| **Release** | `release.yml` | Manual (Actions)     | Ensayo: compila y empaqueta todo, sin publicar nada |
 
-## Diagrama
+## Qué hace el release
 
 ```
-git tag v0.2.0 && git push origin --tags
-                    │
-     ┌──────────────┴──────────────┐
-     ▼                             ▼
-Release Desktop App         Publish npm Packages
-     │                             │
-     ▼                             ▼
-GitHub Releases              npmjs.com
-(exe, dmg, AppImage)         (@abbacchio/*)
+git push origin v0.3.2
+        │
+        ▼
+     verify ── todas las versiones deben ser 0.3.2; si no, se detiene aquí
+        │
+   ┌────┼──────────────┐
+   ▼    ▼              ▼
+  npm  pypi         desktop
+   │    │              │
+   ▼    ▼              ▼
+npmjs  PyPI      GitHub Releases
 ```
+
+| Paquete                        | Registro        | Orden                  |
+| ------------------------------ | --------------- | ---------------------- |
+| `@abbacchio/otlp-core`         | npm             | Primero                |
+| `@abbacchio/transport`         | npm             | Después de `otlp-core` |
+| `@abbacchio/browser-transport` | npm             | Después de `otlp-core` |
+| `@abbacchio/api`               | npm             |                        |
+| `@abbacchio/mcp`               | npm             |                        |
+| `abbacchio-transport`          | PyPI            |                        |
+| App de escritorio              | GitHub Releases | Windows, macOS, Linux  |
+
+Una versión que ya está en el registro se salta. Por eso, si el release falla a medias, se puede volver a ejecutar el mismo workflow (**Re-run failed jobs**) sin cambiar el tag.
 
 ## Configuración requerida
+
+### Trusted publishing (npm y PyPI)
+
+No hay tokens. npm y PyPI confían en este repositorio y en el archivo `release.yml`. Se configura una vez por paquete:
+
+**npm** (en npmjs.com, en cada paquete: Settings → Trusted Publisher → GitHub Actions)
+
+| Campo                | Valor         |
+| -------------------- | ------------- |
+| Organization or user | `ironmussa`   |
+| Repository           | `abbacchio`   |
+| Workflow filename    | `release.yml` |
+| Environment          | (vacío)       |
+
+Los cinco paquetes: `@abbacchio/otlp-core`, `@abbacchio/transport`, `@abbacchio/browser-transport`, `@abbacchio/api`, `@abbacchio/mcp`.
+
+npm solo deja configurar un paquete que ya existe. Un paquete nuevo se publica la primera vez a mano, desde tu máquina, y después se le configura el trusted publisher:
+
+```bash
+bun install
+bun run build
+cd packages/<paquete>
+npm publish --access public
+```
+
+Publica `otlp-core` antes que los transports.
+
+**PyPI** (en pypi.org, proyecto `abbacchio-transport`: Settings → Publishing)
+
+| Campo            | Valor         |
+| ---------------- | ------------- |
+| Owner            | `ironmussa`   |
+| Repository name  | `abbacchio`   |
+| Workflow name    | `release.yml` |
+| Environment name | (vacío)       |
+
+Los valores distinguen mayúsculas de minúsculas. Si se renombra `release.yml` o el repositorio cambia de organización, hay que actualizar ambos registros.
+
+El campo `repository.url` de cada `package.json` debe ser `https://github.com/ironmussa/abbacchio`: npm lo compara con el repositorio que publica.
 
 ### Secretos (Settings → Secrets and variables → Actions)
 
 | Secreto                              | Requerido | Descripción                                |
 | ------------------------------------ | --------- | ------------------------------------------ |
-| `NPM_TOKEN`                          | **Sí**    | Token de npm para publicar paquetes        |
 | `TAURI_SIGNING_PRIVATE_KEY`          | No        | Clave para firmar actualizaciones de Tauri |
 | `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | No        | Password de la clave                       |
 
-### Permisos (Settings → Actions → General)
+`NPM_TOKEN` ya no se usa y se puede borrar.
 
-- **Workflow permissions**: "Read and write permissions"
+## Ensayo sin publicar
 
-## Flujo de trabajo recomendado
+1. Ve a **Actions → Release**
+2. Click **"Run workflow"**
 
-### Nuevo release (todo junto)
+Compila y empaqueta los paquetes de npm y de Python sin publicarlos. No compila la app de escritorio.
 
-```bash
-# 1. Asegúrate de estar en master actualizado
-git checkout master
-git pull
-
-# 2. Si hay cambios en los paquetes npm, actualiza las versiones
-# packages/transport/package.json → "version": "0.2.0"
-# packages/browser-transport/package.json → "version": "0.2.0"
-
-# 3. Commit y tag
-git add .
-git commit -m "chore: release v0.2.0"
-git tag v0.2.0
-git push origin master --tags
-```
-
-### Solo desktop (sin cambios en npm)
-
-Si no actualizaste las versiones de los paquetes npm, el workflow de npm detectará que las versiones ya existen y las saltará automáticamente.
-
-```bash
-git tag v0.2.1
-git push origin v0.2.1
-# Desktop se compila, npm se salta (versiones ya existen)
-```
-
-### Release manual desde GitHub UI
-
-1. Ve a **Actions**
-2. Selecciona el workflow que quieras
-3. Click **"Run workflow"**
-
-## Artefactos generados
-
-### Desktop (GitHub Releases)
+## Artefactos de escritorio
 
 | Plataforma          | Archivos                                 |
 | ------------------- | ---------------------------------------- |
@@ -101,41 +121,21 @@ git push origin v0.2.1
 | macOS Apple Silicon | `Abbacchio_x.x.x_aarch64.dmg`            |
 | Linux               | `Abbacchio_x.x.x_amd64.AppImage`, `.deb` |
 
-### npm Packages
-
-| Paquete                        | Descripción                           |
-| ------------------------------ | ------------------------------------- |
-| `@abbacchio/transport`         | Transports para Pino, Winston, Bunyan |
-| `@abbacchio/browser-transport` | Cliente de logging para browser/React |
-
-## Convenciones de versión
-
-| Tag              | Tipo        | Ejemplo                           |
-| ---------------- | ----------- | --------------------------------- |
-| `v1.0.0`         | Stable      | Release de producción             |
-| `v1.0.0-beta`    | Pre-release | Marcado como prerelease en GitHub |
-| `v1.0.0-alpha.1` | Alpha       | Para testing interno              |
-
-## Tiempos estimados
-
-| Workflow                      | Tiempo     |
-| ----------------------------- | ---------- |
-| Release Desktop (primera vez) | ~10-15 min |
-| Release Desktop (con cache)   | ~5-8 min   |
-| Publish npm                   | ~1-2 min   |
-
 ## Troubleshooting
 
-### El workflow no se ejecuta
+### El job `verify` falla
 
-- Verifica que el tag tenga formato `v*` (ejemplo: `v0.2.0`)
-- Asegúrate de pushear el tag: `git push origin v0.2.0`
+Algún archivo tiene otra versión que el tag. El log dice cuál. Corre `bun scripts/bump-version.js <versión>`, haz commit y mueve el tag a ese commit.
 
-### Error npm 403 Forbidden
+### npm responde 404 o 403 al publicar
 
-- Verifica que `NPM_TOKEN` esté configurado en Secrets
-- El token debe tener permisos de escritura
-- Si usas 2FA, el token debe ser tipo "Automation" o "Granular" con bypass
+- El paquete no tiene trusted publisher, o algún campo no coincide exactamente (`ironmussa`, `abbacchio`, `release.yml`).
+- El paquete nunca se ha publicado: la primera vez es a mano (ver arriba).
+- `repository.url` del `package.json` no apunta a `ironmussa/abbacchio`.
+
+### PyPI rechaza la publicación
+
+El trusted publisher del proyecto no apunta a `ironmussa/abbacchio` con `release.yml`.
 
 ### Build de Tauri falla
 
@@ -144,6 +144,6 @@ git push origin v0.2.1
 
 ## Links útiles
 
-- [GitHub Actions Docs](https://docs.github.com/en/actions)
+- [npm Trusted Publishing](https://docs.npmjs.com/trusted-publishers)
+- [PyPI Trusted Publishing](https://docs.pypi.org/trusted-publishers/)
 - [Tauri GitHub Action](https://github.com/tauri-apps/tauri-action)
-- [npm Publishing](https://docs.npmjs.com/cli/v10/commands/npm-publish)

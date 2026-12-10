@@ -79,43 +79,47 @@ bun scripts/js/insert-test-logs-pino.ts --name my-service
 
 ## Releasing
 
-All packages are versioned together and released via git tags.
+Every package carries the same version and one git tag releases all of them.
 
-### 1. Bump version
+### 1. Bump the version
 
-Update the version in all packages using the `/bump-version` command or manually edit:
+```bash
+bun scripts/bump-version.js patch   # or minor, major, or an exact version such as 0.4.0
+bun install                         # refreshes bun.lock
+```
 
-- `package.json` (root)
-- `packages/transport/package.json`
-- `packages/browser-transport/package.json`
-- `packages/desktop/src-tauri/tauri.conf.json`
-- `python/pyproject.toml`
-
-`packages/otlp-core/package.json` is versioned on its own and is not bumped with the rest. When you change it, also update the `@abbacchio/otlp-core` range in both transports' `dependencies`: on 0.x, `^0.1.0` does not accept `0.2.0`.
+The script (also available as the `/bump-version` command) writes the version in every package, including `@abbacchio/otlp-core` and the exact core version both transports depend on. `bun scripts/bump-version.js --check` fails when any file disagrees.
 
 ### 2. Commit and tag
 
 ```bash
-git add .
-git commit -m "chore: bump version to 0.1.2"
-git tag v0.1.2
-git push origin master --tags
+git commit -am "chore: release v0.3.2"
+git tag v0.3.2
+git push origin master v0.3.2
 ```
 
-### 3. Automated releases
+### 3. Automated release
 
-The tag triggers GitHub Actions workflows that automatically publish:
+The tag runs `.github/workflows/release.yml`. It stops if any package has a version other than the tag, then publishes:
 
 | Package                        | Registry        | Install                                         |
 | ------------------------------ | --------------- | ----------------------------------------------- |
 | `@abbacchio/otlp-core`         | npm             | Installed with the transports (published first) |
 | `@abbacchio/transport`         | npm             | `npm install @abbacchio/transport`              |
 | `@abbacchio/browser-transport` | npm             | `npm install @abbacchio/browser-transport`      |
+| `@abbacchio/api`               | npm             | `bunx @abbacchio/api`                           |
+| `@abbacchio/mcp`               | npm             | `bunx @abbacchio/mcp`                           |
 | `abbacchio-transport`          | PyPI            | `pip install abbacchio-transport`               |
 | Desktop app                    | GitHub Releases | Download from releases page                     |
 
+A push to `master` without a tag publishes nothing. A version already on a registry is skipped, so a release that failed halfway can be re-run. Running the workflow by hand from the Actions tab is a rehearsal: it builds and packs, and publishes nothing.
+
 ### Prerequisites for publishing
 
-- **npm**: Set `NPM_TOKEN` secret in GitHub repository settings
-- **PyPI**: Configure [Trusted Publishing](https://docs.pypi.org/trusted-publishers/) for `abbacchio-transport`
+Publishing uses trusted publishing: no tokens are stored. Each registry trusts the repository `ironmussa/abbacchio` and the workflow file `release.yml`.
+
+- **npm**: on npmjs.com, add a [trusted publisher](https://docs.npmjs.com/trusted-publishers) to each of the five packages (organization `ironmussa`, repository `abbacchio`, workflow `release.yml`). npm only allows this for a package that already exists, so the first version of a new package is published by hand with `npm publish --access public`.
+- **PyPI**: configure [Trusted Publishing](https://docs.pypi.org/trusted-publishers/) for `abbacchio-transport` with the same three values.
 - **Desktop**: Tauri signing keys configured (optional, for auto-updates)
+
+See `.github/workflows/README.md` for the step-by-step setup and troubleshooting.

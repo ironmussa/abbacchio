@@ -1,6 +1,6 @@
 {
   "name": "@abbacchio/transport",
-  "version": "0.2.0",
+  "version": "0.3.1",
   "description": "OTLP-native Node.js transports for Pino, Winston, and Bunyan - send logs, metrics, and traces to Abbacchio",
   "keywords": [
     "bunyan",
@@ -15,7 +15,8 @@
   "author": "",
   "repository": {
     "type": "git",
-    "url": "https://github.com/ironmussa/abbacchio"
+    "url": "https://github.com/ironmussa/abbacchio",
+    "directory": "packages/transport"
   },
   "type": "module",
   "main": "dist/index.js",
@@ -49,7 +50,7 @@
     "test": "bun test --conditions source src/tests"
   },
   "dependencies": {
-    "@abbacchio/otlp-core": "^0.1.0",
+    "@abbacchio/otlp-core": "0.3.1",
     "pino-abstract-transport": "^3.0.0",
     "winston-transport": "^4.9.0"
   },

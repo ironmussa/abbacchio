@@ -1,60 +1,40 @@
 # Bump Version
 
-Synchronize and bump versions across all packages in the monorepo.
-
-## Version Files
-
-Update the version in ALL of these files:
-
-### JavaScript/TypeScript packages (package.json)
-1. `package.json` (root)
-2. `packages/transport/package.json`
-3. `packages/browser-transport/package.json`
-4. `packages/api/package.json`
-5. `packages/dashboard/package.json`
-
-### Tauri desktop app
-6. `packages/desktop/src-tauri/tauri.conf.json`
-
-### Python package
-7. `python/pyproject.toml`
+Every package of the monorepo carries the same version. `scripts/bump-version.js` sets it in all of them.
 
 ## Instructions
 
-1. Ask the user what type of bump they want:
-   - **patch** (0.1.0 → 0.1.1) - Bug fixes, minor changes
-   - **minor** (0.1.0 → 0.2.0) - New features, backwards compatible
-   - **major** (0.1.0 → 1.0.0) - Breaking changes
+1. Show the current version: `bun scripts/bump-version.js --check` (it also reports any file that disagrees).
 
-2. Or ask if they want to set a specific version (e.g., "0.2.0")
+2. Ask the user what they want, unless they already said it:
+   - **patch** (0.3.1 → 0.3.2): bug fixes, small changes
+   - **minor** (0.3.1 → 0.4.0): new features, or anything that breaks compatibility while on 0.x
+   - **major** (0.3.1 → 1.0.0)
+   - a specific version (for example `0.4.0`)
 
-3. Read the current version from `package.json` (root) as the source of truth
+3. Run it, then refresh the lockfile:
 
-4. Update ALL version files listed above to the new version
-
-5. Show a summary of changes:
-   ```
-   Version bump: 0.1.0 → 0.1.1
-
-   Updated files:
-   ✓ package.json
-   ✓ packages/transport/package.json
-   ✓ packages/browser-transport/package.json
-   ✓ packages/api/package.json
-   ✓ packages/dashboard/package.json
-   ✓ packages/desktop/src-tauri/tauri.conf.json
-   ✓ python/pyproject.toml
+   ```bash
+   bun scripts/bump-version.js <patch|minor|major|x.y.z>
+   bun install
    ```
 
-6. Ask if the user wants to commit the version bump
+4. Show the list of files the script printed.
 
-## Version Format
+5. Remind the user to update `CHANGELOG.md` if it exists.
 
-All packages use semantic versioning: `MAJOR.MINOR.PATCH`
+6. Ask before committing. Do NOT commit, tag or push on your own.
 
-## Notes
+## What it updates
 
-- The root `package.json` is the source of truth for the current version
-- All packages should have the same version number
-- After bumping, remind the user to update CHANGELOG.md if it exists
-- Do NOT automatically commit - ask the user first
+- `package.json` of the root and of every package in `packages/`
+- The exact `@abbacchio/otlp-core` version both transports depend on
+- `packages/mcp/src/index.ts` (the version the MCP server reports)
+- `packages/desktop/src-tauri/tauri.conf.json` and `Cargo.toml`
+- `python/pyproject.toml` and `python/abbacchio_transport/__init__.py`
+
+The list lives in `VERSION_FILES` inside the script. Add a new package there, never by hand.
+
+## Releasing
+
+A tag `v<version>` on a commit where every file has that version runs `.github/workflows/release.yml`, which publishes npm, PyPI and the desktop app. See `docs/development.md`.
