@@ -1,6 +1,6 @@
 # @abbacchio/otlp-core
 
-Shared internals of the [Abbacchio](https://github.com/mood-agency/abbacchio) transports. You do not need to install it yourself: [`@abbacchio/transport`](https://www.npmjs.com/package/@abbacchio/transport) and [`@abbacchio/browser-transport`](https://www.npmjs.com/package/@abbacchio/browser-transport) depend on it.
+Shared internals of the [Abbacchio](https://github.com/ironmussa/abbacchio) transports. You do not need to install it yourself: [`@abbacchio/transport`](https://www.npmjs.com/package/@abbacchio/transport) and [`@abbacchio/browser-transport`](https://www.npmjs.com/package/@abbacchio/browser-transport) depend on it.
 
 It contains:
 

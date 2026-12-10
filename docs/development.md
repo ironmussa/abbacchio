@@ -4,7 +4,7 @@
 
 ```bash
 # Clone the repo
-git clone https://github.com/yourusername/abbacchio.git
+git clone https://github.com/ironmussa/abbacchio.git
 cd abbacchio
 
 # Install dependencies

@@ -58,7 +58,7 @@ Bench options:
   Exit codes: 0 ok, 1 regression, 2 error, 3 not enough data
 
 Environment variables always win over sandbox defaults; flags win over both.
-See https://github.com/mood-agency/abbacchio/blob/master/docs/configuration.md
+See https://github.com/ironmussa/abbacchio/blob/master/docs/configuration.md
 `;
 
 /** Set an env var unless the caller already chose a value. */

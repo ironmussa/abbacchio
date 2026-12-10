@@ -1,6 +1,6 @@
 # @abbacchio/transport
 
-Node.js log transports for sending logs to [Abbacchio](https://github.com/pekonchan/pino-live) - a real-time log viewer dashboard.
+Node.js log transports for sending logs to [Abbacchio](https://github.com/ironmussa/abbacchio) - a real-time log viewer dashboard.
 
 Supports **Pino**, **Winston**, **Bunyan**, and **Console**.
 

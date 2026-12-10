@@ -1,6 +1,6 @@
 # Abbacchio Transport (Python)
 
-Python logging transports for [Abbacchio](https://github.com/yourusername/abbacchio) log viewer.
+Python logging transports for [Abbacchio](https://github.com/ironmussa/abbacchio) log viewer.
 
 Supports:
 - Python stdlib `logging`
