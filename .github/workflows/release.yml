@@ -38,7 +38,7 @@ jobs:
 
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version-file: package.json
+          bun-version: canary
 
       - name: Check versions
         run: |
@@ -105,7 +105,7 @@ jobs:
 
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version-file: package.json
+          bun-version: canary
 
       - uses: actions/setup-node@v4
         with:
@@ -128,6 +128,11 @@ jobs:
           bun run --filter @abbacchio/dashboard build
           bun run --filter @abbacchio/api build
           bun run --filter @abbacchio/mcp build
+
+      # Pack, install in an empty project and use every package: nothing is
+      # published unless the tarballs work.
+      - name: Smoke test the packages
+        run: bun scripts/smoke-packages.ts
 
       # A version already on npm is skipped, so a failed release can be re-run.
       #
