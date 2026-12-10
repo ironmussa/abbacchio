@@ -1,35 +1,46 @@
 # Abbacchio
 
-Real-time log viewer dashboard with HTTP ingestion. Works with **any logging library** - Pino, Winston, Bunyan, or plain console. Send logs from your application and view them in a beautiful, searchable UI.
+Real-time viewer for logs, metrics and traces, with HTTP ingestion. It works with **any logging library** (Pino, Winston, Bunyan, plain console, Python `logging`) and with any OpenTelemetry exporter. Send telemetry from your application, watch it in a searchable dashboard, and let your coding agent query it to fix what it finds.
 
 ## Features
 
-- **Multi-logger support** - Pino, Winston, Bunyan, Console, or any HTTP client
+- **Multi-logger support** - Pino, Winston, Bunyan, Console, Python, or any HTTP client
 - **OpenTelemetry native** - OTLP/HTTP JSON receiver for logs, metrics, and traces
-- **Real-time streaming** via HTTP polling
-- **Multi-channel support** - view logs from multiple apps in one dashboard
-- **Searchable** - full-text search across all log fields
+- **Real-time streaming** - new logs reach the dashboard over Server-Sent Events
+- **Multi-channel support** - view several apps in one dashboard
+- **Searchable** - full-text search across the message and every field
 - **Filterable** - by log level, channel, and namespace
-- **Expandable JSON** - click to expand structured data
-- **Dark/Light mode** - automatic system preference detection
-- **Auto-scroll** - pauses when you scroll up, with "new logs" indicator
-- **Claude Code integration** - MCP server for AI-assisted debugging
-- **SQLite persistence** - logs stored in SQLite on server-side
+- **SQL access** - query logs, spans and metrics with read-only SQL
+- **Regression checks** - compare a span or metric between two versions and get a verdict
+- **Built for coding agents** - an MCP server and two installable skills
+- **SQLite persistence** - one file on the server, or fully in memory
 
 ## Quick Start
 
 ### 1. Start the server
 
+You only need [Bun](https://bun.sh):
+
 ```bash
-# Development (from cloned repo)
-bun install
-bun run dev
+bunx @abbacchio/api sandbox
 ```
 
-- API available at http://localhost:4000
-- Dashboard available at http://localhost:5173
+The API and the dashboard are both at http://localhost:4000. The sandbox is made for local work: no API key, no rate limit, SQL queries on. It starts with an empty database every time; add `--keep` to keep the data between runs.
 
-### 3. Send logs
+For a server that stays up, run `bunx @abbacchio/api` with `NODE_ENV=production` and an `API_KEY`. See [Configuration](docs/configuration.md).
+
+To work on Abbacchio itself, clone the repository instead:
+
+```bash
+bun install
+bun run dev      # API at http://localhost:4000, dashboard at http://localhost:5173
+```
+
+### 2. Send logs
+
+```bash
+npm install @abbacchio/transport
+```
 
 ```typescript
 import pino from 'pino';
@@ -39,10 +50,10 @@ const logger = pino({
     targets: [
       { target: 'pino-pretty' },
       {
-        target: 'abbacchio/transports/pino',
+        target: '@abbacchio/transport/pino',
         options: {
-          url: 'http://localhost:4000/api/logs',
-          channel: 'my-app',
+          endpoint: 'http://localhost:4000',
+          serviceName: 'my-app', // the channel in the dashboard
         },
       },
     ],
@@ -52,9 +63,30 @@ const logger = pino({
 logger.info({ user: 'john' }, 'User logged in');
 ```
 
+The transport also reads the standard `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_SERVICE_NAME`, `OTEL_RESOURCE_ATTRIBUTES` and `OTEL_EXPORTER_OTLP_HEADERS` variables, so the options can stay empty. Explicit options win over the environment.
+
+### 3. Open the dashboard
+
+Go to http://localhost:4000 and pick your channel.
+
+## Packages
+
+Every package carries the same version and is released together.
+
+| Package                                                      | Registry | What it is                                                |
+| ------------------------------------------------------------ | -------- | --------------------------------------------------------- |
+| [`@abbacchio/api`](packages/api)                             | npm      | The server and the dashboard, run with `bunx`             |
+| [`@abbacchio/transport`](packages/transport)                 | npm      | Node.js transports: Pino, Winston, Bunyan, console        |
+| [`@abbacchio/browser-transport`](packages/browser-transport) | npm      | Browser logger, console capture, web vitals, React hooks  |
+| [`@abbacchio/otlp-core`](packages/otlp-core)                 | npm      | Shared internals of both transports (installed with them) |
+| [`@abbacchio/mcp`](packages/mcp)                             | npm      | MCP server for Claude Code and other agents               |
+| [`abbacchio-transport`](python)                              | PyPI     | Python transports: `logging`, structlog, loguru           |
+
+An experimental Rust server lives in [`packages/api-rs`](packages/api-rs). It reads and writes the same database and is not published.
+
 ## OpenTelemetry (OTLP) Support
 
-Abbacchio natively accepts **OTLP/HTTP JSON** for logs, metrics, and traces. This means you can use any OpenTelemetry-compatible exporter — including `pino-opentelemetry-transport` — to send data to Abbacchio without installing `@abbacchio/transport`.
+Abbacchio natively accepts **OTLP/HTTP JSON** for logs, metrics, and traces. This means you can use any OpenTelemetry-compatible exporter, including `pino-opentelemetry-transport`, to send data to Abbacchio without installing `@abbacchio/transport`.
 
 ### Using pino-opentelemetry-transport
 
@@ -156,6 +188,51 @@ function VideoProcessor() {
 
 This will generate an OTLP Span containing the duration and exact memory metrics (`memory.delta_bytes`, `memory.is_leak_suspect`, etc.), allowing you to instantly pinpoint memory leaks caused by specific user interactions or backend processes.
 
+## Coding Agents
+
+Abbacchio is meant to be read by an agent as much as by a person. There are two ways in, and they work together.
+
+### Skills
+
+Two [agent skills](https://code.claude.com/docs/en/skills) teach an agent how to use the data. They work in any project that sends telemetry to Abbacchio and need only Bun and a running server.
+
+| Skill                    | What it does                                                                                                                                  |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `abbacchio-query`        | Reads the data: the schema, the SQL endpoint and query recipes for logs, traces and metrics. It never changes code.                           |
+| `improve-from-telemetry` | Turns the data into code changes: ranks the errors, slow spans and noisy logs, finds the code, fixes the cause and verifies it with new data. |
+
+Install them in your project:
+
+```bash
+npx skills add ironmussa/abbacchio --skill abbacchio-query --skill improve-from-telemetry
+```
+
+Then ask in plain words: "show the errors of the last hour", "how long does `db.query` take", "fix the errors in the logs", "check for regressions".
+
+Each skill brings a script you can also run yourself:
+
+```bash
+bun .claude/skills/abbacchio-query/sql.ts "SELECT level_label, COUNT(*) AS n FROM logs GROUP BY 1"
+bun .claude/skills/improve-from-telemetry/triage.ts 60    # what went wrong in the last hour, ranked
+```
+
+### MCP server
+
+`@abbacchio/mcp` gives an agent tools to search logs, follow a trace, read metrics, run SQL and compare two versions:
+
+```json
+{
+  "mcpServers": {
+    "abbacchio": {
+      "command": "bunx",
+      "args": ["@abbacchio/mcp"]
+    }
+  }
+}
+```
+
+See [Claude Code](docs/claude-code.md) for the tools and the setup.
+
 ## High-Throughput & Agent Sandboxes
 
 To start a throwaway instance with one command (no Docker, no clone), you only need [Bun](https://bun.sh):
@@ -175,9 +252,9 @@ bunx @abbacchio/api bench --setup "bun install" --run "bun run load-test"
 
 See [Comparing Versions](docs/performance-comparison.md).
 
-Abbacchio is optimized to handle massive amounts of logs quickly. For ephemeral environments like AI Agent Sandboxes where you don't need persistent disk storage, you can run Abbacchio entirely in-memory with strict memory bounding.
+Abbacchio is optimized to handle massive amounts of logs quickly. Logs get time-ordered ids and reach the full-text index in bulk, once per write batch. [Benchmarks](docs/benchmarks.md) has the numbers.
 
-Set the following environment variables:
+For ephemeral environments like AI Agent Sandboxes where you don't need persistent disk storage, you can run Abbacchio entirely in-memory with strict memory bounding. Set the following environment variables:
 
 ```bash
 SQLITE_PATH=":memory:"       # Run completely in RAM (lightning fast, no disk I/O)
@@ -194,9 +271,10 @@ This configuration guarantees your sandbox will not hit an Out-Of-Memory (OOM) e
 - [Transports](docs/transports.md) - Pino, Winston, Bunyan, Console, HTTP
 - [API Reference](docs/api.md) - REST endpoints and log format
 - [Comparing Versions](docs/performance-comparison.md) - Detect performance regressions between builds
+- [Benchmarks](docs/benchmarks.md) - Throughput, latency and memory under load
 - [Channels](docs/channels.md) - Multi-channel support
 - [Dashboard](docs/dashboard.md) - URL parameters and filtering
-- [Claude Code](docs/claude-code.md) - AI-assisted debugging with MCP
+- [Claude Code](docs/claude-code.md) - Skills and the MCP server
 - [Configuration](docs/configuration.md) - Environment variables
 - [Development](docs/development.md) - Contributing and releasing
 
