@@ -31,6 +31,46 @@ It is also a real-time dashboard for people. It works with **any logging library
 - **Regression checks** - compare a span or metric between two versions and get a verdict
 - **SQLite persistence** - one file on the server, or fully in memory
 
+## What It Captures
+
+Logs are the start. Everything below lands in the same database under one channel per app, so one SQL query can put a slow click next to the requests and the server logs of the same moment.
+
+### From the browser
+
+`@abbacchio/browser-transport` captures what DevTools shows you and then forgets when the tab closes. Each kind is switched on by its own option.
+
+| Signal                | What gets recorded                                                                                                        |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| **Console**           | Every `console.log`, `info`, `warn`, `error` and `debug`, with its arguments. One import turns it on                      |
+| **Errors**            | Uncaught exceptions and unhandled promise rejections, with their stack                                                    |
+| **Network**           | `fetch`, `XMLHttpRequest` and WebSockets: method, URL, status and duration. Responses of 400 and above arrive as warnings |
+| **Web Vitals**        | LCP, INP, CLS, FCP and TTFB, each as a log with its rating (good, needs improvement, poor) and as a metric                |
+| **Main-thread jank**  | Long tasks over 50 ms, with the script the browser blames. These are the `[Violation]` warnings DevTools never logs       |
+| **Slow interactions** | Clicks, key presses and message handlers that took too long, with the element they hit                                    |
+| **Heap memory**       | JavaScript heap used, allocated and limit, sampled on an interval (Chromium)                                              |
+| **Memory profiling**  | A run you start from the console: heap plus counts of DOM elements, canvases, images and any selector or value you add    |
+| **Your own**          | Metrics (`log.metric`), spans (`log.startSpan`) and `traceWithMemory`, which records what one operation cost in memory    |
+
+The memory profiler is the tool for a leak in a tab that stays open for hours: it keeps a bounded history, marks named checkpoints, and stores each run so it can be compared after the tab is gone. See [Browser Memory Profiling](docs/memory-profiling.md).
+
+### From Node.js
+
+| Signal      | What gets recorded                                                                                                 |
+| ----------- | ------------------------------------------------------------------------------------------------------------------ |
+| **Logs**    | Everything Pino, Winston, Bunyan or the console emit, with their structured fields                                 |
+| **Spans**   | Named operations with exact sub-millisecond durations, attributes, status and parent, so a request reads as a tree |
+| **Metrics** | Gauges, sums and histograms with attributes                                                                        |
+| **Memory**  | `traceWithMemory` wraps an operation and records its memory before, after and the difference                       |
+| **Version** | `service.version` and the other resource attributes on every record, which is what makes two builds comparable     |
+
+### From Python
+
+Logs from `logging`, structlog and loguru, with their structured fields.
+
+### From anything else
+
+Any OpenTelemetry SDK that exports OTLP/HTTP JSON, in any language, and plain JSON posted to `/api/logs`.
+
 ## Quick Start
 
 ### 1. Start the server
