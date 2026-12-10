@@ -79,6 +79,9 @@ Monitor chrome options:
                         only process memory is sampled
       --no-animations   Do not count running animations (it evaluates one
                         expression in each tab)
+      --profile         Keep each tab's CPU profiler on and store its longest
+                        main-thread block with the functions it went to. Needs
+                        --cdp-port; slows the tabs a little
   -q, --quiet           Only print errors
 Monitor heap options:
       --cdp-port <n>    The browser's --remote-debugging-port. The tab freezes
@@ -339,12 +342,23 @@ async function benchCommand(args: string[]): Promise<void> {
   process.exit(code);
 }
 
-function monitorTarget(values: { url?: string; channel?: string }): { url: string; channel: string; apiKey?: string } {
-  const url = (values.url ?? process.env.ABBACCHIO_URL ?? 'http://localhost:4000').replace(/\/+$/, '');
+function monitorTarget(values: { url?: string; channel?: string }): {
+  url: string;
+  channel: string;
+  apiKey?: string;
+} {
+  const url = (values.url ?? process.env.ABBACCHIO_URL ?? 'http://localhost:4000').replace(
+    /\/+$/,
+    '',
+  );
 
   if (!/^https?:\/\//.test(url)) fail(`--url must start with http:// or https://`);
 
-  return { url, channel: values.channel ?? 'chrome-monitor', apiKey: process.env.ABBACCHIO_API_KEY };
+  return {
+    url,
+    channel: values.channel ?? 'chrome-monitor',
+    apiKey: process.env.ABBACCHIO_API_KEY,
+  };
 }
 
 async function monitorChrome(args: string[]): Promise<void> {
@@ -360,6 +374,7 @@ async function monitorChrome(args: string[]): Promise<void> {
         process: { type: 'string' },
         'cdp-port': { type: 'string' },
         'no-animations': { type: 'boolean', default: false },
+        profile: { type: 'boolean', default: false },
         quiet: { type: 'boolean', short: 'q', default: false },
       },
       strict: true,
@@ -371,9 +386,15 @@ async function monitorChrome(args: string[]): Promise<void> {
 
   const cdpPort = values['cdp-port'];
 
-  if (cdpPort !== undefined && (!/^\d+$/.test(cdpPort) || Number(cdpPort) < 1 || Number(cdpPort) > 65535)) {
+  if (
+    cdpPort !== undefined &&
+    (!/^\d+$/.test(cdpPort) || Number(cdpPort) < 1 || Number(cdpPort) > 65535)
+  ) {
     fail(`invalid --cdp-port "${cdpPort}"`);
   }
+
+  if (values.profile && cdpPort === undefined)
+    fail('--profile needs --cdp-port: a profile is taken through the debugging port');
 
   const processName = values.process ?? 'chrome';
 
@@ -389,8 +410,13 @@ async function monitorChrome(args: string[]): Promise<void> {
   const { runChromeMonitor } = await import('./monitor/chrome-monitor.js');
 
   if (!values.quiet) {
-    console.log(`Sampling "${processName}" every ${intervalMs / 1000}s into ${target.url} (channel ${target.channel})`
-      + (cdpPort === undefined ? '; process memory only (no --cdp-port)' : `; tabs through port ${cdpPort}`));
+    console.log(
+      `Sampling "${processName}" every ${intervalMs / 1000}s into ${target.url} (channel ${target.channel})` +
+        (cdpPort === undefined
+          ? '; process memory only (no --cdp-port)'
+          : `; tabs through port ${cdpPort}`) +
+        (values.profile ? ', with a CPU profile of each tab' : ''),
+    );
   }
 
   await runChromeMonitor({
@@ -399,6 +425,7 @@ async function monitorChrome(args: string[]): Promise<void> {
     processName,
     cdpPort: cdpPort === undefined ? undefined : Number(cdpPort),
     countAnimations: !values['no-animations'],
+    profile: values.profile,
     signal: controller.signal,
     report: (line) => {
       // A cycle with a problem is always shown; a clean one only when not quiet.
@@ -429,33 +456,68 @@ async function monitorCheck(args: string[]): Promise<void> {
 
   const target = monitorTarget(values);
   const windowMinutes = parsePositiveInt(values.window, '--window', 30);
-  const query = new URLSearchParams({ channel: target.channel, windowMinutes: String(windowMinutes) });
+
+  const query = new URLSearchParams({
+    channel: target.channel,
+    windowMinutes: String(windowMinutes),
+  });
+
   const headers: Record<string, string> = target.apiKey ? { 'X-API-KEY': target.apiKey } : {};
 
-  const response = await fetch(`${target.url}/api/monitor/findings?${query}`, { headers }).catch(() => null);
+  const response = await fetch(`${target.url}/api/monitor/findings?${query}`, { headers }).catch(
+    () => null,
+  );
 
   if (!response?.ok) {
-    console.error(`abbacchio monitor check: ${target.url} ${response ? `answered ${response.status}` : 'is not reachable'}`);
+    console.error(
+      `abbacchio monitor check: ${target.url} ${response ? `answered ${response.status}` : 'is not reachable'}`,
+    );
     process.exit(2);
   }
 
   // SAFETY: the response is this server's own /api/monitor/findings answer.
-  const report = await response.json() as {
+  const report = (await response.json()) as {
     samples: number;
     truncated: boolean;
-    findings: Array<{ rule: string; message: string }>;
+    coverage?: { tabs?: boolean; profiles?: boolean };
+    findings: Array<{ rule: string; message: string; details?: string[] }>;
   };
 
   if (values.json) {
     console.log(JSON.stringify(report, null, 2));
   } else if (report.samples === 0) {
-    console.log(`No samples in channel "${target.channel}" in the last ${windowMinutes} minutes. Is "abbacchio monitor chrome" running?`);
-  } else if (report.findings.length === 0) {
-    console.log(`Nothing found in ${report.samples} samples of the last ${windowMinutes} minutes.`);
+    console.log(
+      `No samples in channel "${target.channel}" in the last ${windowMinutes} minutes. Is "abbacchio monitor chrome" running?`,
+    );
   } else {
-    console.log(`${report.findings.length} finding(s) in ${report.samples} samples of the last ${windowMinutes} minutes:`);
+    if (report.findings.length === 0) {
+      console.log(
+        `Nothing found in ${report.samples} samples of the last ${windowMinutes} minutes.`,
+      );
+    } else {
+      console.log(
+        `${report.findings.length} finding(s) in ${report.samples} samples of the last ${windowMinutes} minutes:`,
+      );
 
-    for (const finding of report.findings) console.log(`  [${finding.rule}] ${finding.message}`);
+      for (const finding of report.findings) {
+        console.log(`  [${finding.rule}] ${finding.message}`);
+
+        for (const detail of finding.details ?? []) console.log(`      ${detail}`);
+      }
+    }
+
+    // Nothing found where nothing was read is not a clean result: say what was not read.
+    if (report.coverage && !report.coverage.tabs) {
+      console.log(
+        "No tab was sampled, so no main-thread rule had anything to read: the monitor needs the browser's" +
+          ' debugging port (--cdp-port, or MONITOR_CHROME_CDP_PORT for the one the server runs).',
+      );
+    } else if (report.coverage && !report.coverage.profiles) {
+      console.log(
+        'No CPU profile was taken, so a blocked main thread would not be found: run the monitor with' +
+          ' --profile (or MONITOR_CHROME_PROFILE=true).',
+      );
+    }
   }
 
   process.exit(report.samples === 0 ? 3 : report.findings.length > 0 ? 1 : 0);
@@ -486,9 +548,13 @@ async function monitorHeap(args: string[]): Promise<void> {
 
   const cdpPort = values['cdp-port'];
 
-  if ((cdpPort === undefined) === (values.file === undefined)) fail('monitor heap needs either --cdp-port <n> or --file <path>');
+  if ((cdpPort === undefined) === (values.file === undefined))
+    fail('monitor heap needs either --cdp-port <n> or --file <path>');
 
-  if (cdpPort !== undefined && (!/^\d+$/.test(cdpPort) || Number(cdpPort) < 1 || Number(cdpPort) > 65535)) {
+  if (
+    cdpPort !== undefined &&
+    (!/^\d+$/.test(cdpPort) || Number(cdpPort) < 1 || Number(cdpPort) > 65535)
+  ) {
     fail(`invalid --cdp-port "${cdpPort}"`);
   }
 
@@ -497,7 +563,10 @@ async function monitorHeap(args: string[]): Promise<void> {
   }
 
   const destination = monitorTarget(values);
-  const { captureHeapSnapshot, heapPoints, readHeapSnapshot } = await import('./monitor/heap-capture.js');
+
+  const { captureHeapSnapshot, heapPoints, readHeapSnapshot } =
+    await import('./monitor/heap-capture.js');
+
   const { formatHeapSummary, summarizeHeapSnapshot } = await import('./monitor/heap-summary.js');
   const { pageLabel } = await import('./monitor/chrome-pages.js');
   const { postMonitorPoints } = await import('./monitor/chrome-monitor.js');
@@ -505,9 +574,10 @@ async function monitorHeap(args: string[]): Promise<void> {
 
   const taken = values.file === undefined;
 
-  const path = values.file !== undefined
-    ? resolve(values.file)
-    : resolve(values.keep ?? join(tmpdir(), `abbacchio-heap-${Date.now()}.heapsnapshot`));
+  const path =
+    values.file !== undefined
+      ? resolve(values.file)
+      : resolve(values.keep ?? join(tmpdir(), `abbacchio-heap-${Date.now()}.heapsnapshot`));
 
   try {
     // A saved file is named by its file name alone: the folder says where a person keeps things.
@@ -521,17 +591,24 @@ async function monitorHeap(args: string[]): Promise<void> {
 
     const summary = summarizeHeapSnapshot(await readHeapSnapshot(path));
 
-    console.log(values.json ? JSON.stringify({ page, ...summary }, null, 2) : formatHeapSummary(summary, page));
+    console.log(
+      values.json
+        ? JSON.stringify({ page, ...summary }, null, 2)
+        : formatHeapSummary(summary, page),
+    );
 
     if (!values['no-store']) {
       try {
         await postMonitorPoints(destination, heapPoints(summary, page));
       } catch (err) {
-        console.error(`abbacchio monitor heap: summary not stored: ${err instanceof Error ? err.message : String(err)}`);
+        console.error(
+          `abbacchio monitor heap: summary not stored: ${err instanceof Error ? err.message : String(err)}`,
+        );
       }
     }
 
-    if (taken && values.keep !== undefined && !values.json) console.error(`Snapshot kept at ${path}`);
+    if (taken && values.keep !== undefined && !values.json)
+      console.error(`Snapshot kept at ${path}`);
   } catch (err) {
     console.error(`abbacchio monitor heap: ${err instanceof Error ? err.message : String(err)}`);
     process.exitCode = 2;

@@ -2,9 +2,21 @@ import { describe, it, expect, afterEach } from 'bun:test';
 import { mkdtempSync, readFileSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
+
 import type { Server } from 'bun';
-import { captureHeapSnapshot, chooseTarget, heapPoints, readHeapSnapshot } from '../../src/monitor/heap-capture.js';
-import { classifyText, formatHeapSummary, summarizeHeapSnapshot, type HeapSnapshotFile } from '../../src/monitor/heap-summary.js';
+
+import {
+  captureHeapSnapshot,
+  chooseTarget,
+  heapPoints,
+  readHeapSnapshot,
+} from '../../src/monitor/heap-capture.js';
+import {
+  classifyText,
+  formatHeapSummary,
+  summarizeHeapSnapshot,
+  type HeapSnapshotFile,
+} from '../../src/monitor/heap-summary.js';
 
 const TYPES = ['hidden', 'object', 'string', 'native', 'code'];
 
@@ -30,7 +42,14 @@ function snapshot(testNodes: TestNode[]): HeapSnapshotFile {
   };
 
   for (const node of testNodes) {
-    nodes.push(TYPES.indexOf(node.type), intern(node.name), nodes.length, node.size, node.to?.length ?? 0, node.detached ? 2 : 1);
+    nodes.push(
+      TYPES.indexOf(node.type),
+      intern(node.name),
+      nodes.length,
+      node.size,
+      node.to?.length ?? 0,
+      node.detached ? 2 : 1,
+    );
 
     // An edge names its target by the target's offset in `nodes`, 6 fields per node.
     for (const target of node.to ?? []) edges.push(0, 0, target * 6);
@@ -50,13 +69,17 @@ function snapshot(testNodes: TestNode[]): HeapSnapshotFile {
   };
 }
 
-const SOURCE = 'import { render } from "/src/main.tsx";\n//# sourceMappingURL=data:application/json;base64,AAAA';
+const SOURCE =
+  'import { render } from "/src/main.tsx";\n//# sourceMappingURL=data:application/json;base64,AAAA';
+
 const TOOL_OUTPUT = `Fetched https://example.test/docs ${'x'.repeat(200)}`;
 
 describe('classifyText', () => {
   it('recognizes what a string holds from how it starts', () => {
     expect(classifyText(SOURCE)).toBe('script source');
-    expect(classifyText('"use client"; import { o } from "/node_modules/.vite/deps/x.js";')).toBe('script source');
+    expect(classifyText('"use client"; import { o } from "/node_modules/.vite/deps/x.js";')).toBe(
+      'script source',
+    );
     expect(classifyText('{"version":3,"sources":["a.ts"],"mappings":"AAAA"}')).toBe('source map');
     expect(classifyText('{"default-file":{"body":"<path/>"}}')).toBe('json');
     expect(classifyText('<span class="hljs-keyword">import</span>')).toBe('markup');
@@ -91,7 +114,11 @@ describe('summarizeHeapSnapshot', () => {
   });
 
   it('groups by type and by constructor, largest first', () => {
-    expect(summary.byType[0]).toEqual({ name: 'native', count: 3, bytes: 50 + 200_000 + 64_000_000 });
+    expect(summary.byType[0]).toEqual({
+      name: 'native',
+      count: 3,
+      bytes: 50 + 200_000 + 64_000_000,
+    });
     expect(summary.topGroups.find((group) => group.name === 'object: FiberNode')).toEqual({
       name: 'object: FiberNode',
       count: 2,
@@ -126,8 +153,13 @@ describe('summarizeHeapSnapshot', () => {
 
     expect(byName('chrome.heap.total_bytes')[0]?.value).toBe(summary.totalBytes);
     expect(byName('chrome.heap.detached_nodes')[0]?.value).toBe(1);
-    expect(byName('chrome.heap.external_string_bytes')[0]?.attributes).toEqual({ page: 'https://app.test/', kind: 'script source' });
-    expect(byName('chrome.heap.type_bytes').map((point) => point.attributes.type)).toContain('native');
+    expect(byName('chrome.heap.external_string_bytes')[0]?.attributes).toEqual({
+      page: 'https://app.test/',
+      kind: 'script source',
+    });
+    expect(byName('chrome.heap.type_bytes').map((point) => point.attributes.type)).toContain(
+      'native',
+    );
     expect(JSON.stringify(points)).not.toContain('Fetched');
   });
 
@@ -178,7 +210,14 @@ describe('captureHeapSnapshot', () => {
       port: 0,
       fetch(request, srv) {
         if (new URL(request.url).pathname === '/json/list') {
-          return Response.json([{ id: 'T1', type: 'page', url: 'https://app.test/', webSocketDebuggerUrl: `ws://127.0.0.1:${srv.port}/page` }]);
+          return Response.json([
+            {
+              id: 'T1',
+              type: 'page',
+              url: 'https://app.test/',
+              webSocketDebuggerUrl: `ws://127.0.0.1:${srv.port}/page`,
+            },
+          ]);
         }
 
         return srv.upgrade(request) ? undefined : new Response('not found', { status: 404 });
@@ -189,7 +228,9 @@ describe('captureHeapSnapshot', () => {
 
           if (method === 'HeapProfiler.takeHeapSnapshot') {
             for (const chunk of [text.slice(0, half), text.slice(half)]) {
-              socket.send(JSON.stringify({ method: 'HeapProfiler.addHeapSnapshotChunk', params: { chunk } }));
+              socket.send(
+                JSON.stringify({ method: 'HeapProfiler.addHeapSnapshotChunk', params: { chunk } }),
+              );
             }
           }
 

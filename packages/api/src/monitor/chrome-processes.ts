@@ -104,7 +104,8 @@ async function run(command: string[]): Promise<string> {
     child.exited,
   ]);
 
-  if (code !== 0) throw new Error(`${command[0]} exited with ${code}: ${stderr.trim().slice(0, 200)}`);
+  if (code !== 0)
+    throw new Error(`${command[0]} exited with ${code}: ${stderr.trim().slice(0, 200)}`);
 
   return stdout;
 }
@@ -118,10 +119,13 @@ export async function listChromeProcesses(processName: string): Promise<ChromePr
   if (!/^[\w .-]+$/.test(processName)) throw new Error(`invalid process name "${processName}"`);
 
   if (process.platform === 'win32') {
-    const script = `Get-CimInstance Win32_Process -Filter "Name='${processName}.exe'" | `
-      + 'Select-Object ProcessId,CommandLine,PrivatePageCount,WorkingSetSize | ConvertTo-Json -Compress';
+    const script =
+      `Get-CimInstance Win32_Process -Filter "Name='${processName}.exe'" | ` +
+      'Select-Object ProcessId,CommandLine,PrivatePageCount,WorkingSetSize | ConvertTo-Json -Compress';
 
-    return parseWindowsProcesses(await run(['powershell.exe', '-NoProfile', '-NonInteractive', '-Command', script]));
+    return parseWindowsProcesses(
+      await run(['powershell.exe', '-NoProfile', '-NonInteractive', '-Command', script]),
+    );
   }
 
   return parsePsProcesses(await run(['ps', '-axo', 'pid=,rss=,args=']), processName);
