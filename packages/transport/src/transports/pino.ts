@@ -70,7 +70,7 @@ export { pinoTransport };
  * @example
  * ```typescript
  * import pino from "pino";
- * import { createPinoStream } from "@abbacchio/transport/transports/pino";
+ * import { createPinoStream } from "@abbacchio/transport";
  *
  * const stream = createPinoStream({
  *   endpoint: "http://localhost:4000",

@@ -6,11 +6,11 @@ Send logs from multiple applications to the same Abbacchio server. Each app iden
 
 ```typescript
 {
-  target: 'abbacchio/transports/pino',
+  target: '@abbacchio/transport/pino',
   options: {
-    url: 'http://localhost:4000/api/logs',
-    channel: 'api-server'  // Logs will be tagged with this channel
-  }
+    endpoint: 'http://localhost:4000',
+    serviceName: 'api-server', // Logs will be tagged with this channel
+  },
 }
 ```
 
