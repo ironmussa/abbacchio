@@ -43,6 +43,8 @@ git push origin v0.3.2
 npmjs  PyPI      GitHub Releases
 ```
 
+Antes de publicar corren dos jobs: `verify` (todas las versiones coinciden con el tag) y `checks` (build, lint, formato y tests, los mismos del CI). Si alguno falla, no se publica nada.
+
 | Paquete                        | Registro        | Orden                  |
 | ------------------------------ | --------------- | ---------------------- |
 | `@abbacchio/otlp-core`         | npm             | Primero                |
