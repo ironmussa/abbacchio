@@ -1,0 +1,9 @@
+# Keep LF on every platform: bash hooks fail on CRLF, and autocrlf on Windows
+# otherwise reports every file as modified.
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
+*.ico binary
+*.woff binary
+*.woff2 binary
