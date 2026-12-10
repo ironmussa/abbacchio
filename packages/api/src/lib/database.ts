@@ -378,11 +378,12 @@ export class LogDatabase {
   constructor(config: Partial<DatabaseConfig> = {}) {
     this.config = { ...getDefaultConfig(), ...config };
 
-    // A database in memory has no directory, and the current one exists. Bun on
-    // Windows throws EEXIST for mkdirSync('.', { recursive: true }).
+    // A database in memory has no directory. Bun on Windows throws for an
+    // existing directory such as '.', '..' or 'C:/' even with recursive: true,
+    // so only a missing one is created.
     const dir = dirname(this.config.path);
 
-    if (this.config.path !== ':memory:' && dir !== '.') {
+    if (this.config.path !== ':memory:' && !existsSync(dir)) {
       mkdirSync(dir, { recursive: true });
     }
 

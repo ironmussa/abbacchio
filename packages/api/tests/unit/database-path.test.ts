@@ -1,12 +1,12 @@
 import { describe, it, expect, afterEach } from 'bun:test';
-import { existsSync, mkdtempSync, rmSync } from 'fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 
 import { LogDatabase } from '../../src/lib/database.js';
 
-// Bun on Windows throws EEXIST for mkdirSync('.', { recursive: true }), and
-// dirname() of both ':memory:' and a bare file name is '.'.
+// Bun on Windows throws for mkdirSync of an existing '.' or '..' even with
+// recursive: true, and dirname() of ':memory:' and of a bare file name is '.'.
 describe('LogDatabase path', () => {
   const startDir = process.cwd();
   const dirs: string[] = [];
@@ -36,6 +36,18 @@ describe('LogDatabase path', () => {
     process.chdir(dir);
 
     const db = new LogDatabase({ path: 'logs.db' });
+    db.close();
+
+    expect(existsSync(join(dir, 'logs.db'))).toBe(true);
+  });
+
+  it('opens a file in the parent directory', () => {
+    const dir = tempDir();
+    const child = join(dir, 'child');
+    mkdirSync(child);
+    process.chdir(child);
+
+    const db = new LogDatabase({ path: '../logs.db' });
     db.close();
 
     expect(existsSync(join(dir, 'logs.db'))).toBe(true);
