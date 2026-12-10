@@ -129,6 +129,11 @@ jobs:
           bun run --filter @abbacchio/api build
           bun run --filter @abbacchio/mcp build
 
+      # Pack, install in an empty project and use every package: nothing is
+      # published unless the tarballs work.
+      - name: Smoke test the packages
+        run: bun scripts/smoke-packages.ts
+
       # A version already on npm is skipped, so a failed release can be re-run.
       #
       # npm tries trusted publishing first and falls back to the token. The
