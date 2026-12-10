@@ -100,7 +100,7 @@ git push origin master v0.3.2
 
 ### 3. Automated release
 
-The tag runs `.github/workflows/release.yml`. It stops if any package has a version other than the tag, then publishes:
+The tag runs `.github/workflows/release.yml`. It stops if any package has a version other than the tag, or if the build, lint, format check or tests fail. Then it publishes:
 
 | Package                        | Registry        | Install                                         |
 | ------------------------------ | --------------- | ----------------------------------------------- |
