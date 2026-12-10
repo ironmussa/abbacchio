@@ -1,9 +1,10 @@
+import { Database } from 'bun:sqlite';
 import { describe, it, expect, beforeAll, afterEach } from 'bun:test';
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
+
 import type { Subprocess } from 'bun';
-import { Database } from 'bun:sqlite';
 
 const cli = join(import.meta.dir, '../../src/cli.ts');
 
@@ -100,7 +101,7 @@ describe('abbacchio bench', () => {
     const file = join(repo, 'baseline.json');
 
     expect(bench('--baseline', 'none', '--save', file).code).toBe(0);
-    expect(JSON.parse(readFileSync(file, 'utf8')).spans.checkout.count).toBe(60) // 3 rounds x 20 spans;
+    expect(JSON.parse(readFileSync(file, 'utf8')).spans.checkout.count).toBe(60); // 3 rounds x 20 spans;
 
     expect(bench('--against', file).code).toBe(0);
 
@@ -123,8 +124,13 @@ describe('abbacchio bench', () => {
   it('rejects bad arguments', () => {
     expect(run(['bun', cli, 'bench'], repo).code).toBe(2);
     expect(run(['bun', cli, 'bench', '--run', 'x', '--stat', 'p42'], repo).code).toBe(2);
-    expect(run(['bun', cli, 'bench', '--run', 'x', '--baseline', 'HEAD', '--against', 'f.json'], repo).code).toBe(2);
-    expect(run(['bun', cli, 'bench', '--run', 'x', '--against', 'missing.json'], repo).code).toBe(2);
+    expect(
+      run(['bun', cli, 'bench', '--run', 'x', '--baseline', 'HEAD', '--against', 'f.json'], repo)
+        .code,
+    ).toBe(2);
+    expect(run(['bun', cli, 'bench', '--run', 'x', '--against', 'missing.json'], repo).code).toBe(
+      2,
+    );
   });
 });
 
@@ -155,7 +161,10 @@ describe('bench rounds and noise', () => {
 
     writeFileSync(script, noisy);
 
-    const r = run(['bun', cli, 'bench', '--run', `bun ${script}`, '--runs', '3', '--settle', '100', '--json'], repo);
+    const r = run(
+      ['bun', cli, 'bench', '--run', `bun ${script}`, '--runs', '3', '--settle', '100', '--json'],
+      repo,
+    );
 
     expect(r.code).toBe(0);
 
@@ -173,7 +182,9 @@ describe('bench rounds and noise', () => {
     const r = bench('--format', 'markdown');
 
     expect(r.code).toBe(1);
-    expect(r.stdout).toContain('| Name | Baseline | Candidate | Change | Noise | Verdict | Samples |');
+    expect(r.stdout).toContain(
+      '| Name | Baseline | Candidate | Change | Noise | Verdict | Samples |',
+    );
     expect(r.stdout).toContain('🔴 regression');
   });
 });

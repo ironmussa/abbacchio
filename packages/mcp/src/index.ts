@@ -115,7 +115,8 @@ const tools: Tool[] = [
   },
   {
     name: 'list_versions',
-    description: 'List the service.version values seen per channel (with span/metric/log counts). Use before compare_runs to pick a baseline and a candidate. Requires the Abbacchio API (ABBACCHIO_URL).',
+    description:
+      'List the service.version values seen per channel (with span/metric/log counts). Use before compare_runs to pick a baseline and a candidate. Requires the Abbacchio API (ABBACCHIO_URL).',
     inputSchema: {
       type: 'object',
       properties: {
@@ -125,11 +126,17 @@ const tools: Tool[] = [
   },
   {
     name: 'compare_runs',
-    description: 'Compare a span (durations) or metric between two runs — e.g. a baseline version and a candidate version — and report mean/p50/p90/p95/p99 deltas plus a verdict (regression, improvement, no_change, insufficient_data). Runs are selected by service.version, channel and/or epoch-ms time range. Requires the Abbacchio API (ABBACCHIO_URL).',
+    description:
+      'Compare a span (durations) or metric between two runs — e.g. a baseline version and a candidate version — and report mean/p50/p90/p95/p99 deltas plus a verdict (regression, improvement, no_change, insufficient_data). Runs are selected by service.version, channel and/or epoch-ms time range. Requires the Abbacchio API (ABBACCHIO_URL).',
     inputSchema: {
       type: 'object',
       properties: {
-        source: { type: 'string', enum: ['span', 'metric'], description: 'span = durations of spans named `name`; metric = data points of metric `name`' },
+        source: {
+          type: 'string',
+          enum: ['span', 'metric'],
+          description:
+            'span = durations of spans named `name`; metric = data points of metric `name`',
+        },
         name: { type: 'string', description: 'Exact span or metric name' },
         channel: { type: 'string', description: 'Channel applied to both runs' },
         baselineVersion: { type: 'string' },
@@ -141,8 +148,17 @@ const tools: Tool[] = [
         candidateSince: { type: 'number' },
         candidateUntil: { type: 'number' },
         stat: { type: 'string', enum: ['mean', 'p50', 'p90', 'p95', 'p99', 'max'], default: 'p95' },
-        threshold: { type: 'number', description: 'Percent change that counts as a difference', default: 10 },
-        direction: { type: 'string', enum: ['lower', 'higher'], description: 'Which direction is better', default: 'lower' },
+        threshold: {
+          type: 'number',
+          description: 'Percent change that counts as a difference',
+          default: 10,
+        },
+        direction: {
+          type: 'string',
+          enum: ['lower', 'higher'],
+          description: 'Which direction is better',
+          default: 'lower',
+        },
         minSamples: { type: 'number', default: 5 },
       },
       required: ['source', 'name'],

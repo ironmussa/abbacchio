@@ -21,12 +21,12 @@ node app.js
 
 These resource attributes are kept. Point-level attributes with the same key win.
 
-| Attribute | Use |
-|-----------|-----|
-| `service.version` | Version used by `/api/compare` and `/api/versions` |
-| `service.namespace` | Grouping |
-| `deployment.environment`, `deployment.environment.name` | Environment |
-| `vcs.ref.head.name`, `vcs.ref.head.revision` | Branch and commit |
+| Attribute                                               | Use                                                |
+| ------------------------------------------------------- | -------------------------------------------------- |
+| `service.version`                                       | Version used by `/api/compare` and `/api/versions` |
+| `service.namespace`                                     | Grouping                                           |
+| `deployment.environment`, `deployment.environment.name` | Environment                                        |
+| `vcs.ref.head.name`, `vcs.ref.head.revision`            | Branch and commit                                  |
 
 Other resource attributes (`host.*`, `process.*`, `telemetry.sdk.*`) are dropped to keep rows small. `service.name` becomes the channel, as before.
 
@@ -41,8 +41,24 @@ curl 'http://localhost:4000/api/versions?channel=shop'
 ```json
 {
   "versions": [
-    { "channel": "shop", "version": "b41c2e9", "spans": 1000, "metricPoints": 12, "logs": 40, "firstSeen": 1794110521059, "lastSeen": 1794110522158 },
-    { "channel": "shop", "version": "a17f003", "spans": 1000, "metricPoints": 12, "logs": 38, "firstSeen": 1794110410974, "lastSeen": 1794110412073 }
+    {
+      "channel": "shop",
+      "version": "b41c2e9",
+      "spans": 1000,
+      "metricPoints": 12,
+      "logs": 40,
+      "firstSeen": 1794110521059,
+      "lastSeen": 1794110522158
+    },
+    {
+      "channel": "shop",
+      "version": "a17f003",
+      "spans": 1000,
+      "metricPoints": 12,
+      "logs": 38,
+      "firstSeen": 1794110410974,
+      "lastSeen": 1794110412073
+    }
   ]
 }
 ```
@@ -53,18 +69,18 @@ curl 'http://localhost:4000/api/versions?channel=shop'
 curl 'http://localhost:4000/api/compare?source=span&name=checkout&channel=shop&baselineVersion=a17f003&candidateVersion=b41c2e9'
 ```
 
-| Param | Default | Meaning |
-|-------|---------|---------|
-| `source` | *(required)* | `span`: durations of spans named `name`. `metric`: data points of the metric `name` |
-| `name` | *(required)* | Exact span or metric name |
-| `channel` | | Channel for both runs |
-| `baselineVersion` / `candidateVersion` | | `service.version` of each run |
-| `baselineChannel` / `candidateChannel` | | Per-run channel (overrides `channel`) |
-| `baselineSince` / `baselineUntil` / `candidateSince` / `candidateUntil` | | Epoch-ms time bounds per run |
-| `stat` | `p95` | Statistic the verdict is based on: `mean`, `p50`, `p90`, `p95`, `p99` or `max` |
-| `threshold` | `10` | Percent change that counts as a real difference (performance data is noisy) |
-| `direction` | `lower` | `lower` is better (latency, memory) or `higher` is better (throughput) |
-| `minSamples` | `5` | Minimum observations per run before a verdict is given |
+| Param                                                                   | Default      | Meaning                                                                             |
+| ----------------------------------------------------------------------- | ------------ | ----------------------------------------------------------------------------------- |
+| `source`                                                                | _(required)_ | `span`: durations of spans named `name`. `metric`: data points of the metric `name` |
+| `name`                                                                  | _(required)_ | Exact span or metric name                                                           |
+| `channel`                                                               |              | Channel for both runs                                                               |
+| `baselineVersion` / `candidateVersion`                                  |              | `service.version` of each run                                                       |
+| `baselineChannel` / `candidateChannel`                                  |              | Per-run channel (overrides `channel`)                                               |
+| `baselineSince` / `baselineUntil` / `candidateSince` / `candidateUntil` |              | Epoch-ms time bounds per run                                                        |
+| `stat`                                                                  | `p95`        | Statistic the verdict is based on: `mean`, `p50`, `p90`, `p95`, `p99` or `max`      |
+| `threshold`                                                             | `10`         | Percent change that counts as a real difference (performance data is noisy)         |
+| `direction`                                                             | `lower`      | `lower` is better (latency, memory) or `higher` is better (throughput)              |
+| `minSamples`                                                            | `5`          | Minimum observations per run before a verdict is given                              |
 
 Response (abridged):
 
@@ -72,9 +88,34 @@ Response (abridged):
 {
   "verdict": "regression",
   "summary": "checkout p95: 109 ms → 139 ms (+27.5%) — regression (threshold ±10%, lower is better).",
-  "baseline":  { "selector": { "channel": "shop", "version": "a17f003" }, "stats": { "count": 100, "mean": 104.5, "p50": 105, "p95": 109, "p99": 109, "errorRate": 0, "unit": "ms" } },
-  "candidate": { "selector": { "channel": "shop", "version": "b41c2e9" }, "stats": { "count": 100, "mean": 134.8, "p50": 135, "p95": 139, "p99": 139, "errorRate": 0, "unit": "ms" } },
-  "deltas": { "p95": { "baseline": 109, "candidate": 139, "absolute": 30, "percent": 27.5 }, "...": {} },
+  "baseline": {
+    "selector": { "channel": "shop", "version": "a17f003" },
+    "stats": {
+      "count": 100,
+      "mean": 104.5,
+      "p50": 105,
+      "p95": 109,
+      "p99": 109,
+      "errorRate": 0,
+      "unit": "ms"
+    }
+  },
+  "candidate": {
+    "selector": { "channel": "shop", "version": "b41c2e9" },
+    "stats": {
+      "count": 100,
+      "mean": 134.8,
+      "p50": 135,
+      "p95": 139,
+      "p99": 139,
+      "errorRate": 0,
+      "unit": "ms"
+    }
+  },
+  "deltas": {
+    "p95": { "baseline": 109, "candidate": 139, "absolute": 30, "percent": 27.5 },
+    "...": {}
+  },
   "notes": []
 }
 ```
@@ -115,35 +156,35 @@ Comparing baseline-cb73cd8 → candidate-cb73cd8-dirty (p95, threshold ±10%, 3 
 
 ### Noise
 
-Performance numbers move between runs of the *same* code, by tens of percent on shared machines such as CI runners and sandboxes. A fixed threshold alone produces false regressions, so `bench` does two things about it:
+Performance numbers move between runs of the _same_ code, by tens of percent on shared machines such as CI runners and sandboxes. A fixed threshold alone produces false regressions, so `bench` does two things about it:
 
 - **It interleaves rounds.** Each build runs `--runs` times (default 3) in an alternating order, so slow drift on the machine (thermal throttling, caches, background load) affects both builds equally.
 - **It measures the noise.** For each span, the `noise` column is the largest spread of the chosen stat between rounds of the same build, as a share of its median. A change no larger than that is reported as `no change (within run-to-run noise)`, whatever `--threshold` says.
 
 A span is a `regression` only when the change exceeds both the threshold and the measured noise. If a span is often reported as noisy, give it more work per run (longer runs, more requests) or use more rounds. With `--runs 1` the noise is unknown and the report says so.
 
-| Exit code | Meaning |
-|-----------|---------|
-| `0` | No regression |
-| `1` | At least one span or metric regressed beyond the threshold |
-| `2` | Usage error, or the command or setup failed |
-| `3` | Not enough telemetry to decide (nothing received, or fewer than `--min-samples`) |
+| Exit code | Meaning                                                                          |
+| --------- | -------------------------------------------------------------------------------- |
+| `0`       | No regression                                                                    |
+| `1`       | At least one span or metric regressed beyond the threshold                       |
+| `2`       | Usage error, or the command or setup failed                                      |
+| `3`       | Not enough telemetry to decide (nothing received, or fewer than `--min-samples`) |
 
 The command runs with `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_PROTOCOL=http/json`, `ABBACCHIO_URL` and `OTEL_RESOURCE_ATTRIBUTES=…,service.version=<baseline-sha|candidate-sha>` set. `@abbacchio/transport` and OpenTelemetry SDKs pick these up automatically. Runs are told apart by time window, so a program that hard-codes its own `service.version` still compares correctly. The command's stdout goes to stderr, so `--json` output stays clean.
 
-| Option | Default | Meaning |
-|--------|---------|---------|
-| `--run <cmd>` | *(required)* | Command that exercises the program |
-| `--baseline <ref>` | `HEAD` | Git ref for the baseline. `none` runs only the working tree |
-| `--against <file>` | | Compare with stats saved earlier with `--save` instead of running a baseline |
-| `--save <file>` | | Save the working tree's stats, e.g. on `main`, for a later `--against` |
-| `--setup <cmd>` | | Run once in each checkout first (the baseline worktree starts without `node_modules`) |
-| `--runs <n>` | `3` | Rounds: run each build n times, interleaved, to measure run-to-run noise |
-| `--span <name>` | all spans | Only compare these spans (repeatable) |
-| `--metric <name>` | | Also compare this metric (repeatable). `--direction` applies to metrics |
-| `--stat`, `--threshold`, `--min-samples` | `p95`, `10`, `5` | As for `/api/compare` |
-| `--settle <ms>` | `1500` | Wait after the last run so batched exporters can flush |
-| `--format <f>` | `text` | `text`, `json` or `markdown` (a table for `$GITHUB_STEP_SUMMARY` or a PR comment). `--json` is short for `--format json` |
+| Option                                   | Default          | Meaning                                                                                                                  |
+| ---------------------------------------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `--run <cmd>`                            | _(required)_     | Command that exercises the program                                                                                       |
+| `--baseline <ref>`                       | `HEAD`           | Git ref for the baseline. `none` runs only the working tree                                                              |
+| `--against <file>`                       |                  | Compare with stats saved earlier with `--save` instead of running a baseline                                             |
+| `--save <file>`                          |                  | Save the working tree's stats, e.g. on `main`, for a later `--against`                                                   |
+| `--setup <cmd>`                          |                  | Run once in each checkout first (the baseline worktree starts without `node_modules`)                                    |
+| `--runs <n>`                             | `3`              | Rounds: run each build n times, interleaved, to measure run-to-run noise                                                 |
+| `--span <name>`                          | all spans        | Only compare these spans (repeatable)                                                                                    |
+| `--metric <name>`                        |                  | Also compare this metric (repeatable). `--direction` applies to metrics                                                  |
+| `--stat`, `--threshold`, `--min-samples` | `p95`, `10`, `5` | As for `/api/compare`                                                                                                    |
+| `--settle <ms>`                          | `1500`           | Wait after the last run so batched exporters can flush                                                                   |
+| `--format <f>`                           | `text`           | `text`, `json` or `markdown` (a table for `$GITHUB_STEP_SUMMARY` or a PR comment). `--json` is short for `--format json` |
 
 ### In CI
 
@@ -154,16 +195,16 @@ perf:
   if: github.event_name == 'pull_request'
   runs-on: ubuntu-latest
   permissions:
-    contents: read                # it runs the PR's code
+    contents: read # it runs the PR's code
   steps:
     - uses: actions/checkout@v4
       with:
-        fetch-depth: 0            # the baseline commit is checked out in a worktree
+        fetch-depth: 0 # the baseline commit is checked out in a worktree
         persist-credentials: false
     - uses: oven-sh/setup-bun@v2
     - run: bun install --frozen-lockfile
     - env:
-        BASE_SHA: ${{ github.event.pull_request.base.sha }}   # what the merge commit is built on
+        BASE_SHA: ${{ github.event.pull_request.base.sha }} # what the merge commit is built on
       run: |
         set +e
         bun packages/api/src/cli.ts bench \
@@ -220,13 +261,13 @@ curl -s 'http://localhost:4000/api/compare?source=span&name=checkout&baselineVer
 
 `abbacchio sandbox` options:
 
-| Option | Default | Meaning |
-|--------|---------|---------|
-| `-p, --port <n>` | `$PORT` or `4000` | Port to listen on |
-| `--db <path>` | `<tmpdir>/abbacchio-sandbox-<port>.db` | SQLite file. `:memory:` keeps everything in RAM, but then the MCP server can't read it |
-| `--keep` | off | Keep data between restarts |
-| `--env-file <path>` | | Write `export ...` lines for the program under test |
-| `-q, --quiet` | off | Only print errors |
+| Option              | Default                                | Meaning                                                                                |
+| ------------------- | -------------------------------------- | -------------------------------------------------------------------------------------- |
+| `-p, --port <n>`    | `$PORT` or `4000`                      | Port to listen on                                                                      |
+| `--db <path>`       | `<tmpdir>/abbacchio-sandbox-<port>.db` | SQLite file. `:memory:` keeps everything in RAM, but then the MCP server can't read it |
+| `--keep`            | off                                    | Keep data between restarts                                                             |
+| `--env-file <path>` |                                        | Write `export ...` lines for the program under test                                    |
+| `-q, --quiet`       | off                                    | Only print errors                                                                      |
 
 Environment variables you set yourself take precedence over the sandbox defaults, so `API_KEY=... abbacchio sandbox` still requires a key. A `SQLITE_PATH` inherited from your shell is used, but it is never wiped. Pass `--db` to get a throwaway file.
 

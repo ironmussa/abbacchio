@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'bun:test';
+
 import { createTestApp } from '../helpers/test-app.js';
 
 type Attr = { key: string; value: Record<string, unknown> };
@@ -15,48 +16,60 @@ const BASE_NANO = 1_700_000_000_000_000_000n;
 
 function spanRequest(version: string, durationsMs: number[], name = 'GET /users', errorEvery = 0) {
   return {
-    resourceSpans: [{
-      resource: resource(version),
-      scopeSpans: [{
-        spans: durationsMs.map((d, i) => {
-          const start = BASE_NANO + BigInt(i) * 1_000_000_000n;
+    resourceSpans: [
+      {
+        resource: resource(version),
+        scopeSpans: [
+          {
+            spans: durationsMs.map((d, i) => {
+              const start = BASE_NANO + BigInt(i) * 1_000_000_000n;
 
-          return {
-            traceId: `${version}-trace-${i}`,
-            spanId: `${version}-span-${i}`,
-            name,
-            startTimeUnixNano: String(start),
-            endTimeUnixNano: String(start + BigInt(Math.round(d * 1_000_000))),
-            attributes: [],
-            status: { code: errorEvery && i % errorEvery === 0 ? 2 : 0 },
-          };
-        }),
-      }],
-    }],
+              return {
+                traceId: `${version}-trace-${i}`,
+                spanId: `${version}-span-${i}`,
+                name,
+                startTimeUnixNano: String(start),
+                endTimeUnixNano: String(start + BigInt(Math.round(d * 1_000_000))),
+                attributes: [],
+                status: { code: errorEvery && i % errorEvery === 0 ? 2 : 0 },
+              };
+            }),
+          },
+        ],
+      },
+    ],
   };
 }
 
 function histogramRequest(version: string, sum: number, count: number, bucketCounts: number[]) {
   return {
-    resourceMetrics: [{
-      resource: resource(version),
-      scopeMetrics: [{
-        metrics: [{
-          name: 'http.server.duration',
-          unit: 'ms',
-          histogram: {
-            dataPoints: [{
-              timeUnixNano: String(BASE_NANO),
-              sum,
-              count: String(count),
-              bucketCounts: bucketCounts.map(String),
-              explicitBounds: [10, 50, 100, 500],
-              attributes: [],
-            }],
+    resourceMetrics: [
+      {
+        resource: resource(version),
+        scopeMetrics: [
+          {
+            metrics: [
+              {
+                name: 'http.server.duration',
+                unit: 'ms',
+                histogram: {
+                  dataPoints: [
+                    {
+                      timeUnixNano: String(BASE_NANO),
+                      sum,
+                      count: String(count),
+                      bucketCounts: bucketCounts.map(String),
+                      explicitBounds: [10, 50, 100, 500],
+                      attributes: [],
+                    },
+                  ],
+                },
+              },
+            ],
           },
-        }],
-      }],
-    }],
+        ],
+      },
+    ],
   };
 }
 
@@ -103,8 +116,24 @@ describe('GET /api/versions', () => {
 describe('GET /api/compare', () => {
   it('detects a span latency regression between versions', async () => {
     const app = createTestApp();
-    await post(app, '/v1/traces', spanRequest('1.0.0', range(50, (i) => 100 + (i % 5))));
-    await post(app, '/v1/traces', spanRequest('1.1.0', range(50, (i) => 150 + (i % 5)), 'GET /users', 10));
+    await post(
+      app,
+      '/v1/traces',
+      spanRequest(
+        '1.0.0',
+        range(50, (i) => 100 + (i % 5)),
+      ),
+    );
+    await post(
+      app,
+      '/v1/traces',
+      spanRequest(
+        '1.1.0',
+        range(50, (i) => 150 + (i % 5)),
+        'GET /users',
+        10,
+      ),
+    );
 
     const res = await app.request(
       '/api/compare?source=span&name=GET%20/users&channel=bench-app&baselineVersion=1.0.0&candidateVersion=1.1.0',
@@ -124,10 +153,26 @@ describe('GET /api/compare', () => {
   it('measures sub-millisecond spans exactly (not truncated to whole ms)', async () => {
     const app = createTestApp();
 
-    await post(app, '/v1/traces', spanRequest('fast', range(20, () => 0.2)));
-    await post(app, '/v1/traces', spanRequest('slow', range(20, () => 0.45)));
+    await post(
+      app,
+      '/v1/traces',
+      spanRequest(
+        'fast',
+        range(20, () => 0.2),
+      ),
+    );
+    await post(
+      app,
+      '/v1/traces',
+      spanRequest(
+        'slow',
+        range(20, () => 0.45),
+      ),
+    );
 
-    const res = await app.request('/api/compare?source=span&name=GET%20/users&baselineVersion=fast&candidateVersion=slow&stat=mean');
+    const res = await app.request(
+      '/api/compare?source=span&name=GET%20/users&baselineVersion=fast&candidateVersion=slow&stat=mean',
+    );
     const r = await res.json();
 
     expect(r.baseline.stats.mean).toBeCloseTo(0.2, 6);
@@ -141,9 +186,25 @@ describe('GET /api/compare', () => {
 
   it('reports no change within the threshold', async () => {
     const app = createTestApp();
-    await post(app, '/v1/traces', spanRequest('a', range(20, () => 100)));
-    await post(app, '/v1/traces', spanRequest('b', range(20, () => 104)));
-    const res = await app.request('/api/compare?source=span&name=GET%20/users&baselineVersion=a&candidateVersion=b&threshold=5');
+    await post(
+      app,
+      '/v1/traces',
+      spanRequest(
+        'a',
+        range(20, () => 100),
+      ),
+    );
+    await post(
+      app,
+      '/v1/traces',
+      spanRequest(
+        'b',
+        range(20, () => 104),
+      ),
+    );
+    const res = await app.request(
+      '/api/compare?source=span&name=GET%20/users&baselineVersion=a&candidateVersion=b&threshold=5',
+    );
     const r = await res.json();
     expect(r.verdict).toBe('no_change');
   });
@@ -168,16 +229,41 @@ describe('GET /api/compare', () => {
 
   it('treats higher-is-better metrics correctly', async () => {
     const app = createTestApp();
-    await post(app, '/v1/traces', spanRequest('a', range(10, () => 100)));
-    await post(app, '/v1/traces', spanRequest('b', range(10, () => 50)));
-    const res = await app.request('/api/compare?source=span&name=GET%20/users&baselineVersion=a&candidateVersion=b&direction=higher&stat=mean');
+    await post(
+      app,
+      '/v1/traces',
+      spanRequest(
+        'a',
+        range(10, () => 100),
+      ),
+    );
+    await post(
+      app,
+      '/v1/traces',
+      spanRequest(
+        'b',
+        range(10, () => 50),
+      ),
+    );
+    const res = await app.request(
+      '/api/compare?source=span&name=GET%20/users&baselineVersion=a&candidateVersion=b&direction=higher&stat=mean',
+    );
     expect((await res.json()).verdict).toBe('regression');
   });
 
   it('returns insufficient_data when a run is empty', async () => {
     const app = createTestApp();
-    await post(app, '/v1/traces', spanRequest('a', range(10, () => 100)));
-    const res = await app.request('/api/compare?source=span&name=GET%20/users&baselineVersion=a&candidateVersion=missing');
+    await post(
+      app,
+      '/v1/traces',
+      spanRequest(
+        'a',
+        range(10, () => 100),
+      ),
+    );
+    const res = await app.request(
+      '/api/compare?source=span&name=GET%20/users&baselineVersion=a&candidateVersion=missing',
+    );
     const r = await res.json();
     expect(r.verdict).toBe('insufficient_data');
     expect(r.candidate.stats.count).toBe(0);

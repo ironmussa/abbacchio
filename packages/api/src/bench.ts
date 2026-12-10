@@ -10,7 +10,7 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join, relative, resolve } from 'path';
-import { getDatabase, type TimeWindow } from './lib/database.js';
+
 import {
   compareStats,
   summarizeRun,
@@ -21,6 +21,9 @@ import {
   type CompareVerdict,
   type RunStats,
 } from './lib/compare.js';
+import { getDatabase, type TimeWindow } from './lib/database.js';
+import { isJsonObject } from './lib/guards.js';
+import type { JsonValue } from './types.js';
 
 export const BENCH_FILE_FORMAT = 'abbacchio-bench/1';
 
@@ -103,7 +106,12 @@ export class BenchError extends Error {}
 
 // ──────── processes ────────
 
-async function sh(command: string, cwd: string, env: ProcessEnv, forwardOutput: boolean): Promise<number> {
+async function sh(
+  command: string,
+  cwd: string,
+  env: ProcessEnv,
+  forwardOutput: boolean,
+): Promise<number> {
   const proc = Bun.spawn(['sh', '-c', command], {
     cwd,
     env,
@@ -230,25 +238,33 @@ function candidateLabel(cwd: string): string {
 export function readBenchFile(path: string): BenchFile {
   if (!existsSync(path)) throw new BenchError(`baseline file not found: ${path}`);
 
-  let parsed: unknown;
+  let parsed: JsonValue;
+  let file: BenchFile;
 
   try {
-    parsed = JSON.parse(readFileSync(path, 'utf8'));
+    // JSON.parse is untyped: `parsed` is what gets checked below, and `file`
+    // is the same value under the type it has once the checks pass.
+    const decoded = JSON.parse(readFileSync(path, 'utf8'));
+
+    parsed = decoded;
+    file = decoded;
   } catch (err) {
-    throw new BenchError(`baseline file is not valid JSON: ${path} (${err instanceof Error ? err.message : err})`);
+    throw new BenchError(
+      `baseline file is not valid JSON: ${path} (${err instanceof Error ? err.message : err})`,
+    );
   }
 
   if (
-    parsed === null || typeof parsed !== 'object' ||
-    !('format' in parsed) || parsed.format !== BENCH_FILE_FORMAT ||
-    !('spans' in parsed) || typeof parsed.spans !== 'object' ||
-    !('metrics' in parsed) || typeof parsed.metrics !== 'object'
+    !isJsonObject(parsed) ||
+    parsed.format !== BENCH_FILE_FORMAT ||
+    !isJsonObject(parsed.spans) ||
+    !isJsonObject(parsed.metrics)
   ) {
     throw new BenchError(`${path} is not an ${BENCH_FILE_FORMAT} file (create one with --save)`);
   }
 
-  // SAFETY: format, spans and metrics were checked above; stats objects are produced by --save.
-  return parsed as BenchFile;
+  // format, spans and metrics were checked above; stats objects are produced by --save.
+  return file;
 }
 
 // ──────── comparison ────────
@@ -258,7 +274,12 @@ function statsFor(source: CompareSource, name: string, phase: Phase, notes: stri
 }
 
 /** The stat of interest computed separately for each round of a build. */
-function roundValues(opts: BenchOptions, source: CompareSource, name: string, phase: Phase | null): number[] {
+function roundValues(
+  opts: BenchOptions,
+  source: CompareSource,
+  name: string,
+  phase: Phase | null,
+): number[] {
   if (!phase) return [];
 
   return phase.windows
@@ -309,13 +330,20 @@ function compareOne(
     candidate: roundValues(opts, source, name, candidate),
   };
 
-  const spreads = [spreadPct(rounds.baseline), spreadPct(rounds.candidate)].filter((v): v is number => v !== null);
+  const spreads = [spreadPct(rounds.baseline), spreadPct(rounds.candidate)].filter(
+    (v): v is number => v !== null,
+  );
   const noisePct = spreads.length > 0 ? Math.max(...spreads) : null;
   const pct = result.deltas[result.stat].percent;
 
   // A change no larger than the spread between rounds of the *same* build is
   // indistinguishable from noise, whatever the threshold says.
-  if ((result.verdict === 'regression' || result.verdict === 'improvement') && noisePct !== null && pct !== null && Math.abs(pct) <= noisePct) {
+  if (
+    (result.verdict === 'regression' || result.verdict === 'improvement') &&
+    noisePct !== null &&
+    pct !== null &&
+    Math.abs(pct) <= noisePct
+  ) {
     result.notes.push(
       `${pct >= 0 ? '+' : ''}${pct.toFixed(1)}% is within run-to-run noise (±${noisePct.toFixed(1)}% between rounds of the same build); treated as no change.`,
     );
@@ -323,14 +351,25 @@ function compareOne(
     result.summary = `${name} ${result.stat}: change within run-to-run noise (±${noisePct.toFixed(1)}%) — no change.`;
   }
 
-  if (noisePct === null && opts.runs < 2 && (result.verdict === 'regression' || result.verdict === 'improvement')) {
-    result.notes.push('Single round: run-to-run noise is unknown. Use --runs 3 or more for a reliable verdict.');
+  if (
+    noisePct === null &&
+    opts.runs < 2 &&
+    (result.verdict === 'regression' || result.verdict === 'improvement')
+  ) {
+    result.notes.push(
+      'Single round: run-to-run noise is unknown. Use --runs 3 or more for a reliable verdict.',
+    );
   }
 
   return { ...result, rounds, noisePct };
 }
 
-function summarize(opts: BenchOptions, baseline: string | null, candidate: string, results: BenchResult[]): BenchReport {
+function summarize(
+  opts: BenchOptions,
+  baseline: string | null,
+  candidate: string,
+  results: BenchResult[],
+): BenchReport {
   const count = (v: string) => results.filter((r) => r.verdict === v).length;
   const regressions = count('regression');
   const insufficient = count('insufficient_data');
@@ -374,7 +413,9 @@ const VERDICT_LABEL: Record<CompareVerdict, string> = {
 function formatTable(table: string[][]): string[] {
   const widths = table[0].map((_, col) => Math.max(...table.map((row) => row[col].length)));
 
-  return table.map((row) => `  ${row.map((cell, col) => cell.padEnd(widths[col])).join('   ')}`.trimEnd());
+  return table.map((row) =>
+    `  ${row.map((cell, col) => cell.padEnd(widths[col])).join('   ')}`.trimEnd(),
+  );
 }
 
 /** Report for a run without a baseline: the candidate's own stats. */
@@ -382,18 +423,30 @@ function formatStatsOnly(report: BenchReport): string {
   const rows = report.results.map((r) => {
     const s = r.candidate.stats;
 
-    return [`${r.source === 'metric' ? 'metric ' : ''}${r.name}`, String(s.count), fmt(s.mean, s.unit), fmt(s.p50, s.unit), fmt(s.p95, s.unit), fmt(s.p99, s.unit)];
+    return [
+      `${r.source === 'metric' ? 'metric ' : ''}${r.name}`,
+      String(s.count),
+      fmt(s.mean, s.unit),
+      fmt(s.p50, s.unit),
+      fmt(s.p95, s.unit),
+      fmt(s.p99, s.unit),
+    ];
   });
 
   if (rows.length === 0) return `Run ${report.candidate}: no telemetry received.`;
 
-  return [`Run ${report.candidate} (no baseline)`, '', ...formatTable([['name', 'count', 'mean', 'p50', 'p95', 'p99'], ...rows])].join('\n');
+  return [
+    `Run ${report.candidate} (no baseline)`,
+    '',
+    ...formatTable([['name', 'count', 'mean', 'p50', 'p95', 'p99'], ...rows]),
+  ].join('\n');
 }
 
 export function formatReport(report: BenchReport): string {
   if (report.baseline === null) return formatStatsOnly(report);
 
-  if (report.results.length === 0) return `Comparing ${report.baseline} → ${report.candidate}: no telemetry received.`;
+  if (report.results.length === 0)
+    return `Comparing ${report.baseline} → ${report.candidate}: no telemetry received.`;
 
   const header = `Comparing ${report.baseline} → ${report.candidate} (${report.stat}, threshold ±${report.thresholdPct}%, ${report.rounds} round(s))`;
 
@@ -414,18 +467,24 @@ export function formatReport(report: BenchReport): string {
     ];
   });
 
-  const lines = formatTable([['name', 'baseline', 'candidate', 'change', 'noise', 'verdict', 'samples'], ...rows]);
+  const lines = formatTable([
+    ['name', 'baseline', 'candidate', 'change', 'noise', 'verdict', 'samples'],
+    ...rows,
+  ]);
 
   const notes = report.results.flatMap((r) => r.notes.map((n) => `  - ${r.name}: ${n}`));
   const totals = `${report.regressions} regression(s), ${report.improvements} improvement(s), ${report.unchanged} unchanged, ${report.insufficient} without enough data`;
 
-  return [header, '', ...lines, '', totals, ...(notes.length ? ['', 'Notes:', ...notes] : [])].join('\n');
+  return [header, '', ...lines, '', totals, ...(notes.length ? ['', 'Notes:', ...notes] : [])].join(
+    '\n',
+  );
 }
 
 // ──────── entry point ────────
 
 export async function bench(opts: BenchOptions): Promise<BenchReport> {
-  if (opts.baselineRef && opts.against) throw new BenchError('use either --baseline or --against, not both');
+  if (opts.baselineRef && opts.against)
+    throw new BenchError('use either --baseline or --against, not both');
 
   const candidateDir = resolve(opts.cwd);
   const saved = opts.against ? readBenchFile(resolve(opts.against)) : null;
@@ -447,7 +506,9 @@ export async function bench(opts: BenchOptions): Promise<BenchReport> {
     // (thermal, caches, background load) affects both equally.
     for (let round = 1; round <= opts.runs; round++) {
       const order = baselinePhase
-        ? (round % 2 === 1 ? [baselinePhase, candidatePhase] : [candidatePhase, baselinePhase])
+        ? round % 2 === 1
+          ? [baselinePhase, candidatePhase]
+          : [candidatePhase, baselinePhase]
         : [candidatePhase];
 
       for (const phase of order) await runOnce(opts, phase, round);
@@ -462,7 +523,12 @@ export async function bench(opts: BenchOptions): Promise<BenchReport> {
   }
 }
 
-function compareAll(opts: BenchOptions, baselinePhase: Phase | null, candidate: Phase, saved: BenchFile | null): BenchReport {
+function compareAll(
+  opts: BenchOptions,
+  baselinePhase: Phase | null,
+  candidate: Phase,
+  saved: BenchFile | null,
+): BenchReport {
   const db = getDatabase();
 
   const spanNames = opts.spans ?? [
@@ -474,7 +540,9 @@ function compareAll(opts: BenchOptions, baselinePhase: Phase | null, candidate: 
   ];
 
   if (spanNames.length === 0 && opts.metrics.length === 0) {
-    log(`no spans were received. Is the program exporting OTLP to $OTEL_EXPORTER_OTLP_ENDPOINT (${opts.url})?`);
+    log(
+      `no spans were received. Is the program exporting OTLP to $OTEL_EXPORTER_OTLP_ENDPOINT (${opts.url})?`,
+    );
   }
 
   const targets: Array<{ source: CompareSource; name: string }> = [
@@ -499,7 +567,9 @@ function compareAll(opts: BenchOptions, baselinePhase: Phase | null, candidate: 
     }
 
     writeFileSync(resolve(opts.save), `${JSON.stringify(file, null, 2)}\n`);
-    log(`saved ${Object.keys(file.spans).length} span(s) and ${Object.keys(file.metrics).length} metric(s) to ${opts.save}`);
+    log(
+      `saved ${Object.keys(file.spans).length} span(s) and ${Object.keys(file.metrics).length} metric(s) to ${opts.save}`,
+    );
   }
 
   const empty = summarizeRun(db, 'span', '\u0000none', { windows: [] }, '');
@@ -512,14 +582,24 @@ function compareAll(opts: BenchOptions, baselinePhase: Phase | null, candidate: 
     if (baselinePhase) stats = statsFor(t.source, t.name, baselinePhase, []);
     else if (saved) stats = (t.source === 'span' ? saved.spans : saved.metrics)[t.name] ?? empty;
 
-    results.push(compareOne(opts, t.source, t.name, { label: baselineLabel ?? 'none', stats, phase: baselinePhase }, candidate));
+    results.push(
+      compareOne(
+        opts,
+        t.source,
+        t.name,
+        { label: baselineLabel ?? 'none', stats, phase: baselinePhase },
+        candidate,
+      ),
+    );
   }
 
   const report = summarize(opts, baselineLabel, candidate.label, results);
 
   // A run without any baseline is informational: fine as long as telemetry arrived.
   if (!baselinePhase && !saved) {
-    report.exitCode = results.some((r) => r.candidate.stats.count > 0) ? EXIT_OK : EXIT_INSUFFICIENT;
+    report.exitCode = results.some((r) => r.candidate.stats.count > 0)
+      ? EXIT_OK
+      : EXIT_INSUFFICIENT;
     report.insufficient = 0;
 
     for (const r of results) r.notes = r.notes.filter((n) => !n.startsWith('Need at least'));
@@ -550,20 +630,30 @@ export function formatMarkdown(report: BenchReport): string {
   }
 
   if (report.baseline === null) {
-    lines.push(`Run \`${report.candidate}\` (no baseline)`, '', '| Name | Count | Mean | p50 | p95 | p99 |', '|---|---:|---:|---:|---:|---:|');
+    lines.push(
+      `Run \`${report.candidate}\` (no baseline)`,
+      '',
+      '| Name | Count | Mean | p50 | p95 | p99 |',
+      '|---|---:|---:|---:|---:|---:|',
+    );
 
     for (const r of report.results) {
       const s = r.candidate.stats;
 
-      lines.push(`| ${mdCell(r.name)} | ${s.count} | ${fmt(s.mean, s.unit)} | ${fmt(s.p50, s.unit)} | ${fmt(s.p95, s.unit)} | ${fmt(s.p99, s.unit)} |`);
+      lines.push(
+        `| ${mdCell(r.name)} | ${s.count} | ${fmt(s.mean, s.unit)} | ${fmt(s.p50, s.unit)} | ${fmt(s.p95, s.unit)} | ${fmt(s.p99, s.unit)} |`,
+      );
     }
 
     return lines.join('\n');
   }
 
-  const status = report.regressions > 0
-    ? `**${report.regressions} regression(s)**`
-    : report.exitCode === EXIT_INSUFFICIENT ? '**Not enough data**' : '**No regressions**';
+  const status =
+    report.regressions > 0
+      ? `**${report.regressions} regression(s)**`
+      : report.exitCode === EXIT_INSUFFICIENT
+        ? '**Not enough data**'
+        : '**No regressions**';
 
   lines.push(
     `${status} · \`${report.baseline}\` → \`${report.candidate}\` · ${report.stat}, threshold ±${report.thresholdPct}%, ${report.rounds} round(s)`,
@@ -582,12 +672,15 @@ export function formatMarkdown(report: BenchReport): string {
 
     const noise = r.noisePct === null ? '' : `±${r.noisePct.toFixed(1)}%`;
 
-    lines.push(`| ${mdCell(name)} | ${fmt(base[r.stat], unit)} | ${fmt(cand[r.stat], unit)} | ${change} | ${noise} | ${VERDICT_MARK[r.verdict]} | ${base.count} / ${cand.count} |`);
+    lines.push(
+      `| ${mdCell(name)} | ${fmt(base[r.stat], unit)} | ${fmt(cand[r.stat], unit)} | ${change} | ${noise} | ${VERDICT_MARK[r.verdict]} | ${base.count} / ${cand.count} |`,
+    );
   }
 
   const notes = report.results.flatMap((r) => r.notes.map((n) => `- ${mdCell(r.name)}: ${n}`));
 
-  if (notes.length > 0) lines.push('', '<details><summary>Notes</summary>', '', ...notes, '', '</details>');
+  if (notes.length > 0)
+    lines.push('', '<details><summary>Notes</summary>', '', ...notes, '', '</details>');
 
   return lines.join('\n');
 }

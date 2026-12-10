@@ -112,66 +112,80 @@ const resource = { attributes: [{ key: 'service.name', value: { stringValue: 'lo
 
 function otlpLogs(i: number) {
   return {
-    resourceLogs: [{
-      resource,
-      scopeLogs: [{
-        logRecords: Array.from({ length: BATCH }, (_, j) => ({
-          timeUnixNano: String(NOW_NANO + BigInt(i * BATCH + j)),
-          severityNumber: 9,
-          body: { stringValue: `request ${i}-${j} handled user=${j % 17} path=/orders/${j}` },
-          attributes: [
-            { key: 'http.status_code', value: { intValue: 200 } },
-            { key: 'user.id', value: { stringValue: `u${j % 17}` } },
-          ],
-        })),
-      }],
-    }],
+    resourceLogs: [
+      {
+        resource,
+        scopeLogs: [
+          {
+            logRecords: Array.from({ length: BATCH }, (_, j) => ({
+              timeUnixNano: String(NOW_NANO + BigInt(i * BATCH + j)),
+              severityNumber: 9,
+              body: { stringValue: `request ${i}-${j} handled user=${j % 17} path=/orders/${j}` },
+              attributes: [
+                { key: 'http.status_code', value: { intValue: 200 } },
+                { key: 'user.id', value: { stringValue: `u${j % 17}` } },
+              ],
+            })),
+          },
+        ],
+      },
+    ],
   };
 }
 
 function otlpTraces(i: number) {
   return {
-    resourceSpans: [{
-      resource,
-      scopeSpans: [{
-        spans: Array.from({ length: BATCH }, (_, j) => {
-          const start = NOW_NANO + BigInt(i * BATCH + j) * 1000n;
+    resourceSpans: [
+      {
+        resource,
+        scopeSpans: [
+          {
+            spans: Array.from({ length: BATCH }, (_, j) => {
+              const start = NOW_NANO + BigInt(i * BATCH + j) * 1000n;
 
-          return {
-            traceId: `${i.toString(16).padStart(16, '0')}${j.toString(16).padStart(16, '0')}`,
-            spanId: `${i.toString(16).padStart(8, '0')}${j.toString(16).padStart(8, '0')}`,
-            name: `GET /orders/${j % 10}`,
-            startTimeUnixNano: String(start),
-            endTimeUnixNano: String(start + 2_500_000n),
-            attributes: [{ key: 'http.method', value: { stringValue: 'GET' } }],
-          };
-        }),
-      }],
-    }],
+              return {
+                traceId: `${i.toString(16).padStart(16, '0')}${j.toString(16).padStart(16, '0')}`,
+                spanId: `${i.toString(16).padStart(8, '0')}${j.toString(16).padStart(8, '0')}`,
+                name: `GET /orders/${j % 10}`,
+                startTimeUnixNano: String(start),
+                endTimeUnixNano: String(start + 2_500_000n),
+                attributes: [{ key: 'http.method', value: { stringValue: 'GET' } }],
+              };
+            }),
+          },
+        ],
+      },
+    ],
   };
 }
 
 function otlpMetrics(i: number) {
   return {
-    resourceMetrics: [{
-      resource,
-      scopeMetrics: [{
-        metrics: [{
-          name: 'http.server.duration',
-          unit: 'ms',
-          histogram: {
-            dataPoints: Array.from({ length: BATCH }, (_, j) => ({
-              timeUnixNano: String(NOW_NANO + BigInt(i * BATCH + j)),
-              sum: 250,
-              count: '10',
-              bucketCounts: ['1', '4', '3', '2', '0'],
-              explicitBounds: [10, 25, 50, 100],
-              attributes: [{ key: 'route', value: { stringValue: `/orders/${j % 10}` } }],
-            })),
+    resourceMetrics: [
+      {
+        resource,
+        scopeMetrics: [
+          {
+            metrics: [
+              {
+                name: 'http.server.duration',
+                unit: 'ms',
+                histogram: {
+                  dataPoints: Array.from({ length: BATCH }, (_, j) => ({
+                    timeUnixNano: String(NOW_NANO + BigInt(i * BATCH + j)),
+                    sum: 250,
+                    count: '10',
+                    bucketCounts: ['1', '4', '3', '2', '0'],
+                    explicitBounds: [10, 25, 50, 100],
+                    attributes: [{ key: 'route', value: { stringValue: `/orders/${j % 10}` } }],
+                  })),
+                },
+              },
+            ],
           },
-        }],
-      }],
-    }],
+        ],
+      },
+    ],
   };
 }
 
@@ -197,7 +211,11 @@ interface Workload {
 }
 
 /** Request bodies sent by the workloads. */
-type Payload = ReturnType<typeof otlpLogs> | ReturnType<typeof otlpTraces> | ReturnType<typeof otlpMetrics> | ReturnType<typeof apiLogs>;
+type Payload =
+  | ReturnType<typeof otlpLogs>
+  | ReturnType<typeof otlpTraces>
+  | ReturnType<typeof otlpMetrics>
+  | ReturnType<typeof apiLogs>;
 
 const post = (path: string, body: Payload, headers: Record<string, string> = {}) =>
   fetch(`${base}${path}`, {
@@ -208,12 +226,37 @@ const post = (path: string, body: Payload, headers: Record<string, string> = {})
 
 // Queries first (fixed dataset), then ingestion.
 const workloads: Workload[] = [
-  { name: 'GET /api/logs (newest 100)', request: () => fetch(`${base}/api/logs?channel=load&limit=100`) },
-  { name: 'GET /api/logs (full-text search)', request: (i) => fetch(`${base}/api/logs?channel=load&limit=100&search=${encodeURIComponent(`user=${i % 17}`)}`) },
-  { name: `POST /v1/logs (${BATCH} records)`, request: (i) => post('/v1/logs', otlpLogs(PRELOAD + i)), timed: true },
-  { name: `POST /v1/traces (${BATCH} spans)`, request: (i) => post('/v1/traces', otlpTraces(i)), timed: true },
-  { name: `POST /v1/metrics (${BATCH} points)`, request: (i) => post('/v1/metrics', otlpMetrics(i)), timed: true },
-  { name: `POST /api/logs (${BATCH} logs)`, request: (i) => post('/api/logs', apiLogs(i), { 'X-Channel': 'worker' }), timed: true },
+  {
+    name: 'GET /api/logs (newest 100)',
+    request: () => fetch(`${base}/api/logs?channel=load&limit=100`),
+  },
+  {
+    name: 'GET /api/logs (full-text search)',
+    request: (i) =>
+      fetch(
+        `${base}/api/logs?channel=load&limit=100&search=${encodeURIComponent(`user=${i % 17}`)}`,
+      ),
+  },
+  {
+    name: `POST /v1/logs (${BATCH} records)`,
+    request: (i) => post('/v1/logs', otlpLogs(PRELOAD + i)),
+    timed: true,
+  },
+  {
+    name: `POST /v1/traces (${BATCH} spans)`,
+    request: (i) => post('/v1/traces', otlpTraces(i)),
+    timed: true,
+  },
+  {
+    name: `POST /v1/metrics (${BATCH} points)`,
+    request: (i) => post('/v1/metrics', otlpMetrics(i)),
+    timed: true,
+  },
+  {
+    name: `POST /api/logs (${BATCH} logs)`,
+    request: (i) => post('/api/logs', apiLogs(i), { 'X-Channel': 'worker' }),
+    timed: true,
+  },
 ];
 
 async function preload(): Promise<void> {
@@ -255,7 +298,8 @@ async function runWorkload(w: Workload): Promise<void> {
 
     if (!res.ok) throw new Error(`${w.name}: HTTP ${res.status}`);
 
-    if (i >= WARMUP) samples.push({ name: w.name, startNano: wall, durationNano: duration, status: res.status });
+    if (i >= WARMUP)
+      samples.push({ name: w.name, startNano: wall, durationNano: duration, status: res.status });
   }
 }
 
@@ -267,7 +311,11 @@ async function exportSamples(): Promise<void> {
   for (const pair of (process.env.OTEL_RESOURCE_ATTRIBUTES ?? '').split(',')) {
     const eq = pair.indexOf('=');
 
-    if (eq > 0) resourceAttrs.push({ key: pair.slice(0, eq).trim(), value: { stringValue: pair.slice(eq + 1).trim() } });
+    if (eq > 0)
+      resourceAttrs.push({
+        key: pair.slice(0, eq).trim(),
+        value: { stringValue: pair.slice(eq + 1).trim() },
+      });
   }
 
   for (let offset = 0; offset < samples.length; offset += 500) {
@@ -284,7 +332,9 @@ async function exportSamples(): Promise<void> {
     const res = await fetch(`${collector}/v1/traces`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ resourceSpans: [{ resource: { attributes: resourceAttrs }, scopeSpans: [{ spans }] }] }),
+      body: JSON.stringify({
+        resourceSpans: [{ resource: { attributes: resourceAttrs }, scopeSpans: [{ spans }] }],
+      }),
     });
 
     if (!res.ok) throw new Error(`exporting results failed: HTTP ${res.status}`);

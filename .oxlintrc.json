@@ -40,13 +40,7 @@
   },
   "overrides": [
     {
-      "files": [
-        "**/tests/**",
-        "**/__tests__/**",
-        "**/*.test.ts",
-        "**/*.test.tsx",
-        "scripts/**"
-      ],
+      "files": ["**/tests/**", "**/__tests__/**", "**/*.test.ts", "**/*.test.tsx", "scripts/**"],
       "rules": {
         "anti-slop/no-module-mocking": "off",
         "anti-slop/no-unknown-parameters": "off",

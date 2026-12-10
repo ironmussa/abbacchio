@@ -102,7 +102,17 @@ export function percentile(sorted: number[], q: number): number | null {
 }
 
 function emptyStats(unit: string | null): RunStats {
-  return { count: 0, mean: null, min: null, max: null, p50: null, p90: null, p95: null, p99: null, unit };
+  return {
+    count: 0,
+    mean: null,
+    min: null,
+    max: null,
+    p50: null,
+    p90: null,
+    p95: null,
+    p99: null,
+    unit,
+  };
 }
 
 /** Summary statistics over raw observations. */
@@ -132,7 +142,11 @@ export function summarizeValues(values: number[], unit: string | null = null): R
  * spread inside a bucket. The overflow bucket (> last bound) has no upper
  * edge, so estimates landing there are clamped to the last bound.
  */
-export function histogramPercentile(bucketCounts: number[], bounds: number[], q: number): number | null {
+export function histogramPercentile(
+  bucketCounts: number[],
+  bounds: number[],
+  q: number,
+): number | null {
   const total = bucketCounts.reduce((acc, c) => acc + c, 0);
 
   if (total === 0) return null;
@@ -160,8 +174,12 @@ export function histogramPercentile(bucketCounts: number[], bounds: number[], q:
 }
 
 export function summarizeSpans(samples: SpanSample[]): RunStats {
-  const stats = summarizeValues(samples.map((s) => s.durationMs), 'ms');
-  stats.errorRate = samples.length === 0 ? 0 : samples.filter((s) => s.error).length / samples.length;
+  const stats = summarizeValues(
+    samples.map((s) => s.durationMs),
+    'ms',
+  );
+  stats.errorRate =
+    samples.length === 0 ? 0 : samples.filter((s) => s.error).length / samples.length;
 
   return stats;
 }
@@ -180,7 +198,10 @@ export function summarizeMetric(samples: MetricSample[], notes: string[] = []): 
   const histograms = samples.filter((s) => s.type === 'Histogram');
 
   if (histograms.length === 0) {
-    return summarizeValues(samples.map((s) => s.value), unit);
+    return summarizeValues(
+      samples.map((s) => s.value),
+      unit,
+    );
   }
 
   if (histograms.length !== samples.length) {
@@ -204,8 +225,13 @@ export function summarizeMetric(samples: MetricSample[], notes: string[] = []): 
   const bounds = withBuckets[0].explicitBounds!;
   const key = JSON.stringify(bounds);
 
-  if (withBuckets.length !== histograms.length || withBuckets.some((s) => JSON.stringify(s.explicitBounds) !== key)) {
-    notes.push('Histogram points have differing or missing bucket bounds; percentiles are not available.');
+  if (
+    withBuckets.length !== histograms.length ||
+    withBuckets.some((s) => JSON.stringify(s.explicitBounds) !== key)
+  ) {
+    notes.push(
+      'Histogram points have differing or missing bucket bounds; percentiles are not available.',
+    );
 
     return stats;
   }
@@ -245,7 +271,8 @@ export function delta(baseline: number | null, candidate: number | null): StatDe
 
 function fmt(n: number | null, unit: string | null): string {
   if (n === null) return 'n/a';
-  const rounded = Math.abs(n) >= 100 ? n.toFixed(0) : Math.abs(n) >= 1 ? n.toFixed(2) : n.toPrecision(3);
+  const rounded =
+    Math.abs(n) >= 100 ? n.toFixed(0) : Math.abs(n) >= 1 ? n.toFixed(2) : n.toPrecision(3);
 
   return unit ? `${rounded} ${unit}` : rounded;
 }
@@ -255,7 +282,8 @@ export function decideVerdict(
   direction: CompareDirection,
   thresholdPct: number,
 ): CompareVerdict {
-  if (d.baseline === null || d.candidate === null || d.absolute === null) return 'insufficient_data';
+  if (d.baseline === null || d.candidate === null || d.absolute === null)
+    return 'insufficient_data';
 
   if (d.percent === null) {
     // Baseline is exactly 0: any change is infinite in percent terms.
@@ -342,7 +370,10 @@ export function compareStats(
 /** Minimal slice of LogDatabase that compareRuns needs (keeps it testable). */
 export interface CompareDataSource {
   selectSpanSamples(name: string, sel: RunSelector): { samples: SpanSample[]; truncated: boolean };
-  selectMetricSamples(name: string, sel: RunSelector): { samples: MetricSample[]; truncated: boolean };
+  selectMetricSamples(
+    name: string,
+    sel: RunSelector,
+  ): { samples: MetricSample[]; truncated: boolean };
 }
 
 /**
@@ -360,14 +391,16 @@ export function summarizeRun(
   if (source === 'span') {
     const { samples, truncated } = db.selectSpanSamples(name, sel);
 
-    if (truncated) notes.push(`${label} run was truncated to the ${samples.length} most recent spans.`);
+    if (truncated)
+      notes.push(`${label} run was truncated to the ${samples.length} most recent spans.`);
 
     return summarizeSpans(samples);
   }
 
   const { samples, truncated } = db.selectMetricSamples(name, sel);
 
-  if (truncated) notes.push(`${label} run was truncated to the ${samples.length} most recent data points.`);
+  if (truncated)
+    notes.push(`${label} run was truncated to the ${samples.length} most recent data points.`);
 
   const metricNotes: string[] = [];
   const stats = summarizeMetric(samples, metricNotes);
@@ -380,7 +413,14 @@ export function summarizeRun(
 export function compareRuns(db: CompareDataSource, opts: CompareOptions): CompareResult {
   const notes: string[] = [];
   const baselineStats = summarizeRun(db, opts.source, opts.name, opts.baseline, 'Baseline', notes);
-  const candidateStats = summarizeRun(db, opts.source, opts.name, opts.candidate, 'Candidate', notes);
+  const candidateStats = summarizeRun(
+    db,
+    opts.source,
+    opts.name,
+    opts.candidate,
+    'Candidate',
+    notes,
+  );
 
   return compareStats(opts, baselineStats, candidateStats, notes);
 }

@@ -38,7 +38,9 @@ if (existsSync(join(dashboardDist, 'index.html'))) {
   cpSync(dashboardDist, join(outdir, 'dashboard'), { recursive: true });
   console.log('Bundled dashboard into dist/dashboard');
 } else {
-  console.warn('packages/dashboard/dist not found; building without the dashboard (run the dashboard build first to include it)');
+  console.warn(
+    'packages/dashboard/dist not found; building without the dashboard (run the dashboard build first to include it)',
+  );
 }
 
 for (const output of result.outputs) {

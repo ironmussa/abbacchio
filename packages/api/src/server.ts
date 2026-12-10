@@ -197,6 +197,7 @@ const dashboardCandidates = [
 const dashboardPath =
   dashboardCandidates.find((p) => existsSync(join(p, 'index.html'))) ??
   dashboardCandidates[dashboardCandidates.length - 1];
+
 const shouldServeDashboard = !IS_DEV && existsSync(join(dashboardPath, 'index.html'));
 
 if (shouldServeDashboard) {
