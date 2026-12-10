@@ -1,6 +1,7 @@
 import { describe, it, expect, mock, afterEach } from 'bun:test';
-import { parseKeyValueList, readOtelEnv } from '../otel-env.js';
+
 import { createClient } from '../index.js';
+import { parseKeyValueList, readOtelEnv } from '../otel-env.js';
 
 const OTEL_KEYS = [
   'OTEL_EXPORTER_OTLP_ENDPOINT',
@@ -25,7 +26,11 @@ function captureFetch(): Captured[] {
 
   // @ts-expect-error — mock global fetch
   globalThis.fetch = mock(async (url: string, init: RequestInit) => {
-    calls.push({ url, headers: init.headers as Record<string, string>, body: JSON.parse(String(init.body)) });
+    calls.push({
+      url,
+      headers: Object.fromEntries(new Headers(init.headers)),
+      body: JSON.parse(String(init.body)),
+    });
 
     return new Response('{}', { status: 200 });
   });
@@ -34,14 +39,21 @@ function captureFetch(): Captured[] {
 }
 
 function resourceOf(call: Captured): Record<string, string> {
-  const attrs = call.body.resourceLogs[0].resource.attributes as Array<{ key: string; value: { stringValue: string } }>;
+  const attrs = call.body.resourceLogs[0].resource.attributes as Array<{
+    key: string;
+    value: { stringValue: string };
+  }>;
 
   return Object.fromEntries(attrs.map((a) => [a.key, a.value.stringValue]));
 }
 
 describe('parseKeyValueList', () => {
   it('parses comma-separated pairs, trims and percent-decodes', () => {
-    expect(parseKeyValueList(' a=1 , b = two%20words,bad,=x,c=k=v')).toEqual({ a: '1', b: 'two words', c: 'k=v' });
+    expect(parseKeyValueList(' a=1 , b = two%20words,bad,=x,c=k=v')).toEqual({
+      a: '1',
+      b: 'two words',
+      c: 'k=v',
+    });
     expect(parseKeyValueList(undefined)).toEqual({});
   });
 });
@@ -62,7 +74,10 @@ describe('readOtelEnv', () => {
   });
 
   it('prefers OTEL_SERVICE_NAME over service.name in the attributes', () => {
-    expect(readOtelEnv({ OTEL_SERVICE_NAME: 'svc', OTEL_RESOURCE_ATTRIBUTES: 'service.name=other' }).serviceName).toBe('svc');
+    expect(
+      readOtelEnv({ OTEL_SERVICE_NAME: 'svc', OTEL_RESOURCE_ATTRIBUTES: 'service.name=other' })
+        .serviceName,
+    ).toBe('svc');
   });
 
   it('honours OTEL_SDK_DISABLED', () => {
@@ -84,7 +99,10 @@ describe('AbbacchioClient with OTEL_* env', () => {
 
     expect(calls[0].url).toBe('http://localhost:4100/v1/logs');
     expect(calls[0].headers['x-api-key']).toBe('secret');
-    expect(resourceOf(calls[0])).toMatchObject({ 'service.name': 'shop', 'service.version': 'abc123' });
+    expect(resourceOf(calls[0])).toMatchObject({
+      'service.name': 'shop',
+      'service.version': 'abc123',
+    });
   });
 
   it('lets explicit options win over the env', async () => {
