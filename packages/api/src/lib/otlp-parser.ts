@@ -103,12 +103,12 @@ function getIdentityFromResource(resource: OTLPResource | undefined): ResourceId
  * small. Point-level attributes with the same key take precedence.
  */
 export const RESOURCE_ATTRIBUTE_ALLOWLIST = [
-    'service.version',
-    'service.namespace',
-    'deployment.environment',
-    'deployment.environment.name',
-    'vcs.ref.head.name',
-    'vcs.ref.head.revision',
+  'service.version',
+  'service.namespace',
+  'deployment.environment',
+  'deployment.environment.name',
+  'vcs.ref.head.name',
+  'vcs.ref.head.revision',
 ] as const;
 
 const RESOURCE_ATTRIBUTE_KEYS = new Set<string>(RESOURCE_ATTRIBUTE_ALLOWLIST);
@@ -117,11 +117,11 @@ type AttributeMap = Record<string, string | number | boolean>;
 
 /** Allow-listed resource attributes, or null when there are none (the common case). */
 function getResourceAttributes(resource: OTLPResource | undefined): AttributeMap | null {
-    if (!resource || !Array.isArray(resource.attributes)) return null;
+  if (!resource || !Array.isArray(resource.attributes)) return null;
 
-    const picked = resource.attributes.filter((attr) => RESOURCE_ATTRIBUTE_KEYS.has(attr.key));
+  const picked = resource.attributes.filter((attr) => RESOURCE_ATTRIBUTE_KEYS.has(attr.key));
 
-    return picked.length > 0 ? parseAttributes(picked) : null;
+  return picked.length > 0 ? parseAttributes(picked) : null;
 }
 
 /**
@@ -129,14 +129,17 @@ function getResourceAttributes(resource: OTLPResource | undefined): AttributeMap
  * place: this runs once per log record, data point and span, so it must not
  * allocate a copy. Keys already on the record win.
  */
-function withResourceAttributes(attributes: AttributeMap, resourceAttributes: AttributeMap | null): AttributeMap {
-    if (resourceAttributes === null) return attributes;
+function withResourceAttributes(
+  attributes: AttributeMap,
+  resourceAttributes: AttributeMap | null,
+): AttributeMap {
+  if (resourceAttributes === null) return attributes;
 
-    for (const key in resourceAttributes) {
-        if (!(key in attributes)) attributes[key] = resourceAttributes[key];
-    }
+  for (const key in resourceAttributes) {
+    if (!(key in attributes)) attributes[key] = resourceAttributes[key];
+  }
 
-    return attributes;
+  return attributes;
 }
 
 /**
@@ -229,12 +232,16 @@ export function parseOtlpLogs(
   for (const [resource, logRecords] of scopes) {
     const channel = getChannelFromResource(resource, defaultChannel);
     const identity = getIdentityFromResource(resource);
+    const resourceAttributes = getResourceAttributes(resource);
 
     for (const logRecord of logRecords) {
       const timeUnixNano = logRecord.timeUnixNano || logRecord.observedTimeUnixNano;
       const time = timeUnixNano ? Math.floor(Number(timeUnixNano) / 1_000_000) : Date.now();
 
-      const attributes = parseAttributes(logRecord.attributes);
+      const attributes = withResourceAttributes(
+        parseAttributes(logRecord.attributes),
+        resourceAttributes,
+      );
       const msg = logRecord.body?.stringValue || '';
 
       const incoming: IncomingLog = {
@@ -270,7 +277,11 @@ function numberValue(dp: any): number {
  * Flatten one OTLP metric into data points, one per sum, gauge or
  * histogram point.
  */
-function metricDataPoints(metric: any, channel: string): MetricDataPoint[] {
+function metricDataPoints(
+  metric: any,
+  channel: string,
+  resourceAttributes: AttributeMap | null,
+): MetricDataPoint[] {
   const { name, description, unit } = metric;
   const dataPoints: MetricDataPoint[] = [];
 
@@ -288,7 +299,7 @@ function metricDataPoints(metric: any, channel: string): MetricDataPoint[] {
         channel,
         timeUnixNano: Number(dp.timeUnixNano),
         value: numberValue(dp),
-        attributes: parseAttributes(dp.attributes),
+        attributes: withResourceAttributes(parseAttributes(dp.attributes), resourceAttributes),
       });
     }
   }
@@ -306,7 +317,7 @@ function metricDataPoints(metric: any, channel: string): MetricDataPoint[] {
       count: dp.count !== undefined ? Number(dp.count) : 0,
       bucketCounts: Array.isArray(dp.bucketCounts) ? dp.bucketCounts.map(Number) : undefined,
       explicitBounds: Array.isArray(dp.explicitBounds) ? dp.explicitBounds.map(Number) : undefined,
-      attributes: parseAttributes(dp.attributes),
+      attributes: withResourceAttributes(parseAttributes(dp.attributes), resourceAttributes),
     });
   }
 
@@ -330,9 +341,10 @@ export function parseOtlpMetrics(
 
   for (const [resource, metrics] of scopes) {
     const channel = getChannelFromResource(resource, defaultChannel);
+    const resourceAttributes = getResourceAttributes(resource);
 
     for (const metric of metrics) {
-      dataPoints.push(...metricDataPoints(metric, channel));
+      dataPoints.push(...metricDataPoints(metric, channel, resourceAttributes));
     }
   }
 
@@ -356,6 +368,7 @@ export function parseOtlpTraces(
 
   for (const [resource, scopeSpans] of scopes) {
     const channel = getChannelFromResource(resource, defaultChannel);
+    const resourceAttributes = getResourceAttributes(resource);
 
     for (const span of scopeSpans) {
       // OTLP nanosecond timestamps can be 19+ digits, exceeding JS Number.MAX_SAFE_INTEGER.
@@ -369,8 +382,9 @@ export function parseOtlpTraces(
         name: span.name,
         startTimeMs: Number(startNano / 1_000_000n),
         endTimeMs: Number(endNano / 1_000_000n),
+        durationMs: endNano >= startNano ? Number(endNano - startNano) / 1_000_000 : 0,
         channel,
-        attributes: parseAttributes(span.attributes),
+        attributes: withResourceAttributes(parseAttributes(span.attributes), resourceAttributes),
         status: span.status
           ? {
               code: span.status.code,

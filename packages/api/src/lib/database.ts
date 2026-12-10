@@ -57,6 +57,89 @@ export interface TraceQueryResult {
   offset: number;
 }
 
+/** Identifies one "run" of telemetry to compare: a channel, a version, or both, optionally bounded in time. */
+export interface RunSelector {
+  channel?: string;
+  /** Matches the `service.version` resource attribute. */
+  version?: string;
+  /** Inclusive lower bound, Unix epoch milliseconds. */
+  since?: number;
+  /** Inclusive upper bound, Unix epoch milliseconds. */
+  until?: number;
+  /** Several inclusive [since, until] epoch-ms windows, OR-ed together (used by `abbacchio bench` rounds). */
+  windows?: TimeWindow[];
+}
+
+export interface TimeWindow {
+  since: number;
+  until: number;
+}
+
+export interface SpanSample {
+  durationMs: number;
+  error: boolean;
+}
+
+export interface MetricSample {
+  type: string;
+  unit: string | null;
+  value: number;
+  count: number | null;
+  bucketCounts: number[] | null;
+  explicitBounds: number[] | null;
+}
+
+export interface VersionInfo {
+  channel: string;
+  version: string;
+  spans: number;
+  metricPoints: number;
+  logs: number;
+  firstSeen: number | null;
+  lastSeen: number | null;
+}
+
+/** Observations selected for one side of a comparison. */
+export interface SampleSet<T> {
+  samples: T[];
+  /** True when more rows matched than were returned. */
+  truncated: boolean;
+}
+
+interface RunFilter {
+  sql: string;
+  params: Array<string | number>;
+}
+
+interface SpanSampleRow {
+  duration: number;
+  status_code: number | null;
+}
+
+interface MetricSampleRow {
+  type: string;
+  unit: string | null;
+  value: number;
+  count: number | null;
+  bucket_counts: string | null;
+  explicit_bounds: string | null;
+}
+
+interface VersionRow {
+  channel: string;
+  version: string | number;
+  spans: number;
+  metricPoints: number;
+  logs: number;
+  firstSeen: number | null;
+  lastSeen: number | null;
+}
+
+/** Upper bound on rows pulled into memory for one side of a comparison. */
+const MAX_COMPARE_SAMPLES = 200_000;
+
+const VERSION_EXPR = `json_extract(attributes, '$."service.version"')`;
+
 export interface SqlResult {
   columns: string[];
   rows: SqlRow[];
@@ -118,6 +201,7 @@ interface TraceRow {
   name: string;
   start_time_ms: number;
   end_time_ms: number;
+  duration_ms: number | null;
   channel: string;
   attributes: string;
   status_code: number | null;
@@ -448,6 +532,12 @@ export class LogDatabase {
       )
     `);
 
+    // Migration: histogram shape (previously dropped on persist, so only the
+    // sum survived and means/percentiles could not be computed).
+    this.addColumnIfMissing('metrics', 'count', 'INTEGER');
+    this.addColumnIfMissing('metrics', 'bucket_counts', 'TEXT');
+    this.addColumnIfMissing('metrics', 'explicit_bounds', 'TEXT');
+
     this.db.run(
       'CREATE INDEX IF NOT EXISTS idx_metrics_channel_time ON metrics(channel, time_unix_nano DESC)',
     );
@@ -468,6 +558,9 @@ export class LogDatabase {
         PRIMARY KEY (trace_id, span_id)
       )
     `);
+
+    // Migration: exact fractional duration (start/end_time_ms are truncated to whole ms).
+    this.addColumnIfMissing('traces', 'duration_ms', 'REAL');
 
     this.db.run(
       'CREATE INDEX IF NOT EXISTS idx_traces_channel ON traces(channel, start_time_ms DESC)',
@@ -781,7 +874,12 @@ export class LogDatabase {
 
   // ──────── RUN COMPARISON ────────
 
-  private runConditions(name: string | undefined, sel: RunSelector, timeColumn: string, timeScale: number): RunFilter {
+  private runConditions(
+    name: string | undefined,
+    sel: RunSelector,
+    timeColumn: string,
+    timeScale: number,
+  ): RunFilter {
     const conditions: string[] = [];
     const params: Array<string | number> = [];
 
@@ -824,32 +922,46 @@ export class LogDatabase {
   }
 
   /** Durations of every span called `name` in the selected run. */
-  selectSpanSamples(name: string, sel: RunSelector, limit = MAX_COMPARE_SAMPLES): SampleSet<SpanSample> {
+  selectSpanSamples(
+    name: string,
+    sel: RunSelector,
+    limit = MAX_COMPARE_SAMPLES,
+  ): SampleSet<SpanSample> {
     this.flush();
     const { sql, params } = this.runConditions(name, sel, 'start_time_ms', 1);
 
     // SAFETY: the row shape matches the SELECT column list.
-    const rows = this.db.prepare(
-      `SELECT COALESCE(duration_ms, end_time_ms - start_time_ms) AS duration, status_code FROM traces WHERE ${sql} ORDER BY start_time_ms DESC LIMIT ?`
-    ).all(...params, limit + 1) as SpanSampleRow[];
+    const rows = this.db
+      .prepare(
+        `SELECT COALESCE(duration_ms, end_time_ms - start_time_ms) AS duration, status_code FROM traces WHERE ${sql} ORDER BY start_time_ms DESC LIMIT ?`,
+      )
+      .all(...params, limit + 1) as SpanSampleRow[];
 
     const truncated = rows.length > limit;
 
     return {
-      samples: rows.slice(0, limit).map((r) => ({ durationMs: r.duration, error: r.status_code === 2 })),
+      samples: rows
+        .slice(0, limit)
+        .map((r) => ({ durationMs: r.duration, error: r.status_code === 2 })),
       truncated,
     };
   }
 
   /** Data points of the metric called `name` in the selected run. */
-  selectMetricSamples(name: string, sel: RunSelector, limit = MAX_COMPARE_SAMPLES): SampleSet<MetricSample> {
+  selectMetricSamples(
+    name: string,
+    sel: RunSelector,
+    limit = MAX_COMPARE_SAMPLES,
+  ): SampleSet<MetricSample> {
     this.flush();
     const { sql, params } = this.runConditions(name, sel, 'time_unix_nano', 1_000_000);
 
     // SAFETY: the row shape matches the SELECT column list.
-    const rows = this.db.prepare(
-      `SELECT type, unit, value, count, bucket_counts, explicit_bounds FROM metrics WHERE ${sql} ORDER BY time_unix_nano DESC LIMIT ?`
-    ).all(...params, limit + 1) as MetricSampleRow[];
+    const rows = this.db
+      .prepare(
+        `SELECT type, unit, value, count, bucket_counts, explicit_bounds FROM metrics WHERE ${sql} ORDER BY time_unix_nano DESC LIMIT ?`,
+      )
+      .all(...params, limit + 1) as MetricSampleRow[];
 
     const truncated = rows.length > limit;
 
@@ -872,9 +984,11 @@ export class LogDatabase {
     const { sql, params } = this.runConditions(undefined, sel, 'start_time_ms', 1);
 
     // SAFETY: the row shape matches the SELECT column list.
-    const rows = this.db.prepare(
-      `SELECT name, COUNT(*) AS n FROM traces WHERE ${sql} GROUP BY name ORDER BY n DESC, name`
-    ).all(...params) as Array<{ name: string; n: number }>;
+    const rows = this.db
+      .prepare(
+        `SELECT name, COUNT(*) AS n FROM traces WHERE ${sql} GROUP BY name ORDER BY n DESC, name`,
+      )
+      .all(...params) as Array<{ name: string; n: number }>;
 
     return rows.map((r) => r.name);
   }
@@ -887,7 +1001,8 @@ export class LogDatabase {
     const logVersion = `json_extract(data, '$."service.version"')`;
 
     // SAFETY: the row shape matches the outer SELECT column list.
-    const rows = this.db.prepare(`
+    const rows = this.db
+      .prepare(`
       SELECT channel, version, SUM(spans) AS spans, SUM(points) AS metricPoints, SUM(logs) AS logs,
              MIN(first_seen) AS firstSeen, MAX(last_seen) AS lastSeen
       FROM (
@@ -904,7 +1019,8 @@ export class LogDatabase {
       )
       GROUP BY channel, version
       ORDER BY lastSeen DESC
-    `).all(...params) as VersionRow[];
+    `)
+      .all(...params) as VersionRow[];
 
     return rows.map((r) => ({
       channel: r.channel,

@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 
+import { compareRunsHandler, getVersions } from './compare.handlers.js';
 import {
   getLogs,
   ingestLogs,
