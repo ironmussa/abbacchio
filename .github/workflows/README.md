@@ -72,16 +72,16 @@ No hay tokens. npm y PyPI confían en este repositorio y en el archivo `release.
 
 Los cinco paquetes: `@abbacchio/otlp-core`, `@abbacchio/transport`, `@abbacchio/browser-transport`, `@abbacchio/api`, `@abbacchio/mcp`.
 
-npm solo deja configurar un paquete que ya existe. Un paquete nuevo se publica la primera vez a mano, desde tu máquina, y después se le configura el trusted publisher:
+npm solo deja configurar un paquete que ya existe. Para la primera versión de un paquete nuevo, el workflow usa el secreto `NPM_TOKEN` como respaldo: npm intenta primero trusted publishing y, si el paquete no lo tiene, usa el token.
 
-```bash
-bun install
-bun run build
-cd packages/<paquete>
-npm publish --access public
-```
+El orden para un paquete nuevo:
 
-Publica `otlp-core` antes que los transports.
+1. Deja `NPM_TOKEN` en los secretos del repositorio (un token granular con permiso de escritura sobre el scope `@abbacchio`).
+2. Publica con el tag. El paquete nuevo sale con el token.
+3. Configura el trusted publisher del paquete en npmjs.com.
+4. Cuando los cinco paquetes lo tengan, borra `NPM_TOKEN`. Desde ahí todo se publica sin token.
+
+Los paquetes no se pueden compilar en Windows (`tsrs` no tiene binario para esa plataforma), así que publicar a mano desde una máquina Windows no es una opción.
 
 **PyPI** (en pypi.org, proyecto `abbacchio-transport`: Settings → Publishing)
 
@@ -103,7 +103,7 @@ El campo `repository.url` de cada `package.json` debe ser `https://github.com/ir
 | `TAURI_SIGNING_PRIVATE_KEY`          | No        | Clave para firmar actualizaciones de Tauri |
 | `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | No        | Password de la clave                       |
 
-`NPM_TOKEN` ya no se usa y se puede borrar.
+`NPM_TOKEN` solo hace falta para la primera versión de un paquete nuevo (ver arriba). Con los cinco paquetes en trusted publishing, se borra.
 
 ## Ensayo sin publicar
 
@@ -130,7 +130,7 @@ Algún archivo tiene otra versión que el tag. El log dice cuál. Corre `bun scr
 ### npm responde 404 o 403 al publicar
 
 - El paquete no tiene trusted publisher, o algún campo no coincide exactamente (`ironmussa`, `abbacchio`, `release.yml`).
-- El paquete nunca se ha publicado: la primera vez es a mano (ver arriba).
+- El paquete nunca se ha publicado y falta el secreto `NPM_TOKEN` para su primera versión (ver arriba).
 - `repository.url` del `package.json` no apunta a `ironmussa/abbacchio`.
 
 ### PyPI rechaza la publicación
