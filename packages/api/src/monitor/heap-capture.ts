@@ -12,7 +12,7 @@ import { listPageTargets, pageLabel, PageSession, type PageTarget } from './chro
 import type { HeapSnapshotFile, HeapSummary } from './heap-summary.js';
 
 /** How long Chrome may take to build and send a snapshot: a 1 GB one takes minutes. */
-export const SNAPSHOT_TIMEOUT_MS = 10 * 60_000;
+const SNAPSHOT_TIMEOUT_MS = 10 * 60_000;
 
 /**
  * The one tab to capture. With `match`, the tab whose address contains it;

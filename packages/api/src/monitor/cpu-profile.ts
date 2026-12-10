@@ -97,29 +97,34 @@ function sampleKind(name: string): SampleKind {
   return 'script';
 }
 
+function nodeInfo(node: ProfileNode): NodeInfo {
+  const name = node.callFrame?.functionName || '(anonymous)';
+  const source = sourceLabel(node.callFrame?.url);
+  const line = (node.callFrame?.lineNumber ?? -1) + 1;
+
+  return {
+    kind: sampleKind(name),
+    key: `${name}\n${source}\n${line}`,
+    own: source.startsWith('/') && !source.includes('/node_modules/'),
+    frame: { function: name, source, line },
+  };
+}
+
+function linkChildren(nodes: Map<number, NodeInfo>, node: ProfileNode): void {
+  for (const child of node.children ?? []) {
+    const info = nodes.get(child);
+
+    if (info) info.parent = node.id;
+  }
+}
+
 function indexNodes(profile: CpuProfile): Map<number, NodeInfo> {
   const nodes = new Map<number, NodeInfo>();
+  const list = profile.nodes ?? [];
 
-  for (const node of profile.nodes ?? []) {
-    const name = node.callFrame?.functionName || '(anonymous)';
-    const source = sourceLabel(node.callFrame?.url);
-    const line = (node.callFrame?.lineNumber ?? -1) + 1;
+  for (const node of list) nodes.set(node.id, nodeInfo(node));
 
-    nodes.set(node.id, {
-      kind: sampleKind(name),
-      key: `${name}\n${source}\n${line}`,
-      own: source.startsWith('/') && !source.includes('/node_modules/'),
-      frame: { function: name, source, line },
-    });
-  }
-
-  for (const node of profile.nodes ?? []) {
-    for (const child of node.children ?? []) {
-      const info = nodes.get(child);
-
-      if (info) info.parent = node.id;
-    }
-  }
+  for (const node of list) linkChildren(nodes, node);
 
   return nodes;
 }
@@ -135,12 +140,34 @@ function ranked(
     .map(([key, micros]) => ({ ...frames.get(key)!, ms: Math.round(micros / 1000) }));
 }
 
+/** The time of one sample, added to each of the page's own functions on its stack. */
+function addCallers(
+  nodes: Map<number, NodeInfo>,
+  leaf: NodeInfo,
+  micros: number,
+  callers: Map<string, number>,
+  frames: Map<string, Omit<ProfileFunction, 'ms'>>,
+): void {
+  // Each function once per sample, however many times it is on the stack.
+  const seen = new Set<string>();
+
+  for (
+    let node: NodeInfo | undefined = leaf;
+    node;
+    node = node.parent === undefined ? undefined : nodes.get(node.parent)
+  ) {
+    if (!node.own || node.kind !== 'script' || seen.has(node.key)) continue;
+
+    seen.add(node.key);
+    frames.set(node.key, node.frame);
+    callers.set(node.key, (callers.get(node.key) ?? 0) + micros);
+  }
+}
+
 function describeBlock(
   profile: CpuProfile,
   nodes: Map<number, NodeInfo>,
-  from: number,
-  to: number,
-  startMicros: number,
+  run: SampleRun,
   top: number,
 ): ProfileBlock {
   const self = new Map<string, number>();
@@ -148,7 +175,7 @@ function describeBlock(
   const frames = new Map<string, Omit<ProfileFunction, 'ms'>>();
   let duration = 0;
 
-  for (let i = from; i < to; i++) {
+  for (let i = run.from; i < run.to; i++) {
     const micros = profile.timeDeltas![i] ?? 0;
     const leaf = nodes.get(profile.samples![i]!);
 
@@ -158,29 +185,78 @@ function describeBlock(
 
     frames.set(leaf.key, leaf.frame);
     self.set(leaf.key, (self.get(leaf.key) ?? 0) + micros);
-
-    // Each function once per sample, however many times it is on the stack.
-    const seen = new Set<string>();
-
-    for (
-      let node: NodeInfo | undefined = leaf;
-      node;
-      node = node.parent === undefined ? undefined : nodes.get(node.parent)
-    ) {
-      if (!node.own || node.kind !== 'script' || seen.has(node.key)) continue;
-
-      seen.add(node.key);
-      frames.set(node.key, node.frame);
-      callers.set(node.key, (callers.get(node.key) ?? 0) + micros);
-    }
+    addCallers(nodes, leaf, micros, callers, frames);
   }
 
   return {
-    startMs: Math.round(startMicros / 1000),
+    startMs: Math.round(run.startMicros / 1000),
     durationMs: Math.round(duration / 1000),
     self: ranked(self, frames, top),
     callers: ranked(callers, frames, top),
   };
+}
+
+/** A run of samples with none of them idle. */
+interface SampleRun {
+  from: number;
+  /** The sample after the last one of the run. */
+  to: number;
+  micros: number;
+  startMicros: number;
+}
+
+interface SampleScan {
+  totals: Record<SampleKind, number>;
+  elapsed: number;
+  /** The longest run. */
+  best?: SampleRun;
+}
+
+/** Ends the open run at `to`, keeping it when it is the longest so far. */
+function closeRun(scan: SampleScan, run: SampleRun | undefined, to: number): undefined {
+  if (run && (!scan.best || run.micros > scan.best.micros)) scan.best = { ...run, to };
+
+  return undefined;
+}
+
+function extendRun(run: SampleRun | undefined, at: number, scan: SampleScan, micros: number) {
+  const open = run ?? { from: at, to: at, micros: 0, startMicros: scan.elapsed };
+
+  open.micros += micros;
+
+  return open;
+}
+
+/** What one sample was doing, and for how long. */
+function readSample(profile: CpuProfile, nodes: Map<number, NodeInfo>, at: number) {
+  // The first sample carries the time the profiler took to start, which
+  // freezes the thread and is the monitor's doing, not the page's.
+  if (at === 0) return { micros: 0, kind: 'idle' as const };
+
+  const node = nodes.get(profile.samples?.[at] ?? -1);
+
+  return {
+    micros: Math.max(0, profile.timeDeltas?.[at] ?? 0),
+    kind: node?.kind ?? ('native' as const),
+  };
+}
+
+function scanSamples(profile: CpuProfile, nodes: Map<number, NodeInfo>): SampleScan {
+  const samples = profile.samples ?? [];
+  const scan: SampleScan = { totals: { idle: 0, native: 0, script: 0 }, elapsed: 0 };
+  let run: SampleRun | undefined;
+
+  for (let i = 0; i < samples.length; i++) {
+    const { micros, kind } = readSample(profile, nodes, i);
+
+    scan.totals[kind] += micros;
+    run = kind === 'idle' ? closeRun(scan, run, i) : extendRun(run, i, scan, micros);
+    scan.elapsed += micros;
+  }
+
+  closeRun(scan, run, samples.length);
+
+  return scan;
 }
 
 export function summarizeCpuProfile(
@@ -189,52 +265,7 @@ export function summarizeCpuProfile(
 ): ProfileSummary {
   const top = options.top ?? 6;
   const nodes = indexNodes(profile);
-  const samples = profile.samples ?? [];
-  const deltas = profile.timeDeltas ?? [];
-  const totals: Record<SampleKind, number> = { idle: 0, native: 0, script: 0 };
-
-  // The longest run of samples with none of them idle.
-  // SAFETY: `closeRun` assigns it; without the cast the compiler narrows it to `undefined` below.
-  let best = undefined as
-    | { from: number; to: number; micros: number; startMicros: number }
-    | undefined;
-
-  let runFrom = -1;
-  let runMicros = 0;
-  let runStart = 0;
-  let elapsed = 0;
-
-  const closeRun = (to: number) => {
-    if (runFrom >= 0 && (!best || runMicros > best.micros))
-      best = { from: runFrom, to, micros: runMicros, startMicros: runStart };
-
-    runFrom = -1;
-    runMicros = 0;
-  };
-
-  for (let i = 0; i < samples.length; i++) {
-    // The first sample carries the time the profiler took to start, which
-    // freezes the thread and is the monitor's doing, not the page's.
-    const micros = i === 0 ? 0 : Math.max(0, deltas[i] ?? 0);
-    const kind = i === 0 ? 'idle' : (nodes.get(samples[i]!)?.kind ?? 'native');
-
-    totals[kind] += micros;
-
-    if (kind === 'idle') {
-      closeRun(i);
-    } else {
-      if (runFrom < 0) {
-        runFrom = i;
-        runStart = elapsed;
-      }
-
-      runMicros += micros;
-    }
-
-    elapsed += micros;
-  }
-
-  closeRun(samples.length);
+  const { totals, elapsed, best } = scanSamples(profile, nodes);
 
   const summary: ProfileSummary = {
     windowMs: Math.round(elapsed / 1000),
@@ -243,8 +274,7 @@ export function summarizeCpuProfile(
     nativeMs: Math.round(totals.native / 1000),
   };
 
-  if (best)
-    summary.longestBlock = describeBlock(profile, nodes, best.from, best.to, best.startMicros, top);
+  if (best) summary.longestBlock = describeBlock(profile, nodes, best, top);
 
   return summary;
 }

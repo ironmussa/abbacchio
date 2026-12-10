@@ -446,17 +446,7 @@ export class PageSession {
     // SAFETY: every field of a reply is optional and checked below.
     const reply = JSON.parse(data) as ProtocolReply;
 
-    if (reply.id === undefined) {
-      // An event, not an answer. The only one read is a piece of a heap snapshot.
-      if (
-        reply.method === 'HeapProfiler.addHeapSnapshotChunk' &&
-        reply.params?.chunk !== undefined
-      ) {
-        this.onSnapshotChunk?.(reply.params.chunk);
-      }
-
-      return;
-    }
+    if (reply.id === undefined) return this.receiveEvent(reply);
 
     const waiting = this.pending.get(reply.id);
 
@@ -467,6 +457,13 @@ export class PageSession {
 
     if (reply.error) waiting.reject(new Error(reply.error.message ?? 'protocol error'));
     else waiting.resolve(reply.result ?? {});
+  }
+
+  /** An event, not an answer. The only one read is a piece of a heap snapshot. */
+  private receiveEvent(reply: ProtocolReply): void {
+    if (reply.method !== 'HeapProfiler.addHeapSnapshotChunk') return;
+
+    if (reply.params?.chunk !== undefined) this.onSnapshotChunk?.(reply.params.chunk);
   }
 
   private fail(error: Error): void {
