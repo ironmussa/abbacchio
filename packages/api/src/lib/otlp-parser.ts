@@ -242,6 +242,7 @@ export function parseOtlpLogs(
         parseAttributes(logRecord.attributes),
         resourceAttributes,
       );
+
       const msg = logRecord.body?.stringValue || '';
 
       const incoming: IncomingLog = {

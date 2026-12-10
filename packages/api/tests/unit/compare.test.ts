@@ -1,4 +1,6 @@
 import { describe, it, expect } from 'bun:test';
+
+import { spreadPct } from '../../src/bench.js';
 import {
   compareStats,
   decideVerdict,
@@ -9,7 +11,6 @@ import {
   summarizeSpans,
   summarizeValues,
 } from '../../src/lib/compare.js';
-import { spreadPct } from '../../src/bench.js';
 import type { MetricSample } from '../../src/lib/database.js';
 
 describe('percentile', () => {
@@ -63,8 +64,18 @@ describe('histogramPercentile', () => {
 });
 
 describe('summarizeMetric', () => {
-  const hist = (sum: number, count: number, buckets: number[], bounds = [10, 20, 50]): MetricSample => ({
-    type: 'Histogram', unit: 'ms', value: sum, count, bucketCounts: buckets, explicitBounds: bounds,
+  const hist = (
+    sum: number,
+    count: number,
+    buckets: number[],
+    bounds = [10, 20, 50],
+  ): MetricSample => ({
+    type: 'Histogram',
+    unit: 'ms',
+    value: sum,
+    count,
+    bucketCounts: buckets,
+    explicitBounds: bounds,
   });
 
   it('merges histogram points: exact mean, estimated percentiles', () => {
@@ -79,7 +90,10 @@ describe('summarizeMetric', () => {
 
   it('gives only the mean when bucket bounds differ', () => {
     const notes: string[] = [];
-    const s = summarizeMetric([hist(100, 10, [10, 0, 0, 0]), hist(100, 10, [10, 0, 0], [5, 10])], notes);
+    const s = summarizeMetric(
+      [hist(100, 10, [10, 0, 0, 0]), hist(100, 10, [10, 0, 0], [5, 10])],
+      notes,
+    );
     expect(s.mean).toBe(10);
     expect(s.p95).toBeNull();
     expect(notes.some((n) => n.includes('differing'))).toBe(true);
@@ -87,7 +101,12 @@ describe('summarizeMetric', () => {
 
   it('treats gauge points as raw observations', () => {
     const gauge = (value: number): MetricSample => ({
-      type: 'Gauge', unit: 'By', value, count: null, bucketCounts: null, explicitBounds: null,
+      type: 'Gauge',
+      unit: 'By',
+      value,
+      count: null,
+      bucketCounts: null,
+      explicitBounds: null,
     });
 
     const s = summarizeMetric([gauge(100), gauge(200), gauge(300)]);
@@ -120,7 +139,12 @@ describe('decideVerdict', () => {
 });
 
 describe('compareStats', () => {
-  const opts = { source: 'span' as const, name: 'GET /users', baseline: { version: '1' }, candidate: { version: '2' } };
+  const opts = {
+    source: 'span' as const,
+    name: 'GET /users',
+    baseline: { version: '1' },
+    candidate: { version: '2' },
+  };
 
   it('requires minSamples on both sides', () => {
     const r = compareStats(opts, summarizeValues([1, 2, 3]), summarizeValues([1, 2, 3, 4, 5]));
@@ -128,8 +152,14 @@ describe('compareStats', () => {
   });
 
   it('builds a summary line with the chosen stat', () => {
-    const base = summarizeValues(Array.from({ length: 20 }, () => 100), 'ms');
-    const cand = summarizeValues(Array.from({ length: 20 }, () => 150), 'ms');
+    const base = summarizeValues(
+      Array.from({ length: 20 }, () => 100),
+      'ms',
+    );
+    const cand = summarizeValues(
+      Array.from({ length: 20 }, () => 150),
+      'ms',
+    );
     const r = compareStats({ ...opts, stat: 'mean' }, base, cand);
     expect(r.verdict).toBe('regression');
     expect(r.deltas.mean.percent).toBe(50);
@@ -137,8 +167,12 @@ describe('compareStats', () => {
   });
 
   it('notes an error-rate increase', () => {
-    const base = summarizeSpans(Array.from({ length: 10 }, () => ({ durationMs: 10, error: false })));
-    const cand = summarizeSpans(Array.from({ length: 10 }, (_, i) => ({ durationMs: 10, error: i < 3 })));
+    const base = summarizeSpans(
+      Array.from({ length: 10 }, () => ({ durationMs: 10, error: false })),
+    );
+    const cand = summarizeSpans(
+      Array.from({ length: 10 }, (_, i) => ({ durationMs: 10, error: i < 3 })),
+    );
     const r = compareStats(opts, base, cand);
     expect(r.verdict).toBe('no_change');
     expect(r.deltas.errorRate?.candidate).toBeCloseTo(0.3);

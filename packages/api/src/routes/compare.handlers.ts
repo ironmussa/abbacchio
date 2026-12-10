@@ -1,5 +1,5 @@
 import type { Context } from 'hono';
-import { getDatabase, type RunSelector } from '../lib/database.js';
+
 import {
   COMPARE_STATS,
   compareRuns,
@@ -7,6 +7,7 @@ import {
   isCompareSource,
   isCompareStat,
 } from '../lib/compare.js';
+import { getDatabase, type RunSelector } from '../lib/database.js';
 
 function parseNumber(raw: string | undefined, field: string): number | undefined {
   if (raw === undefined || raw === '') return undefined;
@@ -66,14 +67,29 @@ export function compareRunsHandler(c: Context) {
     const candidate = parseSelector(c, 'candidate');
 
     const identifies = (s: RunSelector) =>
-      s.version !== undefined || s.since !== undefined || s.until !== undefined || s.channel !== undefined;
+      s.version !== undefined ||
+      s.since !== undefined ||
+      s.until !== undefined ||
+      s.channel !== undefined;
 
     if (!identifies(baseline) || !identifies(candidate)) {
-      return c.json({ error: 'Each run needs a version, channel or time range (e.g. baselineVersion & candidateVersion)' }, 400);
+      return c.json(
+        {
+          error:
+            'Each run needs a version, channel or time range (e.g. baselineVersion & candidateVersion)',
+        },
+        400,
+      );
     }
 
     if (JSON.stringify(baseline) === JSON.stringify(candidate)) {
-      return c.json({ error: 'Baseline and candidate select the same data; give them different versions, channels or time ranges' }, 400);
+      return c.json(
+        {
+          error:
+            'Baseline and candidate select the same data; give them different versions, channels or time ranges',
+        },
+        400,
+      );
     }
 
     const stat = c.req.query('stat') || 'p95';

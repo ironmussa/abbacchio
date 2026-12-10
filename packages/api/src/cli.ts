@@ -14,9 +14,10 @@ import { tmpdir } from 'os';
 import { dirname, join, resolve } from 'path';
 import { parseArgs } from 'util';
 
-declare const ABBACCHIO_VERSION: string | undefined;
+// Replaced by the build (scripts/build.ts); absent when the source runs unbundled.
+declare const ABBACCHIO_VERSION: string;
 
-const VERSION = typeof ABBACCHIO_VERSION === 'string' ? ABBACCHIO_VERSION : 'dev';
+const VERSION = typeof ABBACCHIO_VERSION === 'undefined' ? 'dev' : ABBACCHIO_VERSION;
 
 const HELP = `Abbacchio ${VERSION} — real-time logs, metrics and traces over HTTP/OTLP
 
@@ -98,7 +99,8 @@ async function sandbox(args: string[]): Promise<void> {
   }
 
   if (values.port !== undefined) {
-    if (!/^\d+$/.test(values.port) || Number(values.port) > 65535) fail(`invalid port "${values.port}"`);
+    if (!/^\d+$/.test(values.port) || Number(values.port) > 65535)
+      fail(`invalid port "${values.port}"`);
 
     process.env.PORT = values.port;
   }
@@ -110,7 +112,8 @@ async function sandbox(args: string[]): Promise<void> {
   // a SQLITE_PATH inherited from the shell may be someone's real data.
   const inheritedDb = values.db === undefined && process.env.SQLITE_PATH !== undefined;
 
-  if (values.db !== undefined) process.env.SQLITE_PATH = values.db === ':memory:' ? values.db : resolve(values.db);
+  if (values.db !== undefined)
+    process.env.SQLITE_PATH = values.db === ':memory:' ? values.db : resolve(values.db);
 
   setDefault('SQLITE_PATH', join(tmpdir(), `abbacchio-sandbox-${port}.db`));
 
@@ -150,9 +153,12 @@ async function sandbox(args: string[]): Promise<void> {
 
   if (values.quiet) return;
 
-  const wiped = process.env.SQLITE_EPHEMERAL === 'true'
-    ? ' (wiped on every start)'
-    : inheritedDb ? ' (from $SQLITE_PATH, kept; pass --db to use a throwaway file)' : '';
+  const wiped =
+    process.env.SQLITE_EPHEMERAL === 'true'
+      ? ' (wiped on every start)'
+      : inheritedDb
+        ? ' (from $SQLITE_PATH, kept; pass --db to use a throwaway file)'
+        : '';
 
   console.log(`Abbacchio sandbox ready: ${url}
 
@@ -206,11 +212,13 @@ async function benchCommand(args: string[]): Promise<void> {
     fail(err instanceof Error ? err.message : String(err));
   }
 
-  const { bench, formatReport, formatMarkdown, BenchError, EXIT_ERROR } = await import('./bench.js');
+  const { bench, formatReport, formatMarkdown, BenchError, EXIT_ERROR } =
+    await import('./bench.js');
 
   const format = values.json ? 'json' : (values.format ?? 'text');
 
-  if (format !== 'text' && format !== 'json' && format !== 'markdown') fail('--format must be text, json or markdown');
+  if (format !== 'text' && format !== 'json' && format !== 'markdown')
+    fail('--format must be text, json or markdown');
   const { isCompareDirection, isCompareStat } = await import('./lib/compare.js');
 
   if (!values.run) fail('bench needs --run "<command>"');
@@ -229,7 +237,8 @@ async function benchCommand(args: string[]): Promise<void> {
 
   const settle = values.settle === undefined ? 1500 : Number(values.settle);
 
-  if (!Number.isFinite(settle) || settle < 0) fail('--settle must be a number of milliseconds >= 0');
+  if (!Number.isFinite(settle) || settle < 0)
+    fail('--settle must be a number of milliseconds >= 0');
 
   if (values.port !== undefined && (!/^\d+$/.test(values.port) || Number(values.port) > 65535)) {
     fail(`invalid port "${values.port}"`);
@@ -277,9 +286,12 @@ async function benchCommand(args: string[]): Promise<void> {
       env: callerEnv,
     });
 
-    const output = format === 'json'
-      ? JSON.stringify(report, null, 2)
-      : format === 'markdown' ? formatMarkdown(report) : formatReport(report);
+    const output =
+      format === 'json'
+        ? JSON.stringify(report, null, 2)
+        : format === 'markdown'
+          ? formatMarkdown(report)
+          : formatReport(report);
 
     console.log(output);
     code = report.exitCode;
@@ -298,7 +310,8 @@ async function main(): Promise<void> {
   switch (command) {
     case undefined:
     case 'start':
-      if (rest.length > 0) fail(`"start" takes no arguments; configure it with environment variables`);
+      if (rest.length > 0)
+        fail(`"start" takes no arguments; configure it with environment variables`);
 
       await startServer();
       break;

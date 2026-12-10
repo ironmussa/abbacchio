@@ -2,6 +2,7 @@ import { describe, it, expect, afterEach } from 'bun:test';
 import { mkdtempSync, readFileSync, existsSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
+
 import type { Subprocess } from 'bun';
 
 const root = join(import.meta.dir, '../..');
@@ -61,7 +62,9 @@ describe('abbacchio CLI', () => {
   it('rejects unknown commands and options', () => {
     expect(Bun.spawnSync(['bun', cli, 'nope'], { env: cleanEnv() }).exitCode).toBe(2);
     expect(Bun.spawnSync(['bun', cli, 'sandbox', '--nope'], { env: cleanEnv() }).exitCode).toBe(2);
-    expect(Bun.spawnSync(['bun', cli, 'sandbox', '--port', 'abc'], { env: cleanEnv() }).exitCode).toBe(2);
+    expect(
+      Bun.spawnSync(['bun', cli, 'sandbox', '--port', 'abc'], { env: cleanEnv() }).exitCode,
+    ).toBe(2);
   });
 
   it('sandbox starts anonymous, rate-limit-free, writes the env file and accepts OTLP', async () => {
@@ -71,7 +74,18 @@ describe('abbacchio CLI', () => {
     const url = `http://localhost:${port}`;
 
     child = Bun.spawn(
-      ['bun', cli, 'sandbox', '--port', String(port), '--db', join(dir, 'sb.db'), '--env-file', envFile, '--quiet'],
+      [
+        'bun',
+        cli,
+        'sandbox',
+        '--port',
+        String(port),
+        '--db',
+        join(dir, 'sb.db'),
+        '--env-file',
+        envFile,
+        '--quiet',
+      ],
       { env: cleanEnv(), stdout: 'ignore', stderr: 'ignore' },
     );
 
@@ -106,7 +120,10 @@ describe('abbacchio CLI', () => {
 
 describe('bundled build', () => {
   it('keeps NODE_ENV a runtime lookup (not inlined as "development")', async () => {
-    const proc = Bun.spawnSync(['bun', join(root, 'scripts/build.ts')], { cwd: root, env: cleanEnv() });
+    const proc = Bun.spawnSync(['bun', join(root, 'scripts/build.ts')], {
+      cwd: root,
+      env: cleanEnv(),
+    });
 
     expect(proc.exitCode).toBe(0);
 

@@ -88,7 +88,19 @@ Get list of available channels.
 List the `service.version` values seen per channel, with span, metric-point and log counts. Optional `channel` query param.
 
 ```json
-{ "versions": [{ "channel": "shop", "version": "1.1.0", "spans": 1000, "metricPoints": 12, "logs": 40, "firstSeen": 1794110521059, "lastSeen": 1794110522158 }] }
+{
+  "versions": [
+    {
+      "channel": "shop",
+      "version": "1.1.0",
+      "spans": 1000,
+      "metricPoints": 12,
+      "logs": 40,
+      "firstSeen": 1794110521059,
+      "lastSeen": 1794110522158
+    }
+  ]
+}
 ```
 
 ## GET /api/compare

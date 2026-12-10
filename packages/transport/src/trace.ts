@@ -30,7 +30,7 @@ export interface TraceOptions {
 
 /** Monotonic nanoseconds: process.hrtime in Node/Bun, performance.now() elsewhere. */
 function monotonicNanos(): bigint {
-  if (typeof process !== 'undefined' && typeof process.hrtime?.bigint === 'function') {
+  if (typeof process !== 'undefined' && process.hrtime?.bigint) {
     return process.hrtime.bigint();
   }
 

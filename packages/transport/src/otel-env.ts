@@ -61,7 +61,8 @@ function processEnv(): EnvSource {
 
 export function readOtelEnv(env: EnvSource = processEnv()): OtelEnvConfig {
   const resourceAttributes = parseKeyValueList(env.OTEL_RESOURCE_ATTRIBUTES);
-  const serviceName = env.OTEL_SERVICE_NAME?.trim() || resourceAttributes['service.name'] || undefined;
+  const serviceName =
+    env.OTEL_SERVICE_NAME?.trim() || resourceAttributes['service.name'] || undefined;
 
   delete resourceAttributes['service.name'];
 
