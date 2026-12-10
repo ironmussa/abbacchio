@@ -87,7 +87,9 @@ function nextVersion(current, bump) {
   const [major, minor, patch] = parseVersion(current);
 
   if (bump === 'major') return `${major + 1}.0.0`;
+
   if (bump === 'minor') return `${major}.${minor + 1}.0`;
+
   if (bump === 'patch') return `${major}.${minor}.${patch + 1}`;
 
   parseVersion(bump);
@@ -101,6 +103,7 @@ function check(tag) {
 
   if (wrong.length > 0) {
     console.error(`Expected ${expected} everywhere, but:`);
+
     for (const file of wrong)
       console.error(`  ✗ ${name(file)} has ${versionIn(file) ?? 'no version'}`);
     console.error('\nRun: bun scripts/bump-version.js ' + expected);
