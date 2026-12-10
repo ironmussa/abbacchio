@@ -1,0 +1,162 @@
+---
+name: improve-from-telemetry
+description: Use the logs, traces and metrics stored in Abbacchio to find and fix bugs, speed up slow code paths, and clean up noisy logging, then verify the fix with the same telemetry. Use when asked to "fix the errors in the logs", "what is failing", "make it faster", "optimize from traces", "check for regressions", "improve the code using abbacchio", or after a run of an app that sends telemetry to Abbacchio.
+---
+
+# Improve from telemetry
+
+Abbacchio stores what an app actually did: its logs, its spans and its metrics.
+This skill turns that record into code changes. It is the follow-up to
+`abbacchio-query`, which only reads the data: here every finding ends in a fix,
+a documented decision not to fix, or a request for the data that is missing.
+
+It works for any project that sends telemetry to Abbacchio (funny, Abbacchio
+itself, any app with the Pino/Winston/Bunyan/browser/Python transport).
+
+## The loop
+
+```
+1. Triage    → ranked list of problems, with evidence
+2. Locate    → the code that produced each one
+3. Diagnose  → root cause, not the symptom
+4. Fix       → smallest change that removes the cause
+5. Verify    → tests + the same query shows the problem gone
+```
+
+Work one problem at a time, highest impact first. Do not batch unrelated fixes
+in one change.
+
+## 1. Triage
+
+Start with the bundled script (`triage.ts` sits next to this file; the paths
+below are relative to this skill's directory). It reads one window and prints
+errors grouped by shape, failing spans, the slowest spans by p95, and the
+noisiest log lines:
+
+```bash
+bun triage.ts                 # last 60 min, all channels
+bun triage.ts 240             # last 240 min
+bun triage.ts 60 my-channel   # one channel
+bun triage.ts --json          # machine-readable
+```
+
+Set `ABBACCHIO_URL` when the server is not on `http://localhost:4000`.
+
+If the script says Abbacchio is down or the window is empty, **say so and
+stop**: an empty window is not a healthy app. Ask the user to start Abbacchio
+(`bunx @abbacchio/api`) and reproduce the
+problem.
+
+Rank what it finds:
+
+| Priority | Signal                                                                             |
+| -------- | ---------------------------------------------------------------------------------- |
+| P0       | `fatal`, crashes, unhandled rejections, data loss, errors on every request         |
+| P1       | Error groups that repeat (> 5 in the window) or affect many traces                 |
+| P1       | Spans with `status_code = 2` (ERROR)                                               |
+| P2       | Spans whose p95 is far above their p50 (tail latency), or that dominate total time |
+| P2       | Regressions reported by `compare_runs` / `/api/compare`                            |
+| P3       | Warnings that repeat, noisy info logs, logs missing context                        |
+
+Present the ranked list to the user before changing code when there is more
+than one P0/P1, so they can choose.
+
+## 2. Locate
+
+For each problem, find the line that emitted it:
+
+- **Log message**: search the code for a stable fragment of `msg` (drop ids
+  and numbers): `Grep "Failed to persist"`. Use `namespace` to narrow the
+  directory.
+- **Stack trace**: `json_extract(data, '$.err.stack')` or `$.error.stack`
+  (key depends on the logger) gives file and line directly.
+- **Span**: search for the span name where it is started
+  (`startSpan('name'`, `tracer.startActiveSpan('name'`, `withSpan('name'`).
+- **Context of a failure**: pull every log of the same trace to see what
+  happened before it:
+
+```sql
+SELECT datetime(time/1000,'unixepoch') AS at, level_label, namespace, msg, data
+FROM logs WHERE trace_id = '<trace-id>' ORDER BY time;
+```
+
+```sql
+SELECT name, duration_ms, status_code, status_message, parent_span_id
+FROM traces WHERE trace_id = '<trace-id>' ORDER BY start_time_ms;
+```
+
+## 3. Diagnose
+
+Before writing a fix, state the root cause in one sentence and the evidence
+for it. Check the usual causes:
+
+| Symptom                                   | Check                                                                          |
+| ----------------------------------------- | ------------------------------------------------------------------------------ |
+| Same error at a steady rate               | A retry loop, a poller, or a missing guard on bad input                        |
+| Error burst then silence                  | A dependency outage, startup race, or a resource exhausted                     |
+| Error only on one `channel`/`instance_id` | Environment/config difference, not the code path                               |
+| `TypeError: cannot read … of undefined`   | Unvalidated input or an API that returns null on a path                        |
+| Slow span, high p95 only                  | Lock contention, GC, cold cache, N+1 under some inputs                         |
+| Slow span, high p50                       | The algorithm or the query itself: look for missing index, full scan, sync I/O |
+| Many child spans per parent               | N+1: batch it                                                                  |
+| Gap between child spans                   | Unmeasured work: CPU, awaits on timers, serialization                          |
+| Same log line thousands of times          | Log in a hot loop: lower the level, sample, or aggregate                       |
+
+If the cause cannot be proven from the data, say what telemetry is missing and
+add it (a span around the suspect block, an attribute with the input size, the
+error object in the log `data`) instead of guessing a fix.
+
+For a bug, prefer the `diagnosing-bugs` and `tdd` skills when they apply:
+write a test that reproduces it first.
+
+## 4. Fix
+
+- Fix the cause, not the log line. Never "fix" an error by lowering its level
+  or deleting the log unless the log itself is the bug (a non-error logged as
+  error).
+- Keep the change minimal and in the style of the surrounding code.
+- When the fix is about performance, change one thing at a time so the
+  verification can attribute the gain.
+- Improving the telemetry itself counts as a fix: missing `err` objects,
+  messages without the id needed to correlate, spans with no attributes, a
+  log in a hot path.
+
+## 5. Verify
+
+Run the project's checks (`bun run test`, `bun run lint`, typecheck), then
+prove the change with the same data:
+
+- **Errors**: reproduce the scenario, rerun `triage.ts` over a window that
+  starts after the fix, and confirm the error group is gone. A group that just
+  did not occur in a short window is not proof: say how many times it used to
+  occur per minute.
+- **Performance**: compare before and after. Tag each run with a
+  `service.version` (or use separate channels or time ranges) and compare:
+
+```bash
+bun -e "const q = new URLSearchParams({source:'span', name:'<span-name>', baselineVersion:'<before>', candidateVersion:'<after>', stat:'p95'}); const r = await fetch((process.env.ABBACCHIO_URL||'http://localhost:4000') + '/api/compare?' + q); console.log(JSON.stringify(await r.json(), null, 2))"
+```
+
+`GET /api/versions` lists the versions available. The verdict is one of
+`regression`, `improvement`, `no_change`, `insufficient_data`; report it as
+given, with the sample counts. For changes to Abbacchio itself, `abbacchio
+  bench` compares the working tree against a baseline worktree.
+
+Report each problem as: **finding → cause → change (file:line) → evidence it
+is fixed** (or why it was left alone).
+
+## Querying
+
+The schema, the rules of `/api/sql`, the MCP tools and the query recipes are
+in the `abbacchio-query` skill, installed together with this one. Read it for
+any query beyond the ones above. Its `sql.ts` runs a query from the shell:
+
+```bash
+bun ../abbacchio-query/sql.ts "SELECT ..."
+```
+
+## Project notes
+
+A project can keep its own skill with its channels, namespaces and runbooks
+(funny: `query-logs`, which also covers client memory and UI slowness). Read
+it when the telemetry comes from that project.
