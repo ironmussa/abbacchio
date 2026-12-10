@@ -1,9 +1,26 @@
 # Abbacchio
 
-Real-time viewer for logs, metrics and traces, with HTTP ingestion. It works with **any logging library** (Pino, Winston, Bunyan, plain console, Python `logging`) and with any OpenTelemetry exporter. Send telemetry from your application, watch it in a searchable dashboard, and let your coding agent query it to fix what it finds.
+**Observability built for coding agents.** Abbacchio collects the logs, metrics and traces of your app while you develop, and gives your agent the feedback it is missing: what the code did when it ran.
+
+An agent that only reads source code guesses. With Abbacchio it can see the errors, the slow spans and the noisy logs of the last run, fix the cause, and check with new data that the fix worked. That loop ships ready to use, as two skills:
+
+| Skill                    | What your agent can do with it                                                                          |
+| ------------------------ | ------------------------------------------------------------------------------------------------------- |
+| `abbacchio-query`        | Answer "what happened?": find errors, follow a trace, measure how long something takes                  |
+| `improve-from-telemetry` | Go from the data to a verified fix: rank the problems, find the code, fix the cause, confirm it is gone |
+
+```bash
+npx skills add ironmussa/abbacchio --skill abbacchio-query --skill improve-from-telemetry
+```
+
+Then ask in plain words: "fix the errors in the logs", "why is this endpoint slow?", "did my change cause a regression?".
+
+It is also a real-time dashboard for people. It works with **any logging library** (Pino, Winston, Bunyan, plain console, Python `logging`) and with any OpenTelemetry exporter, and it runs with one command.
 
 ## Features
 
+- **Agent skills included** - query the telemetry and turn it into verified fixes
+- **MCP server** - search logs, follow traces and compare versions from any MCP client
 - **Multi-logger support** - Pino, Winston, Bunyan, Console, Python, or any HTTP client
 - **OpenTelemetry native** - OTLP/HTTP JSON receiver for logs, metrics, and traces
 - **Real-time streaming** - new logs reach the dashboard over Server-Sent Events
@@ -12,7 +29,6 @@ Real-time viewer for logs, metrics and traces, with HTTP ingestion. It works wit
 - **Filterable** - by log level, channel, and namespace
 - **SQL access** - query logs, spans and metrics with read-only SQL
 - **Regression checks** - compare a span or metric between two versions and get a verdict
-- **Built for coding agents** - an MCP server and two installable skills
 - **SQLite persistence** - one file on the server, or fully in memory
 
 ## Quick Start
