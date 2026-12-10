@@ -333,6 +333,7 @@ function compareOne(
   const spreads = [spreadPct(rounds.baseline), spreadPct(rounds.candidate)].filter(
     (v): v is number => v !== null,
   );
+
   const noisePct = spreads.length > 0 ? Math.max(...spreads) : null;
   const pct = result.deltas[result.stat].percent;
 
