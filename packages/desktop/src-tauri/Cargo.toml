@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "Abbacchio - Real-time log viewer"
 authors = ["you"]
 license = "MIT"
-repository = ""
+repository = "https://github.com/ironmussa/abbacchio"
 edition = "2021"
 
 [build-dependencies]

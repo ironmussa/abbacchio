@@ -11,7 +11,7 @@
   "author": "",
   "repository": {
     "type": "git",
-    "url": "https://github.com/mood-agency/abbacchio",
+    "url": "https://github.com/ironmussa/abbacchio",
     "directory": "packages/otlp-core"
   },
   "files": [

@@ -42,9 +42,9 @@ dev = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/yourusername/abbacchio"
-Repository = "https://github.com/yourusername/abbacchio"
-Documentation = "https://github.com/yourusername/abbacchio#readme"
+Homepage = "https://github.com/ironmussa/abbacchio"
+Repository = "https://github.com/ironmussa/abbacchio"
+Documentation = "https://github.com/ironmussa/abbacchio#readme"
 
 [tool.hatch.build.targets.wheel]
 packages = ["abbacchio_transport"]

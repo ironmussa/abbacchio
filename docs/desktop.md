@@ -6,7 +6,7 @@ The desktop app maintains a persistent WebSocket connection in the Rust backend,
 
 ## Download
 
-Download the latest release from the [GitHub Releases](https://github.com/yourusername/abbacchio/releases) page:
+Download the latest release from the [GitHub Releases](https://github.com/ironmussa/abbacchio/releases) page:
 
 - **Windows**: `.msi` installer or `.exe`
 - **macOS**: `.dmg` (Intel and Apple Silicon)
