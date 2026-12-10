@@ -15,7 +15,6 @@ packages/
 ├── transport/    # Node.js transports for Pino, Winston, Bunyan
 ├── otlp-core/    # OTLP encoding, flow control, HTTP export shared by both transports
 ├── browser-transport/  # Browser-side transport for sending logs
-├── desktop/      # Tauri desktop app wrapper
 ├── mcp/          # MCP server for Claude Code integration
 python/           # Python transport package (PyPI: abbacchio-transport)
 ```
@@ -27,7 +26,6 @@ python/           # Python transport package (PyPI: abbacchio-transport)
 bun run dev              # Start API + dashboard concurrently
 bun run dev:api          # Start only API server
 bun run dev:dashboard    # Start only dashboard
-bun run dev:desktop      # Start desktop app (Tauri)
 
 # Building
 bun run build            # Build all packages
@@ -55,7 +53,6 @@ bun run test             # Run all tests
 
 - **API**: Hono (lightweight web framework), Bun runtime, SQLite (bun:sqlite)
 - **Dashboard**: React 19, Vite, TailwindCSS, shadcn/ui components
-- **Desktop**: Tauri (Rust-based desktop wrapper)
 - **Transports**: pino-abstract-transport pattern
 
 ## Package Publishing

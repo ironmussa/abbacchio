@@ -31,9 +31,8 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
-      # Desktop (Tauri) needs Rust + webkit; it is checked in build-tauri
       - name: Type check
-        run: bun run --filter '!@abbacchio/desktop' build
+        run: bun run build
 
       - name: Lint
         run: bun run lint
@@ -199,48 +198,3 @@ jobs:
             3) echo "::warning title=Performance::Not enough data to compare; see the job summary." ;;
             *) echo "::error title=Performance::abbacchio bench failed (exit $code)"; exit "$code" ;;
           esac
-
-  # ============================================
-  # Build Tauri (solo verificar que compila)
-  # ============================================
-  build-tauri:
-    runs-on: ubuntu-22.04
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Install Linux dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y \
-            libwebkit2gtk-4.1-dev \
-            libappindicator3-dev \
-            librsvg2-dev \
-            libglib2.0-dev \
-            pkg-config \
-            patchelf
-          echo "PKG_CONFIG_PATH=/usr/lib/x86_64-linux-gnu/pkgconfig:/usr/share/pkgconfig" >> $GITHUB_ENV
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
-
-      - uses: dtolnay/rust-toolchain@stable
-
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: packages/desktop/src-tauri -> target
-          shared-key: tauri-linux-v2
-
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version-file: package.json
-
-      - name: Install dependencies
-        run: bun install --frozen-lockfile
-
-      - name: Build Tauri (dev check)
-        run: |
-          cd packages/desktop
-          bun run tauri build --ci
-        env:
-          TAURI_SIGNING_PRIVATE_KEY: ''

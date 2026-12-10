@@ -22,7 +22,7 @@ tsconfig.tsbuildinfo
 # Windows junk
 nul
 
-# Rust/Tauri build
+# Rust build
 **/target/
 Cargo.lock
 

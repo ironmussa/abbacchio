@@ -16,7 +16,6 @@
   "ignorePatterns": [
     "dist/",
     "node_modules/",
-    "src-tauri/",
     "python/",
     "tools/oxlint/anti-slop/",
     ".fallow-baselines/",

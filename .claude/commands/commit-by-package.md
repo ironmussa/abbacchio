@@ -30,25 +30,21 @@ Organize commits into these categories (in this order):
    - `scripts/python/`
    - Prefix: `feat(python):`, `fix(python):`, etc.
 
-7. **tauri** - Changes in Tauri desktop app:
-   - `packages/desktop/`
-   - Prefix: `feat(desktop):`, `fix(desktop):`, `chore(desktop):`, etc.
-
-8. **docs** - Documentation changes:
+7. **docs** - Documentation changes:
    - `docs/`
    - `*.md` files in root (except CHANGELOG)
    - Prefix: `docs:`
 
-9. **ci** - CI/CD and GitHub workflows:
+8. **ci** - CI/CD and GitHub workflows:
     - `.github/`
     - Prefix: `ci:`
 
-10. **config** - Configuration and tooling:
+9. **config** - Configuration and tooling:
     - Root config files (`package.json`, `bun.lock`, `tsconfig.json`, etc.)
     - `.claude/`, `.vscode/`
     - Prefix: `chore:`
 
-11. **scripts** - Utility scripts:
+10. **scripts** - Utility scripts:
     - `scripts/` (except python)
     - Prefix: `feat:`, `fix:`, `chore:`
 
