@@ -1,57 +1,183 @@
-name: Release Desktop App
+name: Release
+
+# One tag releases everything: the npm packages, the Python package and the
+# desktop app, all with the version of the tag.
+#
+# npm and PyPI trust this workflow by its file name (trusted publishing, no
+# tokens). Renaming this file breaks publishing until both registries are
+# updated: see docs/development.md.
 
 on:
   push:
     tags:
       - 'v*'
 
-  # Release manual (para probar)
+  # A rehearsal: builds and packs everything, publishes nothing.
   workflow_dispatch:
-    inputs:
-      version:
-        description: 'Version tag (e.g., v0.1.0)'
-        required: true
-      draft:
-        description: 'Create as draft release'
-        type: boolean
-        default: true
 
 concurrency:
   group: release-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false # never cut a publish in half
+
+permissions:
+  contents: read
 
 env:
   APP_NAME: Abbacchio
+  DRY_RUN: ${{ github.event_name != 'push' }}
 
 jobs:
   # ============================================
-  # Preparar release
+  # Every package must carry the version of the tag
   # ============================================
-  prepare:
+  verify:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+
+      - name: Check versions
+        run: |
+          if [ "${{ github.event_name }}" == "push" ]; then
+            bun scripts/bump-version.js --check "${{ github.ref_name }}"
+          else
+            bun scripts/bump-version.js --check
+          fi
+
+      - name: Read version
+        id: version
+        run: echo "version=$(node -p "require('./package.json').version")" >> $GITHUB_OUTPUT
+
+  # ============================================
+  # npm: otlp-core first, its dependents after
+  # ============================================
+  npm:
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # trusted publishing
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          registry-url: 'https://registry.npmjs.org'
+
+      # Trusted publishing needs npm 11.5.1 or newer
+      - name: Update npm
+        run: npm install -g npm@latest
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      # The API package ships the built dashboard inside dist/dashboard
+      - name: Build
+        run: |
+          bun run --filter @abbacchio/otlp-core build
+          bun run --filter @abbacchio/transport build
+          bun run --filter @abbacchio/browser-transport build
+          bun run --filter @abbacchio/dashboard build
+          bun run --filter @abbacchio/api build
+          bun run --filter @abbacchio/mcp build
+
+      # A version already on npm is skipped, so a failed release can be re-run.
+      - name: Publish
+        run: |
+          for package in otlp-core transport browser-transport api mcp; do
+            cd "packages/$package"
+            name=$(node -p "require('./package.json').name")
+            version=$(node -p "require('./package.json').version")
+
+            if npm view "$name@$version" version > /dev/null 2>&1; then
+              echo "⏭️ $name@$version is already on npm" | tee -a $GITHUB_STEP_SUMMARY
+            elif [ "$DRY_RUN" == "true" ]; then
+              npm publish --access public --dry-run
+              echo "🧪 $name@$version packed (dry run)" | tee -a $GITHUB_STEP_SUMMARY
+            else
+              npm publish --access public
+              echo "✅ $name@$version published" | tee -a $GITHUB_STEP_SUMMARY
+            fi
+
+            cd ../..
+          done
+
+  # ============================================
+  # PyPI
+  # ============================================
+  pypi:
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # trusted publishing
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install build tools
+        run: |
+          python -m pip install --upgrade pip
+          pip install build twine
+
+      - name: Check if the version is on PyPI
+        id: check
+        run: |
+          if pip index versions abbacchio-transport 2>/dev/null | grep -qw "${{ needs.verify.outputs.version }}"; then
+            echo "exists=true" >> $GITHUB_OUTPUT
+            echo "⏭️ abbacchio-transport ${{ needs.verify.outputs.version }} is already on PyPI" >> $GITHUB_STEP_SUMMARY
+          else
+            echo "exists=false" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Build
+        if: steps.check.outputs.exists == 'false'
+        run: |
+          cd python
+          python -m build
+          twine check dist/*
+
+      - name: Publish
+        if: steps.check.outputs.exists == 'false' && env.DRY_RUN != 'true'
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: python/dist/
+
+  # ============================================
+  # Desktop app: a draft release that the builds fill
+  # ============================================
+  desktop-prepare:
+    needs: verify
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
       release_id: ${{ steps.release.outputs.id }}
     steps:
       - uses: actions/checkout@v4
 
-      - name: Get version
-        id: version
-        run: |
-          if [ "${{ github.event_name }}" == "workflow_dispatch" ]; then
-            echo "version=${{ github.event.inputs.version }}" >> $GITHUB_OUTPUT
-          else
-            echo "version=${{ github.ref_name }}" >> $GITHUB_OUTPUT
-          fi
-
-      - name: Create Release
+      - name: Create draft release
         id: release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ steps.version.outputs.version }}
-          name: ${{ env.APP_NAME }} ${{ steps.version.outputs.version }}
+          tag_name: ${{ github.ref_name }}
+          name: ${{ env.APP_NAME }} ${{ github.ref_name }}
           body: |
-            ## ${{ env.APP_NAME }} ${{ steps.version.outputs.version }}
+            ## ${{ env.APP_NAME }} ${{ github.ref_name }}
 
             ### Installation
 
@@ -64,14 +190,11 @@ jobs:
 
             ### Changelog
             See [CHANGELOG.md](https://github.com/${{ github.repository }}/blob/master/CHANGELOG.md) for details.
-          draft: ${{ github.event.inputs.draft == 'true' || github.event_name == 'push' }}
-          prerelease: ${{ contains(steps.version.outputs.version, '-') }}
+          draft: true
+          prerelease: ${{ contains(github.ref_name, '-') }}
 
-  # ============================================
-  # Build para cada plataforma
-  # ============================================
-  build:
-    needs: prepare
+  desktop-build:
+    needs: desktop-prepare
     permissions:
       contents: write
     strategy:
@@ -145,14 +268,10 @@ jobs:
           projectPath: packages/desktop
           tauriScript: bun run tauri
           args: --target ${{ matrix.target }}
-          releaseId: ${{ needs.prepare.outputs.release_id }}
+          releaseId: ${{ needs.desktop-prepare.outputs.release_id }}
 
-  # ============================================
-  # Publicar release (quitar draft)
-  # ============================================
-  publish:
-    needs: [prepare, build]
-    if: github.event_name == 'push' # Solo auto-publish en tags
+  desktop-publish:
+    needs: [desktop-prepare, desktop-build]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -164,14 +283,11 @@ jobs:
             await github.rest.repos.updateRelease({
               owner: context.repo.owner,
               repo: context.repo.repo,
-              release_id: ${{ needs.prepare.outputs.release_id }},
+              release_id: ${{ needs.desktop-prepare.outputs.release_id }},
               draft: false
             });
 
       - name: Summary
         run: |
-          echo "## 🚀 Release Published" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "**Version:** ${{ needs.prepare.outputs.version }}" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "[View Release](https://github.com/${{ github.repository }}/releases/tag/${{ needs.prepare.outputs.version }})" >> $GITHUB_STEP_SUMMARY
+          echo "## 🚀 Release published" >> $GITHUB_STEP_SUMMARY
+          echo "[${{ github.ref_name }}](https://github.com/${{ github.repository }}/releases/tag/${{ github.ref_name }})" >> $GITHUB_STEP_SUMMARY

@@ -1,144 +1,156 @@
 #!/usr/bin/env bun
 
 /**
- * Version bumping utility for the Abbacchio monorepo.
+ * Every package of the monorepo carries the same version. This script sets it
+ * in all of them, or checks that they agree.
  *
  * Usage:
- *   bun scripts/bump-version.js patch     # 0.1.3 → 0.1.4
- *   bun scripts/bump-version.js minor     # 0.1.3 → 0.2.0
- *   bun scripts/bump-version.js major     # 0.1.3 → 1.0.0
- *   bun scripts/bump-version.js 0.2.0     # Set specific version
+ *   bun scripts/bump-version.js patch          # 0.3.1 → 0.3.2
+ *   bun scripts/bump-version.js minor          # 0.3.1 → 0.4.0
+ *   bun scripts/bump-version.js major          # 0.3.1 → 1.0.0
+ *   bun scripts/bump-version.js 0.3.1          # set a specific version
+ *   bun scripts/bump-version.js --check        # fail unless every file agrees
+ *   bun scripts/bump-version.js --check v0.3.1 # ... and matches this tag
  */
 
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const __dirname = dirname(fileURLToPath(import.meta.url));
-const rootDir = join(__dirname, '..');
+const rootDir = join(dirname(fileURLToPath(import.meta.url)), '..');
+
+const VERSION = String.raw`\d+\.\d+\.\d+`;
+
+// Each entry is one place a version is written: the pattern's first group is
+// what stays before the version, the version itself is what gets replaced.
+const jsonVersion = new RegExp(String.raw`^(\{\s*"name": "[^"]+",\s*"version": ")${VERSION}`);
+const tomlVersion = new RegExp(String.raw`^(version = ")${VERSION}`, 'm');
+const coreRange = new RegExp(String.raw`("@abbacchio/otlp-core": ")[^"]+`);
 
 const VERSION_FILES = [
-  { path: 'package.json', type: 'json', field: 'version' },
-  { path: 'packages/transport/package.json', type: 'json', field: 'version' },
+  { path: 'package.json', pattern: jsonVersion },
+  { path: 'packages/otlp-core/package.json', pattern: jsonVersion },
+  { path: 'packages/transport/package.json', pattern: jsonVersion },
+  { path: 'packages/browser-transport/package.json', pattern: jsonVersion },
+  { path: 'packages/api/package.json', pattern: jsonVersion },
+  { path: 'packages/mcp/package.json', pattern: jsonVersion },
+  { path: 'packages/dashboard/package.json', pattern: jsonVersion },
+  { path: 'packages/desktop/package.json', pattern: jsonVersion },
+  // The transports pin the exact core they were released with. npm publish
+  // does not rewrite workspace ranges, so the range is a real version.
+  { path: 'packages/transport/package.json', pattern: coreRange, label: 'otlp-core dependency' },
   {
     path: 'packages/browser-transport/package.json',
-    type: 'json',
-    field: 'version',
+    pattern: coreRange,
+    label: 'otlp-core dependency',
   },
-  { path: 'packages/api/package.json', type: 'json', field: 'version' },
-  { path: 'packages/dashboard/package.json', type: 'json', field: 'version' },
-  { path: 'packages/desktop/package.json', type: 'json', field: 'version' },
-  { path: 'packages/mcp/package.json', type: 'json', field: 'version' },
+  {
+    path: 'packages/mcp/src/index.ts',
+    pattern: new RegExp(String.raw`(name: 'abbacchio-otlp', version: ')${VERSION}`),
+  },
   {
     path: 'packages/desktop/src-tauri/tauri.conf.json',
-    type: 'json',
-    field: 'version',
+    pattern: new RegExp(String.raw`("version": ")${VERSION}`),
   },
-  { path: 'python/pyproject.toml', type: 'toml', field: 'version' },
+  { path: 'packages/desktop/src-tauri/Cargo.toml', pattern: tomlVersion },
+  { path: 'python/pyproject.toml', pattern: tomlVersion },
+  {
+    path: 'python/abbacchio_transport/__init__.py',
+    pattern: new RegExp(String.raw`(__version__ = ")${VERSION}`),
+  },
 ];
 
+function read(path) {
+  return readFileSync(join(rootDir, path), 'utf8');
+}
+
+function name(file) {
+  return file.label ? `${file.path} (${file.label})` : file.path;
+}
+
+/** The version one entry holds now, or undefined when its pattern finds nothing. */
+function versionIn(file) {
+  const match = read(file.path).match(file.pattern);
+
+  return match ? match[0].slice(match[1].length) : undefined;
+}
+
 function parseVersion(version) {
-  const match = version.match(/^(\d+)\.(\d+)\.(\d+)$/);
+  const match = version.match(new RegExp(`^(\\d+)\\.(\\d+)\\.(\\d+)$`));
 
-  if (!match) {
-    throw new Error(`Invalid version format: ${version}`);
+  if (!match) throw new Error(`Invalid version: ${version} (expected x.y.z)`);
+
+  return match.slice(1).map(Number);
+}
+
+function nextVersion(current, bump) {
+  const [major, minor, patch] = parseVersion(current);
+
+  if (bump === 'major') return `${major + 1}.0.0`;
+  if (bump === 'minor') return `${major}.${minor + 1}.0`;
+  if (bump === 'patch') return `${major}.${minor}.${patch + 1}`;
+
+  parseVersion(bump);
+
+  return bump;
+}
+
+function check(tag) {
+  const expected = tag ? tag.replace(/^v/, '') : versionIn(VERSION_FILES[0]);
+  const wrong = VERSION_FILES.filter((file) => versionIn(file) !== expected);
+
+  if (wrong.length > 0) {
+    console.error(`Expected ${expected} everywhere, but:`);
+    for (const file of wrong)
+      console.error(`  ✗ ${name(file)} has ${versionIn(file) ?? 'no version'}`);
+    console.error('\nRun: bun scripts/bump-version.js ' + expected);
+    process.exit(1);
   }
 
-  return {
-    major: parseInt(match[1], 10),
-    minor: parseInt(match[2], 10),
-    patch: parseInt(match[3], 10),
-  };
+  console.log(`All ${VERSION_FILES.length} version entries are ${expected}`);
 }
 
-function bumpVersion(current, type) {
-  const v = parseVersion(current);
+function set(bump) {
+  const current = versionIn(VERSION_FILES[0]);
+  const version = nextVersion(current, bump);
+  let failed = false;
 
-  switch (type) {
-    case 'major':
-      return `${v.major + 1}.0.0`;
-    case 'minor':
-      return `${v.major}.${v.minor + 1}.0`;
-    case 'patch':
-      return `${v.major}.${v.minor}.${v.patch + 1}`;
-    default:
-      // Assume it's a specific version
-      parseVersion(type); // Validate format
-
-      return type;
-  }
-}
-
-function getCurrentVersion() {
-  const packageJson = JSON.parse(readFileSync(join(rootDir, 'package.json'), 'utf8'));
-
-  return packageJson.version;
-}
-
-function updateJsonFile(filePath, newVersion) {
-  const fullPath = join(rootDir, filePath);
-  const content = JSON.parse(readFileSync(fullPath, 'utf8'));
-  content.version = newVersion;
-  writeFileSync(fullPath, JSON.stringify(content, null, 2) + '\n');
-}
-
-function updateTomlFile(filePath, newVersion) {
-  const fullPath = join(rootDir, filePath);
-  let content = readFileSync(fullPath, 'utf8');
-  content = content.replace(/^version\s*=\s*"[^"]*"/m, `version = "${newVersion}"`);
-  writeFileSync(fullPath, content);
-}
-
-function main() {
-  const args = process.argv.slice(2);
-
-  if (args.length === 0 || args[0] === '--help' || args[0] === '-h') {
-    console.log(`
-Abbacchio Version Bump Utility
-
-Usage:
-  bun scripts/bump-version.js <type|version>
-
-Arguments:
-  patch     Bump patch version (0.1.3 → 0.1.4)
-  minor     Bump minor version (0.1.3 → 0.2.0)
-  major     Bump major version (0.1.3 → 1.0.0)
-  <x.y.z>   Set specific version
-
-Examples:
-  bun scripts/bump-version.js patch
-  bun scripts/bump-version.js 0.2.0
-`);
-    process.exit(0);
-  }
-
-  const bumpType = args[0];
-  const currentVersion = getCurrentVersion();
-  const newVersion = bumpVersion(currentVersion, bumpType);
-
-  console.log(`\nVersion bump: ${currentVersion} → ${newVersion}\n`);
-  console.log('Updating files:');
+  console.log(`\nVersion: ${current} → ${version}\n`);
 
   for (const file of VERSION_FILES) {
-    try {
-      if (file.type === 'json') {
-        updateJsonFile(file.path, newVersion);
-      } else if (file.type === 'toml') {
-        updateTomlFile(file.path, newVersion);
-      }
+    const content = read(file.path);
 
-      console.log(`  ✓ ${file.path}`);
-    } catch (error) {
-      console.log(`  ✗ ${file.path} - ${error.message}`);
+    if (!file.pattern.test(content)) {
+      console.log(`  ✗ ${name(file)}: no version found`);
+      failed = true;
+      continue;
     }
+
+    writeFileSync(join(rootDir, file.path), content.replace(file.pattern, `$1${version}`));
+    console.log(`  ✓ ${name(file)}`);
   }
 
+  if (failed) process.exit(1);
+
   console.log(`
-Done! Don't forget to:
-  1. Update CHANGELOG.md if it exists
-  2. Commit the version bump: git commit -am "chore: bump version to ${newVersion}"
-  3. Create a git tag: git tag v${newVersion}
+Next:
+  1. bun install                      (refreshes bun.lock for the new core version)
+  2. Update CHANGELOG.md
+  3. git commit -am "chore: release v${version}"
+  4. git tag v${version} && git push origin master v${version}
 `);
 }
 
-main();
+const args = process.argv.slice(2);
+
+if (args.length === 0 || args[0] === '--help' || args[0] === '-h') {
+  console.log(`
+Usage:
+  bun scripts/bump-version.js <patch|minor|major|x.y.z>
+  bun scripts/bump-version.js --check [tag]
+`);
+} else if (args[0] === '--check') {
+  check(args[1]);
+} else {
+  set(args[0]);
+}

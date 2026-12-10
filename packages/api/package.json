@@ -1,31 +1,35 @@
 {
   "name": "@abbacchio/api",
-  "version": "0.2.0",
+  "version": "0.3.1",
   "description": "Abbacchio API - Real-time log viewer HTTP API with SQLite persistence",
   "keywords": [
     "bun",
     "dashboard",
     "logging",
     "logs",
+    "opentelemetry",
+    "otlp",
     "real-time",
+    "sandbox",
     "server",
     "sqlite",
     "viewer"
   ],
   "license": "MIT",
   "author": "",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ironmussa/abbacchio",
+    "directory": "packages/api"
+  },
   "bin": {
-    "abbacchio": "src/server.ts"
+    "abbacchio": "dist/cli.js"
   },
+  "files": [
+    "dist",
+    "README.md"
+  ],
   "type": "module",
-  "main": "src/server.ts",
-  "types": "src/server.ts",
-  "exports": {
-    ".": {
-      "types": "./src/server.ts",
-      "default": "./src/server.ts"
-    }
-  },
   "scripts": {
     "dev": "bun --hot src/server.ts",
     "build": "bun scripts/build.ts",
@@ -34,17 +38,13 @@
     "test:watch": "bun test --watch",
     "prepublishOnly": "bun scripts/build.ts"
   },
-  "dependencies": {
+  "devDependencies": {
+    "@types/bun": "latest",
     "dotenv": "^17.4.2",
     "hono": "^4.12.18",
-    "nanoid": "^5.1.11",
-    "@types/bun": "latest"
+    "nanoid": "^5.1.11"
   },
   "engines": {
     "bun": ">=1.0"
-  },
-  "files": [
-    "dist",
-    "README.md"
-  ]
+  }
 }

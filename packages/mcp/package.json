@@ -1,6 +1,6 @@
 {
   "name": "@abbacchio/mcp",
-  "version": "0.2.0",
+  "version": "0.3.1",
   "description": "MCP server for Abbacchio - enables Claude Code to search and analyze logs",
   "keywords": [
     "abbacchio",
@@ -12,9 +12,18 @@
   ],
   "license": "MIT",
   "author": "",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ironmussa/abbacchio",
+    "directory": "packages/mcp"
+  },
   "bin": {
     "abbacchio-mcp": "dist/index.js"
   },
+  "files": [
+    "dist",
+    "README.md"
+  ],
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",

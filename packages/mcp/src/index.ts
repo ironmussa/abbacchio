@@ -164,7 +164,7 @@ const tools: Tool[] = [
 
 // Server setup
 const server = new Server(
-  { name: 'abbacchio-otlp', version: '0.2.0' },
+  { name: 'abbacchio-otlp', version: '0.3.1' },
   { capabilities: { tools: {} } },
 );
 

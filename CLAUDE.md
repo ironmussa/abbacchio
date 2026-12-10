@@ -63,8 +63,10 @@ bun run test             # Run all tests
 - Main package publishes to npm as `abbacchio`
 - API server publishes as `@abbacchio/api` (bundled `dist/cli.js` + `dist/dashboard`, no runtime deps, run with `bunx @abbacchio/api`)
 - Transport package publishes as `@abbacchio/transport`
-- Shared core publishes as `@abbacchio/otlp-core` (publish it before the transports when its version changes)
+- Shared core publishes as `@abbacchio/otlp-core` (the release publishes it before the transports)
+- MCP server publishes as `@abbacchio/mcp`
 - Python package publishes to PyPI as `abbacchio-transport`
+- Every package carries the same version: `bun scripts/bump-version.js <patch|minor|major|x.y.z>` sets it everywhere, and a `v*` tag runs `.github/workflows/release.yml`, which publishes everything with trusted publishing (no tokens). A push to master publishes nothing
 
 ## Important Files
 
