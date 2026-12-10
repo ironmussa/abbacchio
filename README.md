@@ -28,6 +28,7 @@ It is also a real-time dashboard for people. It works with **any logging library
 - **Searchable** - full-text search across the message and every field
 - **Filterable** - by log level, channel, and namespace
 - **SQL access** - query logs, spans and metrics with read-only SQL
+- **Browser monitor** - process memory, main-thread load, animations and CPU profiles of frozen frames, read from outside the page
 - **Regression checks** - compare a span or metric between two versions and get a verdict
 - **SQLite persistence** - one file on the server, or fully in memory
 
@@ -52,6 +53,24 @@ Logs are the start. Everything below lands in the same database under one channe
 | **Your own**          | Metrics (`log.metric`), spans (`log.startSpan`) and `traceWithMemory`, which records what one operation cost in memory    |
 
 The memory profiler is the tool for a leak in a tab that stays open for hours: it keeps a bounded history, marks named checkpoints, and stores each run so it can be compared after the tab is gone. See [Browser Memory Profiling](docs/memory-profiling.md).
+
+### From outside the page: the browser monitor
+
+The page can only measure itself, and only while it still answers. `abbacchio monitor chrome` watches the browser from outside: nothing is installed in the app, and it keeps sampling while the app reloads, hangs or crashes. A development server runs it on its own.
+
+| Signal                 | What gets recorded                                                                                                                  |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| **Process memory**     | What the operating system says each browser process holds: the real cost of a tab, including rendering, workers and WebAssembly     |
+| **Tab counters**       | JavaScript heap, DOM nodes (attached or not) and event listeners                                                                    |
+| **Main-thread load**   | The share of time the tab spent working, split into JavaScript, layout and style recalculation, with layouts and recalcs per second |
+| **Running animations** | How many run, how many of them outside the window, and their names. An animation nobody sees still makes the browser draw frames    |
+| **Long frames**        | The longest frame that froze the tab since the last sample, and how many there were                                                 |
+| **CPU profile**        | For a long frame, the functions the time went to and the code of yours that asked for it, with file and line                        |
+| **Heap snapshot**      | `abbacchio monitor heap` says what fills a tab's memory: script text, array buffers, large strings, detached DOM nodes              |
+
+It also answers "what is wrong?" directly. `GET /api/monitor/findings` (and the `monitor_findings` MCP tool) applies rules to the recent samples and reports memory above a limit, a sudden jump, a low point that keeps rising, a main thread that stays busy, or a frame that blocked it.
+
+Process memory needs nothing. The tab counters need a browser started with `--remote-debugging-port`, and long frames with their CPU profile are opt-in, because starting the profiler pauses the tab for a moment. See [Browser Monitor](docs/chrome-monitor.md).
 
 ### From Node.js
 

@@ -7,8 +7,16 @@
  *   - the DevTools Protocol, for each tab's counters (with `--cdp-port`).
  */
 
+import {
+  listPageTargets,
+  pageLabel,
+  PageSession,
+  type AnimationReading,
+  type LongFramesReading,
+  type PageTarget,
+} from './chrome-pages.js';
 import { listChromeProcesses, type ChromeProcess } from './chrome-processes.js';
-import { listPageTargets, pageLabel, PageSession, type PageTarget } from './chrome-pages.js';
+import { summarizeCpuProfile, type ProfileFunction, type ProfileSummary } from './cpu-profile.js';
 
 export const DEFAULT_MONITOR_CHANNEL = 'chrome-monitor';
 
@@ -27,8 +35,18 @@ export function processPoints(processes: ChromeProcess[]): MonitorPoint[] {
   for (const proc of processes) {
     const attributes = { pid: proc.pid, kind: proc.kind };
 
-    points.push({ name: 'chrome.process.private_bytes', unit: 'By', value: proc.privateBytes, attributes });
-    points.push({ name: 'chrome.process.working_set_bytes', unit: 'By', value: proc.workingSetBytes, attributes });
+    points.push({
+      name: 'chrome.process.private_bytes',
+      unit: 'By',
+      value: proc.privateBytes,
+      attributes,
+    });
+    points.push({
+      name: 'chrome.process.working_set_bytes',
+      unit: 'By',
+      value: proc.workingSetBytes,
+      attributes,
+    });
   }
 
   return points;
@@ -47,6 +65,7 @@ const LEVELS: Array<[counter: string, name: string, unit: string]> = [
   ['Nodes', 'chrome.page.dom_nodes', '{node}'],
   ['JSEventListeners', 'chrome.page.event_listeners', '{listener}'],
   ['Animations', 'chrome.page.running_animations', '{animation}'],
+  ['AnimationsOutOfView', 'chrome.page.animations_out_of_view', '{animation}'],
 ];
 
 /** Counters that only grow: stored as their change per second since the last reading. */
@@ -64,7 +83,11 @@ const RATES: Array<[counter: string, name: string, unit: string]> = [
  * @param previous The reading before this one, when there is one. Without it
  * (the first reading of a tab) only the levels are stored.
  */
-export function pagePoints(target: PageTarget, reading: CounterReading, previous?: CounterReading): MonitorPoint[] {
+export function pagePoints(
+  target: PageTarget,
+  reading: CounterReading,
+  previous?: CounterReading,
+): MonitorPoint[] {
   const points: MonitorPoint[] = [];
   const attributes = { target: target.id, page: pageLabel(target.url) };
 
@@ -78,7 +101,10 @@ export function pagePoints(target: PageTarget, reading: CounterReading, previous
 
   // Chrome's own clock when it sends one: it is read with the counters.
   const chromeSeconds = (reading.counters.Timestamp ?? NaN) - (previous.counters.Timestamp ?? NaN);
-  const seconds = Number.isFinite(chromeSeconds) ? chromeSeconds : (reading.atMs - previous.atMs) / 1000;
+
+  const seconds = Number.isFinite(chromeSeconds)
+    ? chromeSeconds
+    : (reading.atMs - previous.atMs) / 1000;
 
   if (!(seconds > 0)) return points;
 
@@ -90,6 +116,93 @@ export function pagePoints(target: PageTarget, reading: CounterReading, previous
     if (now === undefined || before === undefined || now < before) continue;
 
     points.push({ name, unit, value: (now - before) / seconds, attributes });
+  }
+
+  return points;
+}
+
+/** The most frequent running animations by name, in and out of view. */
+export function animationPoints(target: PageTarget, reading: AnimationReading): MonitorPoint[] {
+  const points: MonitorPoint[] = [];
+  const attributes = { target: target.id, page: pageLabel(target.url) };
+
+  for (const entry of reading.names) {
+    const inView = entry.running - entry.outOfView;
+
+    for (const [where, value] of [
+      ['in-view', inView],
+      ['out-of-view', entry.outOfView],
+    ] as const) {
+      if (value <= 0) continue;
+
+      points.push({
+        name: 'chrome.page.animations_by_name',
+        unit: '{animation}',
+        value,
+        attributes: { ...attributes, animation: entry.name, where },
+      });
+    }
+  }
+
+  return points;
+}
+
+/** A frame shorter than this is stored as a duration only: the profile is not read for it. */
+export const PROFILE_FRAME_MS = 200;
+
+/**
+ * A profile left running longer than this is started over, so that it does not
+ * grow without limit in a tab that never blocks.
+ */
+export const PROFILE_MAX_AGE_MS = 10 * 60_000;
+
+/** The frames that blocked the main thread in one cycle: the longest, and how many. */
+export function longFramePoints(target: PageTarget, frames: LongFramesReading): MonitorPoint[] {
+  const attributes = { target: target.id, page: pageLabel(target.url) };
+
+  return [
+    { name: 'chrome.page.longest_frame_ms', unit: 'ms', value: frames.longestMs, attributes },
+    { name: 'chrome.page.long_frames', unit: '{frame}', value: frames.count, attributes },
+  ];
+}
+
+/**
+ * The longest stretch a CPU profile shows the main thread going without a
+ * pause, with the functions it went to.
+ */
+export function profilePoints(target: PageTarget, summary: ProfileSummary): MonitorPoint[] {
+  const block = summary.longestBlock;
+
+  if (!block) return [];
+
+  const attributes = { target: target.id, page: pageLabel(target.url) };
+
+  const points: MonitorPoint[] = [
+    { name: 'chrome.profile.block_ms', unit: 'ms', value: block.durationMs, attributes },
+  ];
+
+  const functions: Array<[role: string, list: ProfileFunction[]]> = [
+    ['work', block.self],
+    ['caller', block.callers],
+  ];
+
+  for (const [role, list] of functions) {
+    for (const entry of list) {
+      if (entry.ms <= 0) continue;
+
+      points.push({
+        name: 'chrome.profile.block_function_ms',
+        unit: 'ms',
+        value: entry.ms,
+        attributes: {
+          ...attributes,
+          role,
+          function: entry.function.slice(0, 120),
+          source: entry.source.slice(0, 200),
+          line: entry.line,
+        },
+      });
+    }
   }
 
   return points;
@@ -107,19 +220,29 @@ export function toOtlpMetrics(points: MonitorPoint[], channel: string, atMs: num
   const timeUnixNano = `${Math.round(atMs)}000000`;
 
   return {
-    resourceMetrics: [{
-      resource: { attributes: [{ key: 'service.name', value: { stringValue: channel } }] },
-      scopeMetrics: [{
-        scope: { name: 'abbacchio.monitor.chrome' },
-        metrics: points.map((point) => ({
-          name: point.name,
-          unit: point.unit,
-          gauge: {
-            dataPoints: [{ timeUnixNano, asDouble: point.value, attributes: otlpAttributes(point.attributes) }],
+    resourceMetrics: [
+      {
+        resource: { attributes: [{ key: 'service.name', value: { stringValue: channel } }] },
+        scopeMetrics: [
+          {
+            scope: { name: 'abbacchio.monitor.chrome' },
+            metrics: points.map((point) => ({
+              name: point.name,
+              unit: point.unit,
+              gauge: {
+                dataPoints: [
+                  {
+                    timeUnixNano,
+                    asDouble: point.value,
+                    attributes: otlpAttributes(point.attributes),
+                  },
+                ],
+              },
+            })),
           },
-        })),
-      }],
-    }],
+        ],
+      },
+    ],
   };
 }
 
@@ -131,6 +254,11 @@ export interface ChromeMonitorOptions extends MonitorDestination {
   cdpPort?: number;
   /** Count running animations by evaluating one expression in each tab. */
   countAnimations: boolean;
+  /**
+   * Keep each tab's CPU profiler on and store, every cycle, the longest block
+   * of its main thread with the functions it went to. Slows the tabs a little.
+   */
+  profile?: boolean;
   signal: AbortSignal;
   /** Called after every cycle with what happened, for the command's output. */
   report: (line: string) => void;
@@ -139,6 +267,36 @@ export interface ChromeMonitorOptions extends MonitorDestination {
 interface TrackedPage {
   session: PageSession;
   previous?: CounterReading;
+}
+
+/**
+ * The frames that blocked the tab in the cycle that just ended and, when one
+ * was long, what the CPU profile says of it. The profiler stays on between
+ * cycles and is read only then: reading it starts it over, which freezes the
+ * tab for a moment. A failure costs this cycle's reading, not the tab's counters.
+ */
+async function readProfile(target: PageTarget, session: PageSession): Promise<MonitorPoint[]> {
+  try {
+    const frames = await session.readLongFrames();
+
+    if (!frames) return [];
+
+    const points = longFramePoints(target, frames);
+
+    if (frames.longestMs >= PROFILE_FRAME_MS) {
+      const profile = await session.takeProfile();
+
+      if (profile) points.push(...profilePoints(target, summarizeCpuProfile(profile)));
+    } else if (session.profileAgeMs() > PROFILE_MAX_AGE_MS) {
+      await session.takeProfile();
+    } else {
+      await session.startProfile();
+    }
+
+    return points;
+  } catch {
+    return [];
+  }
 }
 
 /** Reads every open tab, keeping one connection per tab between cycles. */
@@ -169,10 +327,19 @@ async function readPages(
         pages.set(target.id, page);
       }
 
-      const reading = { atMs: Date.now(), counters: await page.session.readCounters(options.countAnimations) };
+      const reading = {
+        atMs: Date.now(),
+        counters: await page.session.readCounters(options.countAnimations),
+      };
 
       points.push(...pagePoints(target, reading, page.previous));
       page.previous = reading;
+
+      if (options.countAnimations && page.session.lastAnimations) {
+        points.push(...animationPoints(target, page.session.lastAnimations));
+      }
+
+      if (options.profile) points.push(...(await readProfile(target, page.session)));
     } catch {
       // A tab that closed or stopped answering: drop it, and connect again next cycle.
       pages.get(target.id)?.session.close();
@@ -265,8 +432,8 @@ export async function runChromeMonitor(options: ChromeMonitorOptions): Promise<v
       const found = processes.status === 'fulfilled' ? processes.value.length : 0;
 
       options.report(
-        `${new Date(started).toISOString()}  processes=${found} tabs=${pages.size} points=${points.length}`
-        + (problems.length > 0 ? `  (${problems.join('; ')})` : ''),
+        `${new Date(started).toISOString()}  processes=${found} tabs=${pages.size} points=${points.length}` +
+          (problems.length > 0 ? `  (${problems.join('; ')})` : ''),
       );
 
       await sleep(Math.max(0, options.intervalMs - (Date.now() - started)), options.signal);

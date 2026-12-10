@@ -171,15 +171,38 @@ const tools: Tool[] = [
   },
   {
     name: 'monitor_findings',
-    description: 'Report what the browser monitor ("abbacchio monitor chrome") found in its recent samples: a renderer or GPU process above a memory limit (memory-high), memory that jumped inside the window (memory-spike), a low point that keeps climbing (memory-floor-rising), or a tab whose main thread stays busy (main-thread-busy). `samples: 0` means no monitor is writing to the channel, not that nothing is wrong. Requires the Abbacchio API (ABBACCHIO_URL).',
+    description:
+      'Report what the browser monitor ("abbacchio monitor chrome") found in its recent samples: a renderer or GPU process above a memory limit (memory-high), memory that jumped inside the window (memory-spike), a low point that keeps climbing (memory-floor-rising), a tab whose main thread stays busy (main-thread-busy, with its running animations by name in `details`), or a frame that blocked a tab (main-thread-blocked, with the functions of its CPU profile in `details`). `samples: 0` means no monitor is writing to the channel, not that nothing is wrong; `coverage.tabs` / `coverage.profiles` false mean the last two rules had nothing to read. Requires the Abbacchio API (ABBACCHIO_URL).',
     inputSchema: {
       type: 'object',
       properties: {
-        channel: { type: 'string', description: 'The monitor\'s channel', default: 'chrome-monitor' },
+        channel: {
+          type: 'string',
+          description: "The monitor's channel",
+          default: 'chrome-monitor',
+        },
         windowMinutes: { type: 'number', description: 'How far back to read', default: 30 },
-        highMb: { type: 'number', description: 'Report a process above this many megabytes', default: 2048 },
-        spikeMb: { type: 'number', description: 'Report memory that moved by more than this inside the window', default: 800 },
-        busyRatio: { type: 'number', description: 'Report a tab whose main thread is busier than this share (0-1)', default: 0.25 },
+        highMb: {
+          type: 'number',
+          description: 'Report a process above this many megabytes',
+          default: 2048,
+        },
+        spikeMb: {
+          type: 'number',
+          description: 'Report memory that moved by more than this inside the window',
+          default: 800,
+        },
+        busyRatio: {
+          type: 'number',
+          description: 'Report a tab whose main thread is busier than this share (0-1)',
+          default: 0.25,
+        },
+        blockMs: {
+          type: 'number',
+          description:
+            'Report a tab with a frame that blocked its main thread for this many milliseconds',
+          default: 500,
+        },
       },
     },
   },

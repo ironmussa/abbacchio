@@ -23,6 +23,7 @@
 | `MONITOR_CHROME_INTERVAL` | `30`                   | Seconds between the monitor's samples.                                                                                                                                                         |
 | `MONITOR_CHROME_PROCESS`  | `chrome`               | Browser executable to sample, without extension (`msedge`, `chromium`).                                                                                                                        |
 | `MONITOR_CHROME_CDP_PORT` | -                      | The browser's `--remote-debugging-port`. Adds per-tab counters to the samples.                                                                                                                 |
+| `MONITOR_CHROME_PROFILE`  | `false`                | `true` reads each tab's long frames and takes a CPU profile of them. Needs `MONITOR_CHROME_CDP_PORT`.                                                                                          |
 | `MONITOR_CHROME_CHANNEL`  | `chrome-monitor`       | Channel the samples are stored in.                                                                                                                                                             |
 
 ## Storage & Retention — design decisions

@@ -27,7 +27,9 @@ import routes from './routes/index.js';
 const PORT = parseInt(process.env.PORT || '4000', 10);
 const API_KEY = process.env.API_KEY;
 const IS_DEV = process.env.NODE_ENV !== 'production';
-const envCors = process.env.CORS_ORIGIN || 'http://localhost:4001,http://localhost:5173';
+
+const envCors =
+  process.env.CORS_ORIGIN || 'http://localhost:4001,http://localhost:5173,https://localhost:5173';
 
 const CORS_ORIGIN =
   envCors === '*'

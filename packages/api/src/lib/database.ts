@@ -1045,25 +1045,35 @@ export class LogDatabase {
    * `sinceMs` on, oldest first. For readers that study a window of one source
    * (the browser monitor's rules), not for paging through a channel.
    */
-  selectMetricPointsSince(channel: string, prefix: string, sinceMs: number, limit = MAX_COMPARE_SAMPLES): SampleSet<MetricPoint> {
+  selectMetricPointsSince(
+    channel: string,
+    prefix: string,
+    sinceMs: number,
+    limit = MAX_COMPARE_SAMPLES,
+  ): SampleSet<MetricPoint> {
     this.flush();
 
     // SAFETY: the row shape matches the SELECT column list.
-    const rows = this.db.prepare(
-      `SELECT name, time_unix_nano, value, attributes FROM metrics
+    const rows = this.db
+      .prepare(
+        `SELECT name, time_unix_nano, value, attributes FROM metrics
        WHERE channel = ? AND time_unix_nano >= ? AND substr(name, 1, ?) = ?
-       ORDER BY time_unix_nano DESC LIMIT ?`
-    ).all(channel, sinceMs * 1_000_000, prefix.length, prefix, limit + 1) as MetricPointRow[];
+       ORDER BY time_unix_nano DESC LIMIT ?`,
+      )
+      .all(channel, sinceMs * 1_000_000, prefix.length, prefix, limit + 1) as MetricPointRow[];
 
     const truncated = rows.length > limit;
 
     return {
-      samples: rows.slice(0, limit).reverse().map((r) => ({
-        name: r.name,
-        timeMs: r.time_unix_nano / 1_000_000,
-        value: r.value,
-        attributes: r.attributes ? JSON.parse(r.attributes) : {},
-      })),
+      samples: rows
+        .slice(0, limit)
+        .reverse()
+        .map((r) => ({
+          name: r.name,
+          timeMs: r.time_unix_nano / 1_000_000,
+          value: r.value,
+          attributes: r.attributes ? JSON.parse(r.attributes) : {},
+        })),
       truncated,
     };
   }

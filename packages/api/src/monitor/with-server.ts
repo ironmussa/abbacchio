@@ -10,6 +10,8 @@ export interface EmbeddedMonitorSettings {
   processName: string;
   cdpPort?: number;
   channel: string;
+  /** Keep each tab's CPU profiler on, to find what blocks its main thread. */
+  profile: boolean;
 }
 
 type Environment = Record<string, string | undefined>;
@@ -33,9 +35,10 @@ function positiveInt(raw: string | undefined, max: number): number | undefined {
 export function embeddedMonitorSettings(env: Environment): EmbeddedMonitorSettings | undefined {
   const flag = env.MONITOR_CHROME;
 
-  const enabled = flag === undefined || flag === ''
-    ? env.NODE_ENV === undefined || env.NODE_ENV === 'development'
-    : flag === 'true';
+  const enabled =
+    flag === undefined || flag === ''
+      ? env.NODE_ENV === undefined || env.NODE_ENV === 'development'
+      : flag === 'true';
 
   if (!enabled) return undefined;
 
@@ -46,6 +49,8 @@ export function embeddedMonitorSettings(env: Environment): EmbeddedMonitorSettin
     processName: /^[\w .-]+$/.test(processName) ? processName : 'chrome',
     cdpPort: positiveInt(env.MONITOR_CHROME_CDP_PORT, 65_535),
     channel: env.MONITOR_CHROME_CHANNEL || DEFAULT_MONITOR_CHANNEL,
+    // Off unless asked for: a profiler that is always on slows every tab a little.
+    profile: env.MONITOR_CHROME_PROFILE === 'true',
   };
 }
 

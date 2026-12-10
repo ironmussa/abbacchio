@@ -135,7 +135,7 @@ Compare a span or metric between two builds (selected by `service.version`, chan
 
 ### `monitor_findings`
 
-Reports what the browser monitor found in its recent samples: a process above a memory limit, a memory spike, a low point that keeps climbing, or a tab whose main thread stays busy. It needs `abbacchio monitor chrome` running and calls the HTTP API (`ABBACCHIO_URL`). See [Browser Monitor](chrome-monitor.md).
+Reports what the browser monitor found in its recent samples: a process above a memory limit, a memory spike, a low point that keeps climbing, a tab whose main thread stays busy (with its running animations by name), or a frame that blocked a tab (with the functions of its CPU profile, when the monitor runs with `--profile`). The answer's `coverage` says whether tabs and long frames were sampled at all. It needs `abbacchio monitor chrome` running and calls the HTTP API (`ABBACCHIO_URL`). See [Browser Monitor](chrome-monitor.md).
 
 ### Using the API server's database (sandboxes, CI)
 

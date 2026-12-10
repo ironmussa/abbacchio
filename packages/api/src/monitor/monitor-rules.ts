@@ -20,6 +20,8 @@ export interface MonitorThresholds {
   risingPct: number;
   /** A tab whose main thread is busier than this through the window is reported. */
   busyRatio: number;
+  /** A tab with a frame that blocked its main thread for this many milliseconds is reported. */
+  blockMs: number;
   /** Readings a series needs before a trend is claimed from it. */
   minSamples: number;
 }
@@ -33,10 +35,16 @@ export const DEFAULT_THRESHOLDS: MonitorThresholds = {
   risingBytes: 200 * MIB,
   risingPct: 20,
   busyRatio: 0.25,
+  blockMs: 500,
   minSamples: 6,
 };
 
-export type MonitorRule = 'memory-high' | 'memory-spike' | 'memory-floor-rising' | 'main-thread-busy';
+export type MonitorRule =
+  | 'memory-high'
+  | 'memory-spike'
+  | 'memory-floor-rising'
+  | 'main-thread-busy'
+  | 'main-thread-blocked';
 
 export interface MonitorFinding {
   rule: MonitorRule;
@@ -44,6 +52,8 @@ export interface MonitorFinding {
   subject: string;
   message: string;
   evidence: Record<string, number>;
+  /** What the finding is made of, one line each: animation names, the functions of a block. */
+  details?: string[];
 }
 
 function megabytes(bytes: number): string {
@@ -58,7 +68,11 @@ function median(values: number[]): number {
 }
 
 /** Values of one metric, oldest first, per value of `key`. */
-function seriesBy(samples: MonitorSample[], name: string, key: string): Map<string, MonitorSample[]> {
+function seriesBy(
+  samples: MonitorSample[],
+  name: string,
+  key: string,
+): Map<string, MonitorSample[]> {
   const series = new Map<string, MonitorSample[]>();
 
   for (const sample of samples) {
@@ -76,7 +90,10 @@ function seriesBy(samples: MonitorSample[], name: string, key: string): Map<stri
   return series;
 }
 
-function processFindings(samples: MonitorSample[], thresholds: MonitorThresholds): MonitorFinding[] {
+function processFindings(
+  samples: MonitorSample[],
+  thresholds: MonitorThresholds,
+): MonitorFinding[] {
   const findings: MonitorFinding[] = [];
 
   for (const [pid, series] of seriesBy(samples, 'chrome.process.private_bytes', 'pid')) {
@@ -132,11 +149,25 @@ function processFindings(samples: MonitorSample[], thresholds: MonitorThresholds
   return findings;
 }
 
-function pageFindings(samples: MonitorSample[], thresholds: MonitorThresholds): MonitorFinding[] {
+/** The samples of a series taken at its last reading. */
+function lastReading(series: MonitorSample[] | undefined): MonitorSample[] {
+  const last = series?.at(-1);
+
+  return last && series ? series.filter((sample) => sample.timeMs === last.timeMs) : [];
+}
+
+function busyFindings(samples: MonitorSample[], thresholds: MonitorThresholds): MonitorFinding[] {
   const findings: MonitorFinding[] = [];
   const animations = seriesBy(samples, 'chrome.page.running_animations', 'target');
+  const outOfView = seriesBy(samples, 'chrome.page.animations_out_of_view', 'target');
+  const byName = seriesBy(samples, 'chrome.page.animations_by_name', 'target');
+  const script = seriesBy(samples, 'chrome.page.script_ratio', 'target');
 
-  for (const [target, series] of seriesBy(samples, 'chrome.page.main_thread_busy_ratio', 'target')) {
+  for (const [target, series] of seriesBy(
+    samples,
+    'chrome.page.main_thread_busy_ratio',
+    'target',
+  )) {
     if (series.length < thresholds.minSamples) continue;
 
     // The median: a tab that is busy through the whole window, not one burst of work.
@@ -147,22 +178,156 @@ function pageFindings(samples: MonitorSample[], thresholds: MonitorThresholds): 
     const subject = String(series.at(-1)!.attributes.page ?? target);
     const evidence: Record<string, number> = { busyRatio: busy, samples: series.length };
     const running = animations.get(target);
-    let detail = '';
+    let message = `The main thread of ${subject} was ${Math.round(busy * 100)}% busy through the window`;
 
     if (running && running.length > 0) {
       evidence.runningAnimations = median(running.map((sample) => sample.value));
-      detail = ` with ${evidence.runningAnimations} animations running`;
+      message += ` with ${evidence.runningAnimations} animations running`;
+
+      const hidden = outOfView.get(target);
+
+      if (hidden && hidden.length > 0) {
+        evidence.animationsOutOfView = median(hidden.map((sample) => sample.value));
+
+        if (evidence.animationsOutOfView > 0)
+          message += `, ${evidence.animationsOutOfView} of them out of view`;
+      }
     }
 
-    findings.push({
-      rule: 'main-thread-busy',
-      subject,
-      message: `The main thread of ${subject} was ${Math.round(busy * 100)}% busy through the window${detail}.`,
-      evidence,
-    });
+    message += '.';
+
+    const scriptSeries = script.get(target);
+
+    if (scriptSeries && scriptSeries.length > 0) {
+      evidence.scriptRatio = median(scriptSeries.map((sample) => sample.value));
+
+      // Busy with little JavaScript: the browser is drawing frames, which is what a running animation asks for.
+      if (evidence.scriptRatio < busy / 3) {
+        message +=
+          ` JavaScript is ${Math.round(evidence.scriptRatio * 100)}% of the time: the rest is the browser` +
+          " drawing frames (style, layout, paint), not the page's code.";
+      }
+    }
+
+    const details = lastReading(byName.get(target))
+      .sort((a, b) => b.value - a.value)
+      .map(
+        (sample) =>
+          `${sample.value} × ${String(sample.attributes.animation)}` +
+          (sample.attributes.where === 'out-of-view' ? ' out of view' : ' in view'),
+      );
+
+    const finding: MonitorFinding = { rule: 'main-thread-busy', subject, message, evidence };
+
+    if (details.length > 0) finding.details = details;
+
+    findings.push(finding);
   }
 
   return findings;
+}
+
+function milliseconds(ms: number): string {
+  return `${Math.round(ms).toLocaleString('en-US')} ms`;
+}
+
+/**
+ * A tab's longest frames, as the page reported them, with the functions the
+ * CPU profile of the same reading found in its longest block.
+ */
+function blockFindings(samples: MonitorSample[], thresholds: MonitorThresholds): MonitorFinding[] {
+  const findings: MonitorFinding[] = [];
+  const functions = seriesBy(samples, 'chrome.profile.block_function_ms', 'target');
+
+  for (const [target, series] of seriesBy(samples, 'chrome.page.longest_frame_ms', 'target')) {
+    const blocks = series.filter((sample) => sample.value >= thresholds.blockMs);
+
+    if (blocks.length === 0) continue;
+
+    const longestFirst = [...blocks].sort((a, b) => b.value - a.value);
+    const worst = longestFirst[0]!;
+    const subject = String(worst.attributes.page ?? target);
+    const ofTab = functions.get(target) ?? [];
+
+    // A profile's functions are stored in the same reading as its frame. The
+    // longest frame may have none (no profile was running yet, or it could not
+    // be read): then the longest frame that has them is the one described.
+    const profiled = longestFirst.find((block) =>
+      ofTab.some((sample) => sample.timeMs === block.timeMs),
+    );
+
+    const stored = ofTab
+      .filter((sample) => sample.timeMs === profiled?.timeMs)
+      .sort((a, b) => b.value - a.value);
+
+    const line = (sample: MonitorSample) =>
+      `${String(sample.attributes.function)} (${String(sample.attributes.source)}:${String(sample.attributes.line)}) ${milliseconds(sample.value)}`;
+
+    const details = [
+      ...stored
+        .filter((sample) => sample.attributes.role === 'work')
+        .map((sample) => `work: ${line(sample)}`),
+      ...stored
+        .filter((sample) => sample.attributes.role === 'caller')
+        .map((sample) => `under: ${line(sample)}`),
+    ];
+
+    const finding: MonitorFinding = {
+      rule: 'main-thread-blocked',
+      subject,
+      message:
+        `A frame of ${subject} blocked its main thread for ${milliseconds(worst.value)} in the reading of ` +
+        `${new Date(worst.timeMs).toISOString()}` +
+        (blocks.length > 1
+          ? `; ${blocks.length} readings of the window had a frame over ${milliseconds(thresholds.blockMs)}.`
+          : '.'),
+      evidence: {
+        blockMs: worst.value,
+        atMs: worst.timeMs,
+        readingsWithBlock: blocks.length,
+        readings: series.length,
+      },
+    };
+
+    if (profiled && profiled !== worst) {
+      details.unshift(
+        `of the ${milliseconds(profiled.value)} frame read at ${new Date(profiled.timeMs).toISOString()}:`,
+      );
+    }
+
+    if (details.length > 0) finding.details = details;
+
+    findings.push(finding);
+  }
+
+  return findings;
+}
+
+function pageFindings(samples: MonitorSample[], thresholds: MonitorThresholds): MonitorFinding[] {
+  return [...busyFindings(samples, thresholds), ...blockFindings(samples, thresholds)];
+}
+
+/** What the samples cover, so that "nothing found" is not read as "nothing wrong" where nothing was read. */
+export interface MonitorCoverage {
+  /** Per-tab counters were sampled (the monitor has the browser's debugging port). */
+  tabs: boolean;
+  /** Long frames were read and CPU profiles taken of them (`--profile`). */
+  profiles: boolean;
+}
+
+export function monitorCoverage(samples: MonitorSample[]): MonitorCoverage {
+  let tabs = false;
+  let profiles = false;
+
+  for (const sample of samples) {
+    if (sample.name.startsWith('chrome.page.')) tabs = true;
+
+    if (sample.name === 'chrome.page.longest_frame_ms') profiles = true;
+
+    if (tabs && profiles) break;
+  }
+
+  return { tabs, profiles };
 }
 
 export function evaluateMonitor(

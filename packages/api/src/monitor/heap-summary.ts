@@ -69,8 +69,10 @@ export function classifyText(text: string): string {
   if (head.startsWith('{"version":3') || head.includes('"mappings"')) return 'source map';
 
   if (
-    /^\s*(import[\s{*"']|export\s|var\s|const\s|let\s|function[\s(*]|\/\/|\/\*|["']use (strict|client)["']|\(function|!function|\(\(\)\s*=>)/.test(head)
-    || head.includes('import.meta')
+    /^\s*(import[\s{*"']|export\s|var\s|const\s|let\s|function[\s(*]|\/\/|\/\*|["']use (strict|client)["']|\(function|!function|\(\(\)\s*=>)/.test(
+      head,
+    ) ||
+    head.includes('import.meta')
   ) {
     return 'script source';
   }
@@ -103,7 +105,12 @@ function largest(groups: Map<string, SizedGroup>, limit: number): SizedGroup[] {
  * @param topLimit How many constructor groups and repeated strings to keep.
  */
 export function summarizeHeapSnapshot(file: HeapSnapshotFile, topLimit = 25): HeapSummary {
-  const { node_fields: nodeFields, node_types: nodeTypes, edge_fields: edgeFields } = file.snapshot.meta;
+  const {
+    node_fields: nodeFields,
+    node_types: nodeTypes,
+    edge_fields: edgeFields,
+  } = file.snapshot.meta;
+
   const nodeSize = nodeFields.length;
   const edgeSize = edgeFields.length;
   const typeAt = nodeFields.indexOf('type');
@@ -168,7 +175,10 @@ export function summarizeHeapSnapshot(file: HeapSnapshotFile, topLimit = 25): He
       } else if (targetName === ARRAY_BUFFER_DATA) {
         summary.arrayBuffers.count++;
         summary.arrayBuffers.bytes += targetBytes;
-        summary.arrayBuffers.largestBytes = Math.max(summary.arrayBuffers.largestBytes, targetBytes);
+        summary.arrayBuffers.largestBytes = Math.max(
+          summary.arrayBuffers.largestBytes,
+          targetBytes,
+        );
       }
     }
 
@@ -188,7 +198,11 @@ export function summarizeHeapSnapshot(file: HeapSnapshotFile, topLimit = 25): He
         seen.copies++;
         seen.bytes += textBytes;
       } else {
-        repeated.set(key, { copies: 1, bytes: textBytes, preview: name.slice(0, 100).replace(/\s+/g, ' ') });
+        repeated.set(key, {
+          copies: 1,
+          bytes: textBytes,
+          preview: name.slice(0, 100).replace(/\s+/g, ' '),
+        });
       }
     }
   }
@@ -210,12 +224,16 @@ function megabytes(bytes: number): string {
 
 function rows(groups: SizedGroup[]): string[] {
   // Blink's template names run to hundreds of characters.
-  return groups.map((group) => `${megabytes(group.bytes)} ${String(group.count).padStart(9)}  ${group.name.slice(0, 90)}`);
+  return groups.map(
+    (group) =>
+      `${megabytes(group.bytes)} ${String(group.count).padStart(9)}  ${group.name.slice(0, 90)}`,
+  );
 }
 
 /** The summary as the text `abbacchio monitor heap` prints. */
 export function formatHeapSummary(summary: HeapSummary, page: string): string {
-  const script = summary.externalStrings.find((group) => group.name === 'script source')?.bytes ?? 0;
+  const script =
+    summary.externalStrings.find((group) => group.name === 'script source')?.bytes ?? 0;
 
   const lines = [
     `Heap of ${page}`,
@@ -240,7 +258,9 @@ export function formatHeapSummary(summary: HeapSummary, page: string): string {
     lines.push('', 'Large strings held more than once');
 
     for (const entry of summary.repeatedStrings) {
-      lines.push(`${megabytes(entry.bytes)} ${String(entry.copies).padStart(4)} copies  ${entry.preview}`);
+      lines.push(
+        `${megabytes(entry.bytes)} ${String(entry.copies).padStart(4)} copies  ${entry.preview}`,
+      );
     }
   }
 

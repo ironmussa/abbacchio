@@ -49,7 +49,7 @@ const API_TOOLS = new Map<string, ApiTool>([
     'monitor_findings',
     {
       path: '/api/monitor/findings',
-      params: ['channel', 'windowMinutes', 'highMb', 'spikeMb', 'busyRatio'],
+      params: ['channel', 'windowMinutes', 'highMb', 'spikeMb', 'busyRatio', 'blockMs'],
     },
   ],
 ]);
