@@ -9,6 +9,7 @@ import { bodyLimit } from 'hono/body-limit';
 import { cors } from 'hono/cors';
 import { logger } from 'hono/logger';
 
+import { resolveCorsOrigin } from './lib/cors-origin.js';
 import { getDatabase, resetDatabase, resolveDbPath } from './lib/database.js';
 import { resetIdPool } from './lib/id-pool.js';
 import { resetLogBuffer, getLogBuffer } from './lib/log-buffer.js';
@@ -28,16 +29,7 @@ const PORT = parseInt(process.env.PORT || '4000', 10);
 const API_KEY = process.env.API_KEY;
 const IS_DEV = process.env.NODE_ENV !== 'production';
 
-const envCors =
-  process.env.CORS_ORIGIN || 'http://localhost:4001,http://localhost:5173,https://localhost:5173';
-
-const CORS_ORIGIN =
-  envCors === '*'
-    ? '*'
-    : envCors
-        .split(',')
-        .map((o) => o.trim())
-        .filter(Boolean);
+const CORS_ORIGIN = resolveCorsOrigin(process.env.CORS_ORIGIN);
 
 const ENABLE_RATE_LIMIT = process.env.ENABLE_RATE_LIMIT !== 'false';
 
