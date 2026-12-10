@@ -320,6 +320,30 @@ export class AbbacchioClient {
     };
   }
 
+  /** Delivery problems already reported (`unreachable`, `status 401`…). */
+  private readonly deliveryWarnings = new Set<string>();
+
+  /**
+   * Say once per kind of problem why telemetry is not arriving. Exports fail
+   * silently otherwise: a server that refuses the page's origin (CORS) or the
+   * key drops every record with nothing but a network error in DevTools.
+   */
+  private warnDelivery(problem: string, path: string, detail = ''): void {
+    if (this.deliveryWarnings.has(problem)) return;
+
+    this.deliveryWarnings.add(problem);
+
+    const origin = typeof location !== 'undefined' ? location.origin : 'this process';
+
+    const cause =
+      problem === 'unreachable'
+        ? `cannot reach ${this.endpoint}${path} from ${origin} (${detail}). ` +
+          `If the server is running, it may refuse this origin: allow it in the server's CORS_ORIGIN`
+        : `${this.endpoint}${path} answered ${problem.replace('status ', '')} to ${origin}`;
+
+    console.warn(`[abbacchio] telemetry is not being delivered: ${cause}.`);
+  }
+
   /** Returns true when the server rate-limited the request (429). */
   private post(path: string, buildPayload: () => OtlpPayload): Promise<boolean> {
     return postOtlp({
@@ -335,6 +359,10 @@ export class AbbacchioClient {
       keepalive: (body) =>
         this.unloading &&
         new TextEncoder().encode(body).length < AbbacchioClient.KEEPALIVE_MAX_BYTES,
+      onDeliveryProblem: (problem) =>
+        problem.kind === 'unreachable'
+          ? this.warnDelivery('unreachable', path, problem.message)
+          : this.warnDelivery(`status ${problem.status}`, path),
     });
   }
 

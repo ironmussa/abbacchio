@@ -37,7 +37,7 @@ CORS_ORIGIN=*
 CORS_ORIGIN=https://your-dashboard.com
 ```
 
-Without an explicit CORS_ORIGIN, defaults to `http://localhost:4001`, `http://localhost:5173` and `https://localhost:5173`. The scheme matters: `http` and `https` are different origins.
+Without an explicit CORS_ORIGIN, `bun run dev` and `server.ts` allow any loopback origin (`localhost`, `127.0.0.1`, `[::1]`) on any port, over http or https; the `abbacchio` CLI sets `*`.
 
 ### Rate Limiting
 
