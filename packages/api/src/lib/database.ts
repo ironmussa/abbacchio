@@ -339,6 +339,8 @@ export class LogDatabase {
 
   // Prepared statements
   private insertLogStmt!: ReturnType<Database['prepare']>;
+  private maxLogRowidStmt!: ReturnType<Database['prepare']>;
+  private indexLogsStmt!: ReturnType<Database['prepare']>;
   private insertMetricStmt!: ReturnType<Database['prepare']>;
   private insertSpanStmt!: ReturnType<Database['prepare']>;
 
@@ -502,17 +504,7 @@ export class LogDatabase {
       )
     `);
 
-    this.db.run(`
-      CREATE TRIGGER IF NOT EXISTS logs_fts_insert AFTER INSERT ON logs BEGIN
-        INSERT INTO logs_fts(rowid, msg, data) VALUES (new.rowid, new.msg, new.data);
-      END
-    `);
-
-    this.db.run(`
-      CREATE TRIGGER IF NOT EXISTS logs_fts_delete AFTER DELETE ON logs BEGIN
-        INSERT INTO logs_fts(logs_fts, rowid, msg, data) VALUES('delete', old.rowid, old.msg, old.data);
-      END
-    `);
+    this.configureFtsTriggers();
 
     if (!ftsExists) {
       this.db.run("INSERT INTO logs_fts(logs_fts) VALUES('rebuild')");
@@ -568,7 +560,49 @@ export class LogDatabase {
     this.db.run('CREATE INDEX IF NOT EXISTS idx_traces_trace_id ON traces(trace_id)');
   }
 
+  /**
+   * Rows reach the index in bulk at the end of each flush (see `flush`), not
+   * through an insert trigger: a trigger runs one statement per row and was
+   * most of the cost of an insert. Only deletes keep a trigger.
+   *
+   * An older version of this server left an insert trigger in the file, and
+   * the Rust server in `deferred` mode leaves a watermark table and a guarded
+   * delete trigger. Both are brought back to the plain layout here.
+   */
+  private configureFtsTriggers(): void {
+    const deferred = this.db
+      .prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='logs_fts_state'")
+      .get();
+
+    this.db.transaction(() => {
+      this.db.run('DROP TRIGGER IF EXISTS logs_fts_insert');
+      this.db.run('DROP TRIGGER IF EXISTS logs_fts_delete');
+
+      if (deferred) {
+        // Rows above the watermark never reached the index: catch up.
+        this.db.run(`
+          INSERT INTO logs_fts(rowid, msg, data)
+            SELECT rowid, msg, data FROM logs
+            WHERE rowid > (SELECT indexed_rowid FROM logs_fts_state)
+        `);
+        this.db.run('DROP TABLE logs_fts_state');
+      }
+
+      this.db.run(`
+        CREATE TRIGGER logs_fts_delete AFTER DELETE ON logs BEGIN
+          INSERT INTO logs_fts(logs_fts, rowid, msg, data) VALUES('delete', old.rowid, old.msg, old.data);
+        END
+      `);
+    })();
+  }
+
   private prepareStatements(): void {
+    this.maxLogRowidStmt = this.db.prepare('SELECT COALESCE(MAX(rowid), 0) AS rowid FROM logs');
+
+    this.indexLogsStmt = this.db.prepare(
+      'INSERT INTO logs_fts(rowid, msg, data) SELECT rowid, msg, data FROM logs WHERE rowid > $after',
+    );
+
     this.insertLogStmt = this.db.prepare(`
       INSERT OR IGNORE INTO logs (id, level, level_label, time, msg, namespace, channel, data, trace_id, span_id, source, instance_id, source_verified)
       VALUES ($id, $level, $levelLabel, $time, $msg, $namespace, $channel, $data, $traceId, $spanId, $source, $instanceId, $sourceVerified)
@@ -657,6 +691,12 @@ export class LogDatabase {
 
   // ──────── FLUSH ────────
 
+  private highestLogRowid(): number {
+    const row = this.maxLogRowidStmt.get() as { rowid: number };
+
+    return row.rowid;
+  }
+
   public flush(): void {
     if (this.logQueue.length === 0 && this.metricQueue.length === 0 && this.spanQueue.length === 0)
       return;
@@ -673,6 +713,10 @@ export class LogDatabase {
     const written: LogEntry[] = [];
 
     const runTransaction = this.db.transaction(() => {
+      // New rows take rowids above the highest one, also after a clear() that
+      // lets old rowids be reused, so this marks where this flush starts.
+      const rowidBefore = logs.length > 0 ? this.highestLogRowid() : 0;
+
       for (const entry of logs) {
         const { changes } = this.insertLogStmt.run({
           $id: entry.id,
@@ -692,6 +736,9 @@ export class LogDatabase {
 
         if (changes > 0) written.push(entry);
       }
+
+      // One statement indexes every row of this flush for full-text search.
+      if (written.length > 0) this.indexLogsStmt.run({ $after: rowidBefore });
 
       for (const m of metrics) {
         this.insertMetricStmt.run({
