@@ -18,7 +18,7 @@ const ERROR_SAMPLE = 5000;
 type Row = Record<string, unknown>;
 
 export interface ErrorGroup {
-  shape: string;
+  pattern: string;
   namespace: string;
   level: string;
   count: number;
@@ -43,7 +43,7 @@ export interface SpanStat {
  * The shape of a message: ids, numbers, hex, quoted values and paths replaced
  * by placeholders, so "user 42 not found" and "user 97 not found" group.
  */
-export function shapeOf(msg: string): string {
+export function messagePattern(msg: string): string {
   return (
     msg
       // Serialized errors: keep "Name: message" instead of collapsing the JSON.
@@ -51,6 +51,7 @@ export function shapeOf(msg: string): string {
         /\{[^{}]*?"message"\s*:\s*"((?:[^"\\]|\\.)*)"[^]*?\}(?=\s|$)/g,
         (whole, message: string) => {
           const name = /"name"\s*:\s*"([^"]+)"/.exec(whole)?.[1];
+
           return name ? `${name}: ${message}` : message;
         },
       )
@@ -69,22 +70,25 @@ export function shapeOf(msg: string): string {
 export function percentile(sorted: number[], fraction: number): number {
   if (sorted.length === 0) return 0;
   const index = Math.min(sorted.length - 1, Math.ceil(sorted.length * fraction) - 1);
+
   return sorted[Math.max(0, index)]!;
 }
 
 export function groupErrors(rows: Row[]): ErrorGroup[] {
   const groups = new Map<string, ErrorGroup & { traceSet: Set<string> }>();
+
   for (const row of rows) {
     const msg = String(row.msg ?? '');
     const namespace = String(row.namespace ?? '');
-    const shape = shapeOf(msg);
-    const key = `${namespace}\u0000${shape}`;
+    const pattern = messagePattern(msg);
+    const key = `${namespace}\u0000${pattern}`;
     const time = Number(row.time);
     const traceId = row.trace_id ? String(row.trace_id) : null;
     let group = groups.get(key);
+
     if (!group) {
       group = {
-        shape,
+        pattern,
         namespace,
         level: String(row.level_label ?? ''),
         count: 0,
@@ -96,11 +100,14 @@ export function groupErrors(rows: Row[]): ErrorGroup[] {
       };
       groups.set(key, group);
     }
+
     group.count++;
     group.firstMs = Math.min(group.firstMs, time);
     group.lastMs = Math.max(group.lastMs, time);
+
     if (traceId) group.traceSet.add(traceId);
   }
+
   return [...groups.values()]
     .map(({ traceSet, ...group }) => ({ ...group, traces: traceSet.size }))
     .sort((a, b) => b.count - a.count);
@@ -112,13 +119,17 @@ async function sql(query: string): Promise<Row[]> {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ sql: query }),
   });
+
   const body = (await response.json()) as { rows?: Row[]; error?: string };
+
   if (!response.ok || body.error) throw new Error(body.error || `HTTP ${response.status}`);
+
   return body.rows ?? [];
 }
 
 const quote = (value: string) => `'${value.replace(/'/g, "''")}'`;
 /** Loggers put the namespace in the column or, for OTLP transports, in `data."log.namespace"`. */
+
 const NAMESPACE = `COALESCE(namespace, json_extract(data, '$."log.namespace"'), json_extract(data, '$.service'))`;
 const DURATION = 'COALESCE(duration_ms, end_time_ms - start_time_ms)';
 
@@ -130,6 +141,7 @@ async function collect(minutes: number, channel: string | undefined) {
     `SELECT COUNT(*) AS logs, SUM(level >= 50) AS errors, SUM(level = 40) AS warnings
      FROM logs WHERE time >= ${sinceMs} ${logChannel}`,
   );
+
   const [spanVolume] = await sql(
     `SELECT COUNT(*) AS spans FROM traces WHERE start_time_ms >= ${sinceMs} ${logChannel}`,
   );
@@ -139,6 +151,7 @@ async function collect(minutes: number, channel: string | undefined) {
      WHERE level >= 50 AND time >= ${sinceMs} ${logChannel}
      ORDER BY time DESC LIMIT ${ERROR_SAMPLE}`,
   );
+
   const warnRows = await sql(
     `SELECT time, level_label, ${NAMESPACE} AS namespace, msg, data, trace_id FROM logs
      WHERE level = 40 AND time >= ${sinceMs} ${logChannel}
@@ -154,8 +167,10 @@ async function collect(minutes: number, channel: string | undefined) {
   );
 
   const spans: SpanStat[] = [];
+
   for (const row of spanRows) {
     const name = String(row.name);
+
     const durations = (
       await sql(
         `SELECT ${DURATION} AS d FROM traces
@@ -163,6 +178,7 @@ async function collect(minutes: number, channel: string | undefined) {
          ORDER BY d LIMIT 10000`,
       )
     ).map((r) => Number(r.d));
+
     spans.push({
       name,
       count: Number(row.n),
@@ -218,24 +234,31 @@ function print(report: Awaited<ReturnType<typeof collect>>) {
   console.log(
     `Volume: ${volume.logs} logs, ${volume.errors} errors, ${volume.warnings} warnings, ${volume.spans} spans`,
   );
+
   if (volume.errorsSampled)
     console.log(`(errors sampled: only the newest ${ERROR_SAMPLE} were grouped)`);
 
   console.log('\n== Error groups (by message shape) ==');
+
   if (report.errors.length === 0) console.log('none');
+
   for (const g of report.errors) {
     console.log(
       `\n[${g.count}× · ${perMinute(g.count)}/min · ${g.traces} traces · ${clock(g.firstMs)}–${clock(g.lastMs)}] ${g.level} ${g.namespace || '(no namespace)'}`,
     );
-    console.log(`  shape:   ${g.shape}`);
+    console.log(`  shape:   ${g.pattern}`);
     console.log(`  example: ${g.example.msg.slice(0, 200)}`);
+
     if (g.example.data && g.example.data !== '{}')
       console.log(`  data:    ${g.example.data.slice(0, 300)}`);
+
     if (g.example.traceId) console.log(`  trace:   ${g.example.traceId}`);
   }
 
   console.log('\n== Failing spans ==');
+
   if (report.failingSpans.length === 0) console.log('none');
+
   for (const s of report.failingSpans) {
     console.log(
       `${s.errors}/${s.count} failed  ${s.name}${s.errorMessage ? `  — ${s.errorMessage.slice(0, 160)}` : ''}`,
@@ -243,7 +266,9 @@ function print(report: Awaited<ReturnType<typeof collect>>) {
   }
 
   console.log('\n== Spans by total time ==');
+
   if (report.slowSpans.length === 0) console.log('none');
+
   for (const s of report.slowSpans) {
     const tail = s.p50 > 0 && s.p95 / s.p50 >= 5 ? '  ← long tail' : '';
     console.log(
@@ -252,11 +277,14 @@ function print(report: Awaited<ReturnType<typeof collect>>) {
   }
 
   console.log('\n== Warning groups ==');
+
   if (report.warnings.length === 0) console.log('none');
+
   for (const g of report.warnings)
-    console.log(`${String(g.count).padStart(6)}×  ${g.namespace || '-'}  ${g.shape}`);
+    console.log(`${String(g.count).padStart(6)}×  ${g.namespace || '-'}  ${g.pattern}`);
 
   console.log('\n== Noisiest log lines ==');
+
   for (const n of report.noisyLogs) {
     console.log(`${String(n.count).padStart(6)}×  ${n.level}  ${n.namespace ?? '-'}  ${n.msg}`);
   }
@@ -272,36 +300,47 @@ function selfTest() {
   const assert = (ok: boolean, what: string) => {
     if (!ok) throw new Error(`self-test failed: ${what}`);
   };
-  assert(shapeOf('user 42 not found') === shapeOf('user 97 not found'), 'numbers group');
+
   assert(
-    shapeOf('job 3f2504e0-4f89-11d3-9a0c-0305e82c3301 failed') === 'job <uuid> failed',
+    messagePattern('user 42 not found') === messagePattern('user 97 not found'),
+    'numbers group',
+  );
+  assert(
+    messagePattern('job 3f2504e0-4f89-11d3-9a0c-0305e82c3301 failed') === 'job <uuid> failed',
     'uuids group',
   );
-  assert(shapeOf('open "a.txt" failed') === shapeOf('open "b.txt" failed'), 'quoted values group');
-  assert(shapeOf('cannot read /home/u/a.ts') === 'cannot read <path>', 'paths group');
   assert(
-    shapeOf(
+    messagePattern('open "a.txt" failed') === messagePattern('open "b.txt" failed'),
+    'quoted values group',
+  );
+  assert(messagePattern('cannot read /home/u/a.ts') === 'cannot read <path>', 'paths group');
+  assert(
+    messagePattern(
       '[Boundary] {"__type":"Error","name":"ReferenceError","message":"X is not defined","stack":"at Y"} {"a":"b"}',
     ).startsWith('[Boundary] ReferenceError: X is not defined'),
     'serialized errors keep their message',
   );
   assert(percentile([1, 2, 3, 4, 5, 6, 7, 8, 9, 10], 0.5) === 5, 'p50');
   assert(percentile([1, 2, 3, 4, 5, 6, 7, 8, 9, 10], 0.95) === 10, 'p95');
+
   const groups = groupErrors([
     { time: 1, msg: 'x 1', namespace: 'a', trace_id: 't1' },
     { time: 2, msg: 'x 2', namespace: 'a', trace_id: 't2' },
     { time: 3, msg: 'x 3', namespace: 'b', trace_id: 't2' },
   ]);
+
   assert(groups.length === 2 && groups[0]!.count === 2 && groups[0]!.traces === 2, 'grouping');
   console.log('self-test ok');
 }
 
 if (import.meta.main) {
   const args = process.argv.slice(2);
+
   if (args.includes('--self-test')) {
     selfTest();
     process.exit(0);
   }
+
   const json = args.includes('--json');
   const positional = args.filter((a) => !a.startsWith('--'));
   const minutes = Number(positional[0] ?? 60);
@@ -309,6 +348,7 @@ if (import.meta.main) {
 
   try {
     const health = await fetch(`${ENDPOINT}/health`);
+
     if (!health.ok) throw new Error(`HTTP ${health.status}`);
   } catch (err) {
     console.error(`Abbacchio is not reachable at ${ENDPOINT}: ${(err as Error).message}`);
@@ -317,6 +357,7 @@ if (import.meta.main) {
   }
 
   const report = await collect(Number.isFinite(minutes) && minutes > 0 ? minutes : 60, channel);
+
   if (json) console.log(JSON.stringify(report, null, 2));
   else print(report);
 }
