@@ -143,7 +143,10 @@ Without the desktop app, point the MCP server at the database the API server wri
     "abbacchio": {
       "command": "npx",
       "args": ["@abbacchio/mcp"],
-      "env": { "SQLITE_PATH": "/path/to/abbacchio/data/logs.db", "ABBACCHIO_URL": "http://localhost:4000" }
+      "env": {
+        "SQLITE_PATH": "/path/to/abbacchio/data/logs.db",
+        "ABBACCHIO_URL": "http://localhost:4000"
+      }
     }
   }
 }
@@ -178,6 +181,25 @@ Can you find what happened in the logs?
 Users are reporting a "Payment failed" error around 2:30 PM today.
 Can you find the related backend logs?
 ```
+
+## Skills
+
+The repository ships two [agent skills](https://code.claude.com/docs/en/skills) in `skills/`. They work in any project that sends telemetry to Abbacchio, with or without the MCP server: they query the API's `POST /api/sql` endpoint.
+
+| Skill                    | What it does                                                                                                                            |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `abbacchio-query`        | Reads the data: the schema, the SQL endpoint, the MCP tools and query recipes for logs, traces and metrics. It never changes code.      |
+| `improve-from-telemetry` | Turns the data into code changes: ranks the errors, slow spans and noisy logs, finds the code, fixes the cause and verifies the result. |
+
+Install them in a project with the [`skills`](https://github.com/vercel-labs/skills) CLI:
+
+```bash
+npx skills add ironmussa/abbacchio --skill abbacchio-query --skill improve-from-telemetry
+```
+
+Run the same command again to update them. Each skill brings its own script (`sql.ts`, `triage.ts`), so the project does not need a clone of this repository. The scripts need [Bun](https://bun.sh) and a running API (`bunx @abbacchio/api`); set `ABBACCHIO_URL` when it is not on `http://localhost:4000`.
+
+Then ask in plain words: "show the errors of the last hour", "how long does `db.query` take", "fix the errors in the logs", "check for regressions".
 
 ## Database Location
 
