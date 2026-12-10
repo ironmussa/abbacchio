@@ -378,9 +378,14 @@ export class LogDatabase {
   constructor(config: Partial<DatabaseConfig> = {}) {
     this.config = { ...getDefaultConfig(), ...config };
 
-    // Ensure directory exists
+    // A database in memory has no directory. Bun on Windows throws for an
+    // existing directory such as '.', '..' or 'C:/' even with recursive: true,
+    // so only a missing one is created.
     const dir = dirname(this.config.path);
-    mkdirSync(dir, { recursive: true });
+
+    if (this.config.path !== ':memory:' && !existsSync(dir)) {
+      mkdirSync(dir, { recursive: true });
+    }
 
     // Ephemeral mode: Delete DB if it exists
     if (this.config.ephemeral && existsSync(this.config.path)) {
@@ -1411,8 +1416,11 @@ export class LogDatabase {
     clearInterval(this.pruneTimer);
     clearInterval(this.flushTimer);
     this.flush(); // Final flush
-    this.readonlyDb.close();
-    this.db.close();
+
+    // true finalizes the prepared statements this class keeps; without it SQLite
+    // leaves the connection open, and the file with it, until the process exits.
+    if (this.readonlyDb !== this.db) this.readonlyDb.close(true);
+    this.db.close(true);
     console.log('[Database] Connection closed successfully');
   }
 }
