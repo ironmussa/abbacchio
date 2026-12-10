@@ -90,10 +90,12 @@ describe('summarizeMetric', () => {
 
   it('gives only the mean when bucket bounds differ', () => {
     const notes: string[] = [];
+
     const s = summarizeMetric(
       [hist(100, 10, [10, 0, 0, 0]), hist(100, 10, [10, 0, 0], [5, 10])],
       notes,
     );
+
     expect(s.mean).toBe(10);
     expect(s.p95).toBeNull();
     expect(notes.some((n) => n.includes('differing'))).toBe(true);
@@ -156,10 +158,12 @@ describe('compareStats', () => {
       Array.from({ length: 20 }, () => 100),
       'ms',
     );
+
     const cand = summarizeValues(
       Array.from({ length: 20 }, () => 150),
       'ms',
     );
+
     const r = compareStats({ ...opts, stat: 'mean' }, base, cand);
     expect(r.verdict).toBe('regression');
     expect(r.deltas.mean.percent).toBe(50);
@@ -170,9 +174,11 @@ describe('compareStats', () => {
     const base = summarizeSpans(
       Array.from({ length: 10 }, () => ({ durationMs: 10, error: false })),
     );
+
     const cand = summarizeSpans(
       Array.from({ length: 10 }, (_, i) => ({ durationMs: 10, error: i < 3 })),
     );
+
     const r = compareStats(opts, base, cand);
     expect(r.verdict).toBe('no_change');
     expect(r.deltas.errorRate?.candidate).toBeCloseTo(0.3);

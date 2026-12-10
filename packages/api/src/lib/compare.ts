@@ -178,6 +178,7 @@ export function summarizeSpans(samples: SpanSample[]): RunStats {
     samples.map((s) => s.durationMs),
     'ms',
   );
+
   stats.errorRate =
     samples.length === 0 ? 0 : samples.filter((s) => s.error).length / samples.length;
 
@@ -271,6 +272,7 @@ export function delta(baseline: number | null, candidate: number | null): StatDe
 
 function fmt(n: number | null, unit: string | null): string {
   if (n === null) return 'n/a';
+
   const rounded =
     Math.abs(n) >= 100 ? n.toFixed(0) : Math.abs(n) >= 1 ? n.toFixed(2) : n.toPrecision(3);
 
@@ -413,6 +415,7 @@ export function summarizeRun(
 export function compareRuns(db: CompareDataSource, opts: CompareOptions): CompareResult {
   const notes: string[] = [];
   const baselineStats = summarizeRun(db, opts.source, opts.name, opts.baseline, 'Baseline', notes);
+
   const candidateStats = summarizeRun(
     db,
     opts.source,

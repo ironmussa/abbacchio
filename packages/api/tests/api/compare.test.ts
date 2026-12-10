@@ -173,6 +173,7 @@ describe('GET /api/compare', () => {
     const res = await app.request(
       '/api/compare?source=span&name=GET%20/users&baselineVersion=fast&candidateVersion=slow&stat=mean',
     );
+
     const r = await res.json();
 
     expect(r.baseline.stats.mean).toBeCloseTo(0.2, 6);
@@ -202,9 +203,11 @@ describe('GET /api/compare', () => {
         range(20, () => 104),
       ),
     );
+
     const res = await app.request(
       '/api/compare?source=span&name=GET%20/users&baselineVersion=a&candidateVersion=b&threshold=5',
     );
+
     const r = await res.json();
     expect(r.verdict).toBe('no_change');
   });
@@ -245,9 +248,11 @@ describe('GET /api/compare', () => {
         range(10, () => 50),
       ),
     );
+
     const res = await app.request(
       '/api/compare?source=span&name=GET%20/users&baselineVersion=a&candidateVersion=b&direction=higher&stat=mean',
     );
+
     expect((await res.json()).verdict).toBe('regression');
   });
 
@@ -261,9 +266,11 @@ describe('GET /api/compare', () => {
         range(10, () => 100),
       ),
     );
+
     const res = await app.request(
       '/api/compare?source=span&name=GET%20/users&baselineVersion=a&candidateVersion=missing',
     );
+
     const r = await res.json();
     expect(r.verdict).toBe('insufficient_data');
     expect(r.candidate.stats.count).toBe(0);
