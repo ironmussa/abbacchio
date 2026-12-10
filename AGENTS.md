@@ -22,7 +22,7 @@ This file gives coding agents project-specific context. Keep it short and update
 
 - Install: bun install
 - Build:
-- Test: Vitest
+- Test: bun run test (bun:test, Bun 1.4.6 canary or newer)
 - Typecheck or lint: tsrs --noEmit
 
 ## Fallow
