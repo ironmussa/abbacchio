@@ -1,6 +1,6 @@
 ---
 name: improve-from-telemetry
-description: Use the logs, traces and metrics stored in Abbacchio to find and fix bugs, speed up slow code paths, and clean up noisy logging, then verify the fix with the same telemetry. Use when asked to "fix the errors in the logs", "what is failing", "make it faster", "optimize from traces", "check for regressions", "improve the code using abbacchio", or after a run of an app that sends telemetry to Abbacchio.
+description: Use the logs, traces and metrics stored in Abbacchio to find bugs, slow code paths and noisy logging, propose a plan and wait for approval, then fix and verify the fix with the same telemetry. Use when asked to "fix the errors in the logs", "what is failing", "make it faster", "optimize from traces", "check for regressions", "improve the code using abbacchio", or after a run of an app that sends telemetry to Abbacchio.
 ---
 
 # Improve from telemetry
@@ -16,12 +16,19 @@ itself, any app with the Pino/Winston/Bunyan/browser/Python transport).
 ## The loop
 
 ```
-1. Triage    → ranked list of problems, with evidence
-2. Locate    → the code that produced each one
-3. Diagnose  → root cause, not the symptom
-4. Fix       → smallest change that removes the cause
-5. Verify    → tests + the same query shows the problem gone
+1. Triage    → ranked list of problems, with evidence        ┐
+2. Locate    → the code that produced each one               │ read-only
+3. Diagnose  → root cause, not the symptom                   ┘
+4. Plan      → present the plan and STOP until the user approves
+5. Fix       → smallest change that removes the cause
+6. Verify    → tests + the same query shows the problem gone
 ```
+
+Steps 1–3 only read: telemetry, code, git history. **Do not edit a file, run a
+formatter, install a package or create a branch before the user approves the
+plan in step 4.** The only exception is a user who already said, in this
+request, to go ahead without asking ("just fix it", "no preguntes", "apply
+everything"): then show the plan anyway and continue without waiting.
 
 Work one problem at a time, highest impact first. Do not batch unrelated fixes
 in one change.
@@ -58,8 +65,9 @@ Rank what it finds:
 | P2       | Regressions reported by `compare_runs` / `/api/compare`                            |
 | P3       | Warnings that repeat, noisy info logs, logs missing context                        |
 
-Present the ranked list to the user before changing code when there is more
-than one P0/P1, so they can choose.
+Keep the ranked list for the plan in step 4. Locate and diagnose the P0/P1
+problems (and the P2/P3 ones worth fixing) before presenting it, so the plan
+names files and causes, not guesses.
 
 ## 2. Locate
 
@@ -107,9 +115,37 @@ add it (a span around the suspect block, an attribute with the input size, the
 error object in the log `data`) instead of guessing a fix.
 
 For a bug, prefer the `diagnosing-bugs` and `tdd` skills when they apply:
-write a test that reproduces it first.
+write a test that reproduces it first (after the plan is approved).
 
-## 4. Fix
+## 4. Plan
+
+Present the plan, then end your turn and wait. One entry per problem, ranked:
+
+```
+### P1 — <short title>
+- Evidence: <count / rate / p95, window, channel, a trace_id or sample msg>
+- Cause: <one sentence>, or "unproven: <what telemetry is missing>"
+- Change: <what you will change> in <file:line>
+- Verify: <test to add or run> + <query or /api/compare that must change>
+- Risk: <what else the change touches>
+```
+
+Then:
+
+- List what you found but propose to leave alone, and why (a dependency
+  outage, an environment difference, noise below the threshold).
+- For a cause that is unproven, the planned change is the telemetry that would
+  prove it, not a fix.
+- End with an explicit question: which items to apply (all, a subset, or
+  none), and anything the user must do (reproduce the scenario, tag a
+  `service.version`, start Abbacchio).
+
+Use `AskUserQuestion` (multi-select, one option per item) when it is
+available; otherwise ask in text. If the user changes the plan, update it and
+confirm again before editing. Apply only the approved items, in the approved
+order.
+
+## 5. Fix
 
 - Fix the cause, not the log line. Never "fix" an error by lowering its level
   or deleting the log unless the log itself is the bug (a non-error logged as
@@ -121,7 +157,7 @@ write a test that reproduces it first.
   messages without the id needed to correlate, spans with no attributes, a
   log in a hot path.
 
-## 5. Verify
+## 6. Verify
 
 Run the project's checks (`bun run test`, `bun run lint`, typecheck), then
 prove the change with the same data:
