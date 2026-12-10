@@ -1,18 +1,47 @@
 # Transports
 
-Abbacchio supports multiple logging libraries through dedicated transports.
+`@abbacchio/transport` sends logs from Node.js to Abbacchio as OTLP. It has an entry point for each logging library.
+
+```bash
+npm install @abbacchio/transport
+```
 
 ## Common Options
 
-All transports share these common options:
+All transports share these options:
 
-| Option      | Type   | Default                          | Description                               |
-| ----------- | ------ | -------------------------------- | ----------------------------------------- |
-| `url`       | string | `http://localhost:4000/api/logs` | Abbacchio server URL                      |
-| `channel`   | string | `default`                        | Channel name for multi-app support        |
-| `batchSize` | number | `10`                             | Send batch when this many logs accumulate |
-| `interval`  | number | `1000`                           | Send batch after this many ms             |
-| `headers`   | object | `{}`                             | Additional HTTP headers                   |
+| Option               | Type    | Default                 | Description                                             |
+| -------------------- | ------- | ----------------------- | ------------------------------------------------------- |
+| `endpoint`           | string  | `http://localhost:4000` | Base URL of the server. Logs go to `{endpoint}/v1/logs` |
+| `serviceName`        | string  | `default`               | The channel the logs appear under in the dashboard      |
+| `resourceAttributes` | object  | `{}`                    | Sent with every record, for example `service.version`   |
+| `headers`            | object  | `{}`                    | Additional HTTP headers, for example `X-API-KEY`        |
+| `enabled`            | boolean | `true`                  | `false` drops the logs instead of sending them          |
+| `batchSize`          | number  | `10`                    | Send a batch when this many logs accumulate             |
+| `interval`           | number  | `1000`                  | Send a batch after this many ms                         |
+| `maxBufferSize`      | number  | `10000`                 | Records held per buffer before the excess is dropped    |
+| `maxPointsPerSecond` | number  | `2000`                  | Intake limit across all signals; `0` turns it off       |
+| `readEnv`            | boolean | `true`                  | Read the `OTEL_*` variables below                       |
+
+`url` is still accepted for older configurations: only its protocol and host are used.
+
+### Environment variables
+
+Whatever the options leave unset is read from the standard OpenTelemetry variables, so a transport can be configured with no options at all:
+
+| Variable                      | Fills in             |
+| ----------------------------- | -------------------- |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | `endpoint`           |
+| `OTEL_SERVICE_NAME`           | `serviceName`        |
+| `OTEL_RESOURCE_ATTRIBUTES`    | `resourceAttributes` |
+| `OTEL_EXPORTER_OTLP_HEADERS`  | `headers`            |
+| `OTEL_SDK_DISABLED=true`      | `enabled: false`     |
+
+An explicit option always wins. Pass `readEnv: false` to ignore the environment.
+
+### Namespace
+
+A `namespace` field on a log (or `name`, which Pino child loggers and Bunyan set) becomes its namespace in the dashboard.
 
 ## Pino
 
@@ -24,10 +53,10 @@ const logger = pino({
     targets: [
       { target: 'pino-pretty' },
       {
-        target: 'abbacchio/transports/pino',
+        target: '@abbacchio/transport/pino',
         options: {
-          url: 'http://localhost:4000/api/logs',
-          channel: 'my-app',
+          endpoint: 'http://localhost:4000',
+          serviceName: 'my-app',
         },
       },
     ],
@@ -37,18 +66,37 @@ const logger = pino({
 logger.info({ user: 'john' }, 'User logged in');
 ```
 
+### Runtime control
+
+`createPinoStream` gives a stream you can switch off or point at another channel while the app runs:
+
+```typescript
+import { createPinoStream } from '@abbacchio/transport';
+import pino from 'pino';
+
+const stream = createPinoStream({ serviceName: 'my-app' });
+const logger = pino(stream);
+
+stream.disable(); // stop sending
+stream.enable(); // resume
+stream.setServiceName('worker'); // change the channel
+
+await stream.close(); // flush what is pending
+```
+
 ## Winston
 
 ```typescript
-import { winstonTransport } from 'abbacchio/transports/winston';
+import { winstonTransport } from '@abbacchio/transport/transports/winston';
 import winston from 'winston';
 
 const logger = winston.createLogger({
   transports: [
     new winston.transports.Console(),
     winstonTransport({
-      url: 'http://localhost:4000/api/logs',
-      channel: 'my-app',
+      endpoint: 'http://localhost:4000',
+      serviceName: 'my-app',
+      level: 'debug', // optional Winston level filter
     }),
   ],
 });
@@ -56,22 +104,10 @@ const logger = winston.createLogger({
 logger.info('User logged in', { user: 'john' });
 ```
 
-### Winston-specific options
-
-```typescript
-import { winstonTransport } from 'abbacchio/transports/winston';
-
-const transport = winstonTransport({
-  url: 'http://localhost:4000/api/logs',
-  channel: 'api-server',
-  level: 'debug', // Winston log level filter
-});
-```
-
 ## Bunyan
 
 ```typescript
-import { bunyanStream } from 'abbacchio/transports/bunyan';
+import { bunyanStream } from '@abbacchio/transport/transports/bunyan';
 import bunyan from 'bunyan';
 
 const logger = bunyan.createLogger({
@@ -79,8 +115,9 @@ const logger = bunyan.createLogger({
   streams: [
     { stream: process.stdout },
     bunyanStream({
-      url: 'http://localhost:4000/api/logs',
-      channel: 'my-app',
+      endpoint: 'http://localhost:4000',
+      serviceName: 'my-app',
+      level: 'debug', // optional Bunyan level filter
     }),
   ],
 });
@@ -88,28 +125,16 @@ const logger = bunyan.createLogger({
 logger.info({ user: 'john' }, 'User logged in');
 ```
 
-### Bunyan-specific options
-
-```typescript
-import { bunyanStream } from 'abbacchio/transports/bunyan';
-
-const stream = bunyanStream({
-  url: 'http://localhost:4000/api/logs',
-  channel: 'api-server',
-  level: 'debug', // Bunyan log level filter
-});
-```
-
 ## Console
 
 ```typescript
-import { interceptConsole, restoreConsole } from 'abbacchio/transports/console';
+import { interceptConsole, restoreConsole } from '@abbacchio/transport/transports/console';
 
-// Start intercepting console calls
 interceptConsole({
-  url: 'http://localhost:4000/api/logs',
-  channel: 'my-app',
-  passthrough: true, // Still log to console
+  endpoint: 'http://localhost:4000',
+  serviceName: 'my-app',
+  methods: ['log', 'warn', 'error'], // default: log, info, warn, error, debug
+  passthrough: true, // default: still print to the console
 });
 
 console.log('This will be sent to Abbacchio!');
@@ -119,20 +144,17 @@ console.error('Errors too!');
 restoreConsole();
 ```
 
-### Console-specific options
+## Browser
 
-```typescript
-import { interceptConsole } from 'abbacchio/transports/console';
+`@abbacchio/browser-transport` is the same idea for the browser: a logger, console capture, web vitals and React hooks. See its [README](../packages/browser-transport/README.md).
 
-interceptConsole({
-  url: 'http://localhost:4000/api/logs',
-  channel: 'browser-app',
-  methods: ['log', 'warn', 'error'], // Which methods to intercept
-  passthrough: true, // Also output to original console
-});
-```
+## Python
+
+`abbacchio-transport` on PyPI covers `logging`, structlog and loguru. See its [README](../python/README.md).
 
 ## HTTP (curl/fetch)
+
+Without a transport, post JSON to `/api/logs`. The channel comes from the `X-Channel` header or `?channel=`.
 
 ### Using curl
 

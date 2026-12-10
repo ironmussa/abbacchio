@@ -1,6 +1,6 @@
 # @abbacchio/transport
 
-Node.js log transports for sending logs to [Abbacchio](https://github.com/ironmussa/abbacchio) - a real-time log viewer dashboard.
+Node.js log transports for [Abbacchio](https://github.com/ironmussa/abbacchio), a real-time viewer for logs, metrics and traces. They send OTLP, so the same code can later point at any OpenTelemetry backend.
 
 Supports **Pino**, **Winston**, **Bunyan**, and **Console**.
 
@@ -9,6 +9,8 @@ Supports **Pino**, **Winston**, **Bunyan**, and **Console**.
 ```bash
 npm install @abbacchio/transport
 ```
+
+Start a server to send to with `bunx @abbacchio/api sandbox`.
 
 ## Usage
 
@@ -22,11 +24,10 @@ const logger = pino({
     targets: [
       { target: 'pino-pretty' },
       {
-        target: '@abbacchio/transport/transports/pino',
+        target: '@abbacchio/transport/pino',
         options: {
-          url: 'http://localhost:4000/api/logs',
-          channel: 'my-app',
-          namespace: 'auth-service',
+          endpoint: 'http://localhost:4000',
+          serviceName: 'my-app',
         },
       },
     ],
@@ -46,8 +47,8 @@ const logger = winston.createLogger({
   transports: [
     new winston.transports.Console(),
     winstonTransport({
-      url: 'http://localhost:4000/api/logs',
-      channel: 'my-app',
+      endpoint: 'http://localhost:4000',
+      serviceName: 'my-app',
     }),
   ],
 });
@@ -66,8 +67,8 @@ const logger = bunyan.createLogger({
   streams: [
     { stream: process.stdout },
     bunyanStream({
-      url: 'http://localhost:4000/api/logs',
-      channel: 'my-app',
+      endpoint: 'http://localhost:4000',
+      serviceName: 'my-app',
     }),
   ],
 });
@@ -75,62 +76,77 @@ const logger = bunyan.createLogger({
 logger.info({ user: 'john' }, 'User logged in');
 ```
 
-### Dynamic Control (Pino)
-
-Use `createPinoStream` for runtime control over channel, namespace, and enabled state:
+### Console
 
 ```typescript
-import { createPinoStream } from '@abbacchio/transport/transports/pino';
+import { interceptConsole, restoreConsole } from '@abbacchio/transport/transports/console';
+
+interceptConsole({ serviceName: 'my-app' });
+
+console.log('This will be sent to Abbacchio!');
+
+restoreConsole();
+```
+
+### Runtime control (Pino)
+
+`createPinoStream` gives a stream you can switch off or point at another channel while the app runs:
+
+```typescript
+import { createPinoStream } from '@abbacchio/transport';
 import pino from 'pino';
 
 const stream = createPinoStream({
-  url: 'http://localhost:4000/api/logs',
-  channel: 'my-app',
-  namespace: 'api',
+  serviceName: 'my-app',
   enabled: process.env.ABBACCHIO_ENABLED === 'true',
 });
 
 const logger = pino(stream);
 
-// Toggle at runtime
 stream.disable(); // stop sending logs
 stream.enable(); // resume sending logs
+stream.setServiceName('worker'); // change the channel
 
-// Change namespace dynamically
-stream.setNamespace('worker');
+await stream.close(); // flush what is pending
 ```
 
 ## Options
 
-| Option      | Type    | Default                          | Description                                      |
-| ----------- | ------- | -------------------------------- | ------------------------------------------------ |
-| `url`       | string  | `http://localhost:4000/api/logs` | Abbacchio server URL                             |
-| `channel`   | string  | `default`                        | Channel name for multi-app support               |
-| `namespace` | string  | -                                | Default namespace (overridden by per-log values) |
-| `enabled`   | boolean | `true`                           | Whether to send logs to the server               |
-| `batchSize` | number  | `10`                             | Send batch when this many logs accumulate        |
-| `interval`  | number  | `1000`                           | Send batch after this many ms                    |
-| `headers`   | object  | `{}`                             | Additional HTTP headers                          |
+| Option               | Type    | Default                 | Description                                             |
+| -------------------- | ------- | ----------------------- | ------------------------------------------------------- |
+| `endpoint`           | string  | `http://localhost:4000` | Base URL of the server. Logs go to `{endpoint}/v1/logs` |
+| `serviceName`        | string  | `default`               | The channel the logs appear under in the dashboard      |
+| `resourceAttributes` | object  | `{}`                    | Sent with every record, for example `service.version`   |
+| `headers`            | object  | `{}`                    | Additional HTTP headers, for example `X-API-KEY`        |
+| `enabled`            | boolean | `true`                  | `false` drops the logs instead of sending them          |
+| `batchSize`          | number  | `10`                    | Send a batch when this many logs accumulate             |
+| `interval`           | number  | `1000`                  | Send a batch after this many ms                         |
+| `maxBufferSize`      | number  | `10000`                 | Records held per buffer before the excess is dropped    |
+| `maxPointsPerSecond` | number  | `2000`                  | Intake limit across all signals; `0` turns it off       |
+| `readEnv`            | boolean | `true`                  | Read the `OTEL_*` variables below                       |
+
+`url` is still accepted for older configurations: only its protocol and host are used.
+
+### Environment variables
+
+Whatever the options leave unset is read from the standard OpenTelemetry variables: `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_SERVICE_NAME`, `OTEL_RESOURCE_ATTRIBUTES` and `OTEL_EXPORTER_OTLP_HEADERS`. `OTEL_SDK_DISABLED=true` turns the transport off. An explicit option always wins, and `readEnv: false` ignores the environment.
 
 ### Namespace
 
-The `namespace` option sets a default namespace for all logs. Per-log `namespace` or `name` fields (e.g. from Pino child loggers) take precedence:
+A `namespace` field on a log (or `name`, which Pino child loggers and Bunyan set) becomes its namespace in the dashboard:
 
 ```typescript
-const logger = pino({
-  transport: {
-    target: '@abbacchio/transport/transports/pino',
-    options: { namespace: 'api' },
-  },
-});
-
-logger.info('hello'); // namespace = "api"
-logger.child({ name: 'db' }).info('query'); // namespace = "db" (overrides)
+logger.info('hello'); // no namespace
+logger.child({ name: 'db' }).info('query'); // namespace = "db"
 ```
 
-### Enabled Toggle
+### Enabled toggle
 
-Set `enabled: false` to prevent logs from being sent to the server. Logs are silently dropped (not buffered). All transports expose `enable()`, `disable()`, and `isEnabled()` methods for runtime control.
+With `enabled: false` logs are dropped, not buffered. The Pino stream, the Winston transport and the Bunyan stream expose `enable()`, `disable()` and `isEnabled()` for runtime control.
+
+## Traces and metrics
+
+The package also exports `createClient` and `traceWithMemory` for spans and metrics. See the [project README](https://github.com/ironmussa/abbacchio#readme).
 
 ## License
 
