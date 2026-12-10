@@ -118,7 +118,7 @@ A push to `master` without a tag publishes nothing. A version already on a regis
 
 Publishing uses trusted publishing: no tokens are stored. Each registry trusts the repository `ironmussa/abbacchio` and the workflow file `release.yml`.
 
-- **npm**: on npmjs.com, add a [trusted publisher](https://docs.npmjs.com/trusted-publishers) to each of the five packages (organization `ironmussa`, repository `abbacchio`, workflow `release.yml`). npm only allows this for a package that already exists, so the first version of a new package is published by hand with `npm publish --access public`.
+- **npm**: on npmjs.com, add a [trusted publisher](https://docs.npmjs.com/trusted-publishers) to each of the five packages (organization `ironmussa`, repository `abbacchio`, workflow `release.yml`). npm only allows this for a package that already exists, so the workflow falls back to the `NPM_TOKEN` secret for the first version of a new package. Delete the secret once every package has its trusted publisher.
 - **PyPI**: configure [Trusted Publishing](https://docs.pypi.org/trusted-publishers/) for `abbacchio-transport` with the same three values.
 - **Desktop**: Tauri signing keys configured (optional, for auto-updates)
 

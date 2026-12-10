@@ -92,7 +92,13 @@ jobs:
           bun run --filter @abbacchio/mcp build
 
       # A version already on npm is skipped, so a failed release can be re-run.
+      #
+      # npm tries trusted publishing first and falls back to the token. The
+      # token only exists to publish the first version of a new package, which
+      # cannot have a trusted publisher yet. Without the secret it is empty.
       - name: Publish
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
           for package in otlp-core transport browser-transport api mcp; do
             cd "packages/$package"
