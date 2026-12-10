@@ -135,7 +135,7 @@ Compare a span or metric between two builds (selected by `service.version`, chan
 
 ### Using the API server's database (sandboxes, CI)
 
-Without the desktop app, point the MCP server at the database the API server writes:
+Point the MCP server at the database the API server writes:
 
 ```json
 {

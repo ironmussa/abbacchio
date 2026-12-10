@@ -1,7 +1,7 @@
 name: Release
 
-# One tag releases everything: the npm packages, the Python package and the
-# desktop app, all with the version of the tag.
+# One tag releases everything: the npm packages and the Python package, all
+# with the version of the tag.
 #
 # npm and PyPI trust this workflow by its file name (trusted publishing, no
 # tokens). Renaming this file breaks publishing until both registries are
@@ -23,7 +23,6 @@ permissions:
   contents: read
 
 env:
-  APP_NAME: Abbacchio
   DRY_RUN: ${{ github.event_name != 'push' }}
 
 jobs:
@@ -73,9 +72,8 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
-      # Desktop (Tauri) needs Rust + webkit; the desktop jobs build it
       - name: Type check
-        run: bun run --filter '!@abbacchio/desktop' build
+        run: bun run build
 
       - name: Lint
         run: bun run lint
@@ -201,139 +199,3 @@ jobs:
         uses: pypa/gh-action-pypi-publish@release/v1
         with:
           packages-dir: python/dist/
-
-  # ============================================
-  # Desktop app: a draft release that the builds fill
-  # ============================================
-  desktop-prepare:
-    needs: [verify, checks]
-    if: github.event_name == 'push'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    outputs:
-      release_id: ${{ steps.release.outputs.id }}
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Create draft release
-        id: release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ github.ref_name }}
-          name: ${{ env.APP_NAME }} ${{ github.ref_name }}
-          body: |
-            ## ${{ env.APP_NAME }} ${{ github.ref_name }}
-
-            ### Installation
-
-            | Platform | Download |
-            |----------|----------|
-            | Windows | `.exe` (recommended) or `.msi` |
-            | macOS Intel | `_x64.dmg` |
-            | macOS Apple Silicon | `_aarch64.dmg` |
-            | Linux | `.AppImage` (portable) or `.deb` |
-
-            ### Changelog
-            See [CHANGELOG.md](https://github.com/${{ github.repository }}/blob/master/CHANGELOG.md) for details.
-          draft: true
-          prerelease: ${{ contains(github.ref_name, '-') }}
-
-  desktop-build:
-    needs: desktop-prepare
-    permissions:
-      contents: write
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: windows-latest
-            target: x86_64-pc-windows-msvc
-            name: Windows
-
-          - os: macos-15-large
-            target: x86_64-apple-darwin
-            name: macOS Intel
-
-          - os: macos-latest
-            target: aarch64-apple-darwin
-            name: macOS ARM
-
-          - os: ubuntu-22.04
-            target: x86_64-unknown-linux-gnu
-            name: Linux
-
-    runs-on: ${{ matrix.os }}
-    name: Build ${{ matrix.name }}
-
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Install Linux dependencies
-        if: matrix.os == 'ubuntu-22.04'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y \
-            libwebkit2gtk-4.1-dev \
-            libappindicator3-dev \
-            librsvg2-dev \
-            libglib2.0-dev \
-            pkg-config \
-            patchelf
-          echo "PKG_CONFIG_PATH=/usr/lib/x86_64-linux-gnu/pkgconfig:/usr/share/pkgconfig" >> $GITHUB_ENV
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
-
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version-file: package.json
-
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: ${{ matrix.target }}
-
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: packages/desktop/src-tauri -> target
-          cache-targets: true
-          cache-on-failure: true
-          shared-key: tauri-${{ matrix.target }}
-
-      - name: Install dependencies
-        run: bun install --frozen-lockfile
-
-      - name: Build Tauri
-        uses: tauri-apps/tauri-action@v0
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        with:
-          projectPath: packages/desktop
-          tauriScript: bun run tauri
-          args: --target ${{ matrix.target }}
-          releaseId: ${{ needs.desktop-prepare.outputs.release_id }}
-
-  desktop-publish:
-    needs: [desktop-prepare, desktop-build]
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - name: Publish release
-        uses: actions/github-script@v7
-        with:
-          script: |
-            await github.rest.repos.updateRelease({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              release_id: ${{ needs.desktop-prepare.outputs.release_id }},
-              draft: false
-            });
-
-      - name: Summary
-        run: |
-          echo "## 🚀 Release published" >> $GITHUB_STEP_SUMMARY
-          echo "[${{ github.ref_name }}](https://github.com/${{ github.repository }}/releases/tag/${{ github.ref_name }})" >> $GITHUB_STEP_SUMMARY

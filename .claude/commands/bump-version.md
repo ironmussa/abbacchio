@@ -30,11 +30,10 @@ Every package of the monorepo carries the same version. `scripts/bump-version.js
 - `package.json` of the root and of every package in `packages/`
 - The exact `@abbacchio/otlp-core` version both transports depend on
 - `packages/mcp/src/index.ts` (the version the MCP server reports)
-- `packages/desktop/src-tauri/tauri.conf.json` and `Cargo.toml`
 - `python/pyproject.toml` and `python/abbacchio_transport/__init__.py`
 
 The list lives in `VERSION_FILES` inside the script. Add a new package there, never by hand.
 
 ## Releasing
 
-A tag `v<version>` on a commit where every file has that version runs `.github/workflows/release.yml`, which publishes npm, PyPI and the desktop app. See `docs/development.md`.
+A tag `v<version>` on a commit where every file has that version runs `.github/workflows/release.yml`, which publishes to npm and PyPI. See `docs/development.md`.

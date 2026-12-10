@@ -24,7 +24,7 @@ Un push a `master` sin tag no publica nada.
 | Workflow    | Archivo       | Trigger              | Qué hace                                            |
 | ----------- | ------------- | -------------------- | --------------------------------------------------- |
 | **CI**      | `ci.yml`      | Push y PR a `master` | Build, lint, formato y tests                        |
-| **Release** | `release.yml` | Tag `v*`             | Publica npm, PyPI y la app de escritorio            |
+| **Release** | `release.yml` | Tag `v*`             | Publica en npm y PyPI                               |
 | **Release** | `release.yml` | Manual (Actions)     | Ensayo: compila y empaqueta todo, sin publicar nada |
 
 ## Qué hace el release
@@ -33,27 +33,26 @@ Un push a `master` sin tag no publica nada.
 git push origin v0.3.2
         │
         ▼
-     verify ── todas las versiones deben ser 0.3.2; si no, se detiene aquí
+  verify + checks ── versiones iguales al tag y pruebas en verde; si no, se detiene aquí
         │
-   ┌────┼──────────────┐
-   ▼    ▼              ▼
-  npm  pypi         desktop
-   │    │              │
-   ▼    ▼              ▼
-npmjs  PyPI      GitHub Releases
+   ┌────┴────┐
+   ▼         ▼
+  npm       pypi
+   │         │
+   ▼         ▼
+ npmjs      PyPI
 ```
 
 Antes de publicar corren dos jobs: `verify` (todas las versiones coinciden con el tag) y `checks` (build, lint, formato y tests, los mismos del CI). Si alguno falla, no se publica nada.
 
-| Paquete                        | Registro        | Orden                  |
-| ------------------------------ | --------------- | ---------------------- |
-| `@abbacchio/otlp-core`         | npm             | Primero                |
-| `@abbacchio/transport`         | npm             | Después de `otlp-core` |
-| `@abbacchio/browser-transport` | npm             | Después de `otlp-core` |
-| `@abbacchio/api`               | npm             |                        |
-| `@abbacchio/mcp`               | npm             |                        |
-| `abbacchio-transport`          | PyPI            |                        |
-| App de escritorio              | GitHub Releases | Windows, macOS, Linux  |
+| Paquete                        | Registro | Orden                  |
+| ------------------------------ | -------- | ---------------------- |
+| `@abbacchio/otlp-core`         | npm      | Primero                |
+| `@abbacchio/transport`         | npm      | Después de `otlp-core` |
+| `@abbacchio/browser-transport` | npm      | Después de `otlp-core` |
+| `@abbacchio/api`               | npm      |                        |
+| `@abbacchio/mcp`               | npm      |                        |
+| `abbacchio-transport`          | PyPI     |                        |
 
 Una versión que ya está en el registro se salta. Por eso, si el release falla a medias, se puede volver a ejecutar el mismo workflow (**Re-run failed jobs**) sin cambiar el tag.
 
@@ -100,11 +99,6 @@ El campo `repository.url` de cada `package.json` debe ser `https://github.com/ir
 
 ### Secretos (Settings → Secrets and variables → Actions)
 
-| Secreto                              | Requerido | Descripción                                |
-| ------------------------------------ | --------- | ------------------------------------------ |
-| `TAURI_SIGNING_PRIVATE_KEY`          | No        | Clave para firmar actualizaciones de Tauri |
-| `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | No        | Password de la clave                       |
-
 `NPM_TOKEN` solo hace falta para la primera versión de un paquete nuevo (ver arriba). Con los cinco paquetes en trusted publishing, se borra.
 
 ## Ensayo sin publicar
@@ -112,16 +106,7 @@ El campo `repository.url` de cada `package.json` debe ser `https://github.com/ir
 1. Ve a **Actions → Release**
 2. Click **"Run workflow"**
 
-Compila y empaqueta los paquetes de npm y de Python sin publicarlos. No compila la app de escritorio.
-
-## Artefactos de escritorio
-
-| Plataforma          | Archivos                                 |
-| ------------------- | ---------------------------------------- |
-| Windows             | `Abbacchio_x.x.x_x64-setup.exe`, `.msi`  |
-| macOS Intel         | `Abbacchio_x.x.x_x64.dmg`                |
-| macOS Apple Silicon | `Abbacchio_x.x.x_aarch64.dmg`            |
-| Linux               | `Abbacchio_x.x.x_amd64.AppImage`, `.deb` |
+Corre las mismas pruebas y después compila y empaqueta los paquetes de npm y de Python sin publicarlos.
 
 ## Troubleshooting
 
@@ -139,13 +124,11 @@ Algún archivo tiene otra versión que el tag. El log dice cuál. Corre `bun scr
 
 El trusted publisher del proyecto no apunta a `ironmussa/abbacchio` con `release.yml`.
 
-### Build de Tauri falla
+### El job `checks` falla
 
-- Revisa los logs en Actions
-- Verifica que `bun.lock` esté actualizado
+Es lo mismo que corre el CI. Reproduce en local con `bun run build`, `bun run lint`, `bun run format:check` y `bun run test`.
 
 ## Links útiles
 
 - [npm Trusted Publishing](https://docs.npmjs.com/trusted-publishers)
 - [PyPI Trusted Publishing](https://docs.pypi.org/trusted-publishers/)
-- [Tauri GitHub Action](https://github.com/tauri-apps/tauri-action)

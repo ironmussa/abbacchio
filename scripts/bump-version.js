@@ -35,7 +35,6 @@ const VERSION_FILES = [
   { path: 'packages/api/package.json', pattern: jsonVersion },
   { path: 'packages/mcp/package.json', pattern: jsonVersion },
   { path: 'packages/dashboard/package.json', pattern: jsonVersion },
-  { path: 'packages/desktop/package.json', pattern: jsonVersion },
   // The transports pin the exact core they were released with. npm publish
   // does not rewrite workspace ranges, so the range is a real version.
   { path: 'packages/transport/package.json', pattern: coreRange, label: 'otlp-core dependency' },
@@ -48,11 +47,6 @@ const VERSION_FILES = [
     path: 'packages/mcp/src/index.ts',
     pattern: new RegExp(String.raw`(name: 'abbacchio-otlp', version: ')${VERSION}`),
   },
-  {
-    path: 'packages/desktop/src-tauri/tauri.conf.json',
-    pattern: new RegExp(String.raw`("version": ")${VERSION}`),
-  },
-  { path: 'packages/desktop/src-tauri/Cargo.toml', pattern: tomlVersion },
   { path: 'python/pyproject.toml', pattern: tomlVersion },
   {
     path: 'python/abbacchio_transport/__init__.py',

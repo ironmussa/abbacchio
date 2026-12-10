@@ -102,15 +102,14 @@ git push origin master v0.3.2
 
 The tag runs `.github/workflows/release.yml`. It stops if any package has a version other than the tag, or if the build, lint, format check or tests fail. Then it publishes:
 
-| Package                        | Registry        | Install                                         |
-| ------------------------------ | --------------- | ----------------------------------------------- |
-| `@abbacchio/otlp-core`         | npm             | Installed with the transports (published first) |
-| `@abbacchio/transport`         | npm             | `npm install @abbacchio/transport`              |
-| `@abbacchio/browser-transport` | npm             | `npm install @abbacchio/browser-transport`      |
-| `@abbacchio/api`               | npm             | `bunx @abbacchio/api`                           |
-| `@abbacchio/mcp`               | npm             | `bunx @abbacchio/mcp`                           |
-| `abbacchio-transport`          | PyPI            | `pip install abbacchio-transport`               |
-| Desktop app                    | GitHub Releases | Download from releases page                     |
+| Package                        | Registry | Install                                         |
+| ------------------------------ | -------- | ----------------------------------------------- |
+| `@abbacchio/otlp-core`         | npm      | Installed with the transports (published first) |
+| `@abbacchio/transport`         | npm      | `npm install @abbacchio/transport`              |
+| `@abbacchio/browser-transport` | npm      | `npm install @abbacchio/browser-transport`      |
+| `@abbacchio/api`               | npm      | `bunx @abbacchio/api`                           |
+| `@abbacchio/mcp`               | npm      | `bunx @abbacchio/mcp`                           |
+| `abbacchio-transport`          | PyPI     | `pip install abbacchio-transport`               |
 
 A push to `master` without a tag publishes nothing. A version already on a registry is skipped, so a release that failed halfway can be re-run. Running the workflow by hand from the Actions tab is a rehearsal: it builds and packs, and publishes nothing.
 
@@ -120,6 +119,5 @@ Publishing uses trusted publishing: no tokens are stored. Each registry trusts t
 
 - **npm**: on npmjs.com, add a [trusted publisher](https://docs.npmjs.com/trusted-publishers) to each of the five packages (organization `ironmussa`, repository `abbacchio`, workflow `release.yml`). npm only allows this for a package that already exists, so the workflow falls back to the `NPM_TOKEN` secret for the first version of a new package. Delete the secret once every package has its trusted publisher.
 - **PyPI**: configure [Trusted Publishing](https://docs.pypi.org/trusted-publishers/) for `abbacchio-transport` with the same three values.
-- **Desktop**: Tauri signing keys configured (optional, for auto-updates)
 
 See `.github/workflows/README.md` for the step-by-step setup and troubleshooting.

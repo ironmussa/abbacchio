@@ -13,7 +13,7 @@ Real-time log viewer dashboard with HTTP ingestion. Works with **any logging lib
 - **Expandable JSON** - click to expand structured data
 - **Dark/Light mode** - automatic system preference detection
 - **Auto-scroll** - pauses when you scroll up, with "new logs" indicator
-- **Claude Code integration** - MCP server for AI-assisted debugging (desktop app)
+- **Claude Code integration** - MCP server for AI-assisted debugging
 - **SQLite persistence** - logs stored in SQLite on server-side
 
 ## Quick Start
@@ -196,7 +196,6 @@ This configuration guarantees your sandbox will not hit an Out-Of-Memory (OOM) e
 - [Comparing Versions](docs/performance-comparison.md) - Detect performance regressions between builds
 - [Channels](docs/channels.md) - Multi-channel support
 - [Dashboard](docs/dashboard.md) - URL parameters and filtering
-- [Desktop App](docs/desktop.md) - Native app with background support
 - [Claude Code](docs/claude-code.md) - AI-assisted debugging with MCP
 - [Configuration](docs/configuration.md) - Environment variables
 - [Development](docs/development.md) - Contributing and releasing
