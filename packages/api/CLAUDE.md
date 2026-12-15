@@ -100,7 +100,9 @@ MAX_LOGS_PER_CHANNEL=5000     # 0 = disk-only mode
 
 # SQLite storage / retention
 SQLITE_PATH=~/.abbacchio/logs.db  # shared with the MCP server; :memory: for ephemeral RAM DB
-SQLITE_MAX_LOGS=100000        # count cap (0 = unlimited)
+SQLITE_MAX_LOGS=100000        # logs kept per channel (0 = unlimited)
+SQLITE_MAX_METRICS=           # metric points per channel (unset = SQLITE_MAX_LOGS)
+SQLITE_MAX_TRACES=            # spans per channel (unset = SQLITE_MAX_LOGS)
 SQLITE_TTL_MS=0               # time-based retention in ms (0 = off)
 SQLITE_CACHE_SIZE=-64000      # KiB when negative; lower to reduce RAM
 SQLITE_MMAP_SIZE=268435456    # bytes (0 disables mmap)

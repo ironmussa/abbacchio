@@ -84,11 +84,11 @@ describe('LogDatabase counts', () => {
     db = new LogDatabase({ path: ':memory:', maxLogs: 2, ttlMs: 0 });
     addSample(db);
 
-    prune(db); // keeps the two app-2 logs
+    prune(db); // the cap is per channel: app-1 loses its oldest log, app-2 keeps its two
 
     expect(db.getCounts()).toEqual(countedFromTable(db));
-    expect(db.getCounts().total).toBe(2);
-    expect(db.getChannels()).toEqual(['app-2']);
+    expect(db.getCounts().total).toBe(4);
+    expect(db.getChannels().sort()).toEqual(['app-1', 'app-2']);
   });
 
   it('follows the age-based prune', () => {

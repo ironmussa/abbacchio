@@ -12,7 +12,9 @@
 | `CHANNEL_TTL`             | `86400000` (24h)       | A channel with no activity for this long is dropped from the in-memory buffer. Does **not** delete its persisted SQLite rows.                                                                  |
 | `MAX_SSE_CONNECTIONS`     | `200`                  | Max concurrent `/api/stream` (SSE) connections. Further connections get `503` until one closes.                                                                                                |
 | `SQLITE_PATH`             | `~/.abbacchio/logs.db` | Path to the SQLite database. The MCP server reads the same default, so leave it unset (or set it to the same value for both). Use `:memory:` for an ephemeral RAM database (wiped on restart). |
-| `SQLITE_MAX_LOGS`         | `100000`               | Max logs kept on disk. Older logs are pruned by rowid. `0` = unlimited.                                                                                                                        |
+| `SQLITE_MAX_LOGS`         | `100000`               | Max logs kept on disk **per channel**. A channel's older logs are pruned by rowid. `0` = unlimited.                                                                                            |
+| `SQLITE_MAX_METRICS`      | `SQLITE_MAX_LOGS`      | Max metric data points kept on disk per channel. `0` = unlimited. Metrics usually arrive much faster than logs: give them their own number.                                                    |
+| `SQLITE_MAX_TRACES`       | `SQLITE_MAX_LOGS`      | Max spans kept on disk per channel. `0` = unlimited.                                                                                                                                           |
 | `SQLITE_TTL_MS`           | `0`                    | Time-based retention in ms. If > 0, logs older than this are pruned. `0` = disabled (count-cap only).                                                                                          |
 | `SQLITE_EPHEMERAL`        | `false`                | If `true`, deletes the SQLite database file on startup.                                                                                                                                        |
 | `SQLITE_CACHE_SIZE`       | `-64000` (64 MB)       | SQLite page cache. Negative = KiB. Lower to reduce RAM footprint.                                                                                                                              |
@@ -53,8 +55,12 @@ These two layers serve different jobs.
   whichever is hit first wins:
   - **Time-based** (`SQLITE_TTL_MS`): deletes logs/metrics/traces older than
     `now - ttl`.
-  - **Count-based** (`SQLITE_MAX_LOGS`): keeps only the newest N rows (O(1)
-    rowid-offset delete, no `COUNT(*)`).
+  - **Count-based** (`SQLITE_MAX_LOGS`, `SQLITE_MAX_METRICS`,
+    `SQLITE_MAX_TRACES`): keeps only the newest N rows of each table **for
+    each channel** (rowid-offset delete on the `(channel)` index, no
+    `COUNT(*)`). A channel that writes a lot never pushes out another
+    channel's rows, and metrics do not share the logs' number. The most a
+    table holds is N times its channels.
 
 ### Disk reclamation (incremental auto-vacuum)
 

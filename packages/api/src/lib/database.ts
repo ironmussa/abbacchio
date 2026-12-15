@@ -12,10 +12,18 @@ import type { LogEntry, LogLevelLabel, MetricDataPoint, TraceSpan } from '../typ
 export interface DatabaseConfig {
   path: string;
   walMode: boolean;
-  maxLogs: number; // 0 = unlimited
+  /** Newest logs kept per channel. 0 = unlimited. */
+  maxLogs: number;
+  /** Newest metric data points kept per channel. 0 = unlimited. Defaults to `maxLogs`. */
+  maxMetrics?: number;
+  /** Newest spans kept per channel. 0 = unlimited. Defaults to `maxLogs`. */
+  maxTraces?: number;
   ttlMs: number; // 0 = unlimited (time to live in milliseconds)
   ephemeral: boolean;
 }
+
+/** The tables retention prunes. */
+type RetainedTable = 'logs' | 'metrics' | 'traces';
 
 export interface QueryOpts {
   limit?: number;
@@ -337,11 +345,21 @@ export function resolveDbPath(configured = process.env.SQLITE_PATH): string {
   return configured.startsWith('~/') ? join(homedir(), configured.slice(2)) : configured;
 }
 
+/** A row count from the environment, or undefined when it is unset or not a number. */
+function envCount(raw: string | undefined): number | undefined {
+  if (raw === undefined || raw.trim() === '') return undefined;
+  const count = parseInt(raw, 10);
+
+  return Number.isFinite(count) && count >= 0 ? count : undefined;
+}
+
 function getDefaultConfig(): DatabaseConfig {
   return {
     path: resolveDbPath(),
     walMode: process.env.SQLITE_WAL !== 'false',
     maxLogs: parseInt(process.env.SQLITE_MAX_LOGS || '100000', 10),
+    maxMetrics: envCount(process.env.SQLITE_MAX_METRICS),
+    maxTraces: envCount(process.env.SQLITE_MAX_TRACES),
     ttlMs: parseInt(process.env.SQLITE_TTL_MS || '0', 10),
     ephemeral: process.env.SQLITE_EPHEMERAL === 'true',
   };
@@ -509,6 +527,8 @@ export class LogDatabase {
     this.db.run('CREATE INDEX IF NOT EXISTS idx_logs_level ON logs(level)');
     this.db.run('CREATE INDEX IF NOT EXISTS idx_logs_time ON logs(time DESC)');
     this.db.run('CREATE INDEX IF NOT EXISTS idx_logs_trace_id ON logs(trace_id)');
+    // (channel, rowid): the per-channel count cap finds a channel's Nth newest row with it.
+    this.db.run('CREATE INDEX IF NOT EXISTS idx_logs_channel ON logs(channel)');
 
     // FTS5 full-text search index on msg and data columns
     const ftsExists = this.db
@@ -554,6 +574,7 @@ export class LogDatabase {
       'CREATE INDEX IF NOT EXISTS idx_metrics_channel_time ON metrics(channel, time_unix_nano DESC)',
     );
     this.db.run('CREATE INDEX IF NOT EXISTS idx_metrics_name ON metrics(name)');
+    this.db.run('CREATE INDEX IF NOT EXISTS idx_metrics_channel ON metrics(channel)');
 
     this.db.run(`
       CREATE TABLE IF NOT EXISTS traces (
@@ -578,6 +599,7 @@ export class LogDatabase {
       'CREATE INDEX IF NOT EXISTS idx_traces_channel ON traces(channel, start_time_ms DESC)',
     );
     this.db.run('CREATE INDEX IF NOT EXISTS idx_traces_trace_id ON traces(trace_id)');
+    this.db.run('CREATE INDEX IF NOT EXISTS idx_traces_channel_rowid ON traces(channel)');
   }
 
   /**
@@ -669,16 +691,16 @@ export class LogDatabase {
    * Delete the logs matching `where` and take them out of the tallies. The rows
    * are counted first, which reads only the ones about to go.
    */
-  private deleteLogsWhere(where: string, param: number): void {
+  private deleteLogsWhere(where: string, ...params: (string | number)[]): void {
     const doomed = this.db
-      .prepare<LogTallyRow, number>(
+      .prepare<LogTallyRow, (string | number)[]>(
         `SELECT ${TALLY_COLUMNS} FROM logs WHERE ${where} GROUP BY 1, 2, 3`,
       )
-      .all(param);
+      .all(...params);
 
     if (doomed.length === 0) return;
 
-    this.db.prepare(`DELETE FROM logs WHERE ${where}`).run(param);
+    this.db.prepare(`DELETE FROM logs WHERE ${where}`).run(...params);
 
     for (const row of doomed) this.tally(row, -1);
   }
@@ -1358,6 +1380,44 @@ export class LogDatabase {
     this.logTallies.delete(channel);
   }
 
+  /** The channels with rows in `table`: one index seek per channel, no scan. */
+  private channelsOf(table: RetainedTable): string[] {
+    const channels: string[] = [];
+
+    let next = this.db
+      .prepare<{ channel: string | null }, []>(`SELECT MIN(channel) AS channel FROM ${table}`)
+      .get();
+
+    const after = this.db.prepare<{ channel: string | null }, string>(
+      `SELECT MIN(channel) AS channel FROM ${table} WHERE channel > ?`,
+    );
+
+    while (next && next.channel !== null) {
+      channels.push(next.channel);
+      next = after.get(next.channel);
+    }
+
+    return channels;
+  }
+
+  /**
+   * The rowid of the newest row of `channel` beyond its `max` newest ones (it
+   * and every older row of the channel go), or null when the channel is within
+   * its cap. Reads the `(channel)` index backward: no `COUNT(*)`, no sort.
+   */
+  private rowidBeyond(table: RetainedTable, channel: string, max: number): number | null {
+    if (max <= 0) return null;
+
+    const row = this.db
+      .prepare<{ rowid: number }, [string, number]>(
+        // `AS rowid`: metrics names its rowid `id`, and the column would come back under that name.
+        `SELECT rowid AS rowid FROM ${table} WHERE channel = ? ORDER BY rowid DESC LIMIT 1 OFFSET ?`,
+      )
+      .get(channel, max);
+
+    return row?.rowid ?? null;
+  }
+
   private pruneIfNeeded(): void {
     // 1. Time-based Pruning (TTL) - extremely fast index-based deletion
     if (this.config.ttlMs > 0) {
@@ -1369,44 +1429,37 @@ export class LogDatabase {
       this.db.prepare('DELETE FROM traces WHERE start_time_ms < ?').run(cutoff);
     }
 
-    // 2. Optimized Count-based Pruning (Memory limit)
-    // Avoids SELECT COUNT(*) entirely by using rowid offset
-    if (this.config.maxLogs > 0) {
-      // Find the rowid of the oldest allowed log
-      const logLimitResult = this.db
-        .prepare<{ rowid: number }, number>(
-          'SELECT rowid FROM logs ORDER BY rowid DESC LIMIT 1 OFFSET ?',
-        )
-        .get(this.config.maxLogs);
+    // 2. Count-based pruning: each table has its own cap, applied to each
+    // channel by itself, so a channel that writes a lot (or a table that fills
+    // fast, like metrics) never pushes out another one's rows.
+    const maxMetrics = this.config.maxMetrics ?? this.config.maxLogs;
+    const maxTraces = this.config.maxTraces ?? this.config.maxLogs;
 
-      if (logLimitResult && logLimitResult.rowid) {
-        this.deleteLogsWhere('rowid <= ?', logLimitResult.rowid);
-      }
+    for (const channel of this.channelsOf('logs')) {
+      const oldestKept = this.rowidBeyond('logs', channel, this.config.maxLogs);
 
-      // Do the same for metrics and traces (assuming maxLogs applies roughly to them too)
-      const metricLimitResult = this.db
-        .prepare<{ id: number }, number>('SELECT id FROM metrics ORDER BY id DESC LIMIT 1 OFFSET ?')
-        .get(this.config.maxLogs);
+      if (oldestKept !== null)
+        this.deleteLogsWhere('channel = ? AND rowid <= ?', channel, oldestKept);
+    }
 
-      if (metricLimitResult && metricLimitResult.id) {
-        this.db.prepare('DELETE FROM metrics WHERE id <= ?').run(metricLimitResult.id);
-      }
+    for (const table of ['metrics', 'traces'] as const) {
+      const max = table === 'metrics' ? maxMetrics : maxTraces;
 
-      const traceLimitResult = this.db
-        .prepare<{ rowid: number }, number>(
-          'SELECT rowid FROM traces ORDER BY rowid DESC LIMIT 1 OFFSET ?',
-        )
-        .get(this.config.maxLogs);
+      for (const channel of this.channelsOf(table)) {
+        const oldestKept = this.rowidBeyond(table, channel, max);
 
-      if (traceLimitResult && traceLimitResult.rowid) {
-        this.db.prepare('DELETE FROM traces WHERE rowid <= ?').run(traceLimitResult.rowid);
+        if (oldestKept !== null) {
+          this.db
+            .prepare(`DELETE FROM ${table} WHERE channel = ? AND rowid <= ?`)
+            .run(channel, oldestKept);
+        }
       }
     }
 
     // 3. Return pages freed by the deletes above back to the OS so the file
     // shrinks toward average (not peak) volume. No-op when auto_vacuum is off
     // (e.g. :memory:) or when there are no free pages to reclaim.
-    if (this.config.path !== ':memory:' && (this.config.ttlMs > 0 || this.config.maxLogs > 0)) {
+    if (this.config.path !== ':memory:') {
       this.db.run('PRAGMA incremental_vacuum');
     }
   }
