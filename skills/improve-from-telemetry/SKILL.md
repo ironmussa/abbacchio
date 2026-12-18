@@ -134,7 +134,10 @@ for it. Check the usual causes:
 
 If the cause cannot be proven from the data, say what telemetry is missing and
 add it (a span around the suspect block, an attribute with the input size, the
-error object in the log `data`) instead of guessing a fix.
+error object in the log `data`) instead of guessing a fix. The
+`instrument-with-abbacchio` skill has the rules for a new signal (a unit on
+every metric, no ids in metric attributes) and its `inventory.ts` lists what
+an app sends and where it does not.
 
 For a bug, prefer the `diagnosing-bugs` and `tdd` skills when they apply:
 write a test that reproduces it first (after the plan is approved).
