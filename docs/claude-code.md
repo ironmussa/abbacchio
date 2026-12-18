@@ -190,10 +190,10 @@ Can you find the related backend logs?
 
 The repository ships two [agent skills](https://code.claude.com/docs/en/skills) in `skills/`. They work in any project that sends telemetry to Abbacchio, with or without the MCP server: they query the API's `POST /api/sql` endpoint.
 
-| Skill                    | What it does                                                                                                                            |
-| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `abbacchio-query`        | Reads the data: the schema, the SQL endpoint, the MCP tools and query recipes for logs, traces and metrics. It never changes code.      |
-| `improve-from-telemetry` | Turns the data into code changes: ranks the errors, slow spans and noisy logs, finds the code, fixes the cause and verifies the result. |
+| Skill                    | What it does                                                                                                                                                                           |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `abbacchio-query`        | Reads the data: the schema, the SQL endpoint, the MCP tools and query recipes for logs, traces and metrics. It never changes code.                                                     |
+| `improve-from-telemetry` | Turns the data into code changes: ranks the errors, slow spans, noisy logs, what metrics add up to and the callers that poll, finds the code, fixes the cause and verifies the result. |
 
 Install them in a project with the [`skills`](https://github.com/vercel-labs/skills) CLI:
 
