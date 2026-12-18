@@ -2,15 +2,16 @@
 
 **Observability built for coding agents.** Abbacchio collects the logs, metrics and traces of your app while you develop, and gives your agent the feedback it is missing: what the code did when it ran.
 
-An agent that only reads source code guesses. With Abbacchio it can see the errors, the slow spans and the noisy logs of the last run, fix the cause, and check with new data that the fix worked. That loop ships ready to use, as two skills:
+An agent that only reads source code guesses. With Abbacchio it can see the errors, the slow spans and the noisy logs of the last run, fix the cause, and check with new data that the fix worked. That loop ships ready to use as two skills, with a third that makes an app send that data in the first place:
 
-| Skill                    | What your agent can do with it                                                                          |
-| ------------------------ | ------------------------------------------------------------------------------------------------------- |
-| `abbacchio-query`        | Answer "what happened?": find errors, follow a trace, measure how long something takes                  |
-| `improve-from-telemetry` | Go from the data to a verified fix: rank the problems, find the code, fix the cause, confirm it is gone |
+| Skill                       | What your agent can do with it                                                                          |
+| --------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `instrument-with-abbacchio` | Make an app send its logs, metrics and traces, new or with gaps, and check that they arrive             |
+| `abbacchio-query`           | Answer "what happened?": find errors, follow a trace, measure how long something takes                  |
+| `improve-from-telemetry`    | Go from the data to a verified fix: rank the problems, find the code, fix the cause, confirm it is gone |
 
 ```bash
-npx skills add ironmussa/abbacchio --skill abbacchio-query --skill improve-from-telemetry
+npx skills add ironmussa/abbacchio --skill instrument-with-abbacchio --skill abbacchio-query --skill improve-from-telemetry
 ```
 
 Then ask in plain words: "fix the errors in the logs", "why is this endpoint slow?", "did my change cause a regression?".
@@ -271,15 +272,16 @@ Abbacchio is meant to be read by an agent as much as by a person. There are two 
 
 Two [agent skills](https://code.claude.com/docs/en/skills) teach an agent how to use the data. They work in any project that sends telemetry to Abbacchio and need only Bun and a running server.
 
-| Skill                    | What it does                                                                                                                                                                                 |
-| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `abbacchio-query`        | Reads the data: the schema, the SQL endpoint and query recipes for logs, traces and metrics. It never changes code.                                                                          |
-| `improve-from-telemetry` | Turns the data into code changes: ranks the errors, slow spans, noisy logs, what metrics add up to and the callers that poll, finds the code, fixes the cause and verifies it with new data. |
+| Skill                       | What it does                                                                                                                                                                                 |
+| --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `instrument-with-abbacchio` | Makes an app send its data: takes an inventory, wires one logger and one telemetry client per process, adds the signals with units and checks that they arrive.                              |
+| `abbacchio-query`           | Reads the data: the schema, the SQL endpoint and query recipes for logs, traces and metrics. It never changes code.                                                                          |
+| `improve-from-telemetry`    | Turns the data into code changes: ranks the errors, slow spans, noisy logs, what metrics add up to and the callers that poll, finds the code, fixes the cause and verifies it with new data. |
 
 Install them in your project:
 
 ```bash
-npx skills add ironmussa/abbacchio --skill abbacchio-query --skill improve-from-telemetry
+npx skills add ironmussa/abbacchio --skill instrument-with-abbacchio --skill abbacchio-query --skill improve-from-telemetry
 ```
 
 Then ask in plain words: "show the errors of the last hour", "how long does `db.query` take", "fix the errors in the logs", "check for regressions".
@@ -287,6 +289,7 @@ Then ask in plain words: "show the errors of the last hour", "how long does `db.
 Each skill brings a script you can also run yourself:
 
 ```bash
+bun .claude/skills/instrument-with-abbacchio/inventory.ts .  # what the app sends, and where it does not
 bun .claude/skills/abbacchio-query/sql.ts "SELECT level_label, COUNT(*) AS n FROM logs GROUP BY 1"
 bun .claude/skills/improve-from-telemetry/triage.ts 60    # what went wrong in the last hour, ranked
 bun .claude/skills/improve-from-telemetry/triage.ts 1440  # what costs the most over a day: metric totals, pollers, bytes
