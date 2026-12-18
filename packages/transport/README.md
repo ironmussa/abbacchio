@@ -146,7 +146,7 @@ With `enabled: false` logs are dropped, not buffered. The Pino stream, the Winst
 
 ## Traces and metrics
 
-The package also exports `createClient` and `traceWithMemory` for spans and metrics. See the [project README](https://github.com/ironmussa/abbacchio#readme).
+The package also exports `createClient` (`addMetric`, `addHistogram`, `addSpan`, `flush`, `close`) and `traceWithMemory` for metrics and spans. See [Metrics and spans from code](https://github.com/ironmussa/abbacchio#metrics-and-spans-from-code) in the project README.
 
 ## License
 
