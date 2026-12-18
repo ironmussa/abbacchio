@@ -271,10 +271,10 @@ Abbacchio is meant to be read by an agent as much as by a person. There are two 
 
 Two [agent skills](https://code.claude.com/docs/en/skills) teach an agent how to use the data. They work in any project that sends telemetry to Abbacchio and need only Bun and a running server.
 
-| Skill                    | What it does                                                                                                                                  |
-| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `abbacchio-query`        | Reads the data: the schema, the SQL endpoint and query recipes for logs, traces and metrics. It never changes code.                           |
-| `improve-from-telemetry` | Turns the data into code changes: ranks the errors, slow spans and noisy logs, finds the code, fixes the cause and verifies it with new data. |
+| Skill                    | What it does                                                                                                                                                                                 |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `abbacchio-query`        | Reads the data: the schema, the SQL endpoint and query recipes for logs, traces and metrics. It never changes code.                                                                          |
+| `improve-from-telemetry` | Turns the data into code changes: ranks the errors, slow spans, noisy logs, what metrics add up to and the callers that poll, finds the code, fixes the cause and verifies it with new data. |
 
 Install them in your project:
 
@@ -289,6 +289,7 @@ Each skill brings a script you can also run yourself:
 ```bash
 bun .claude/skills/abbacchio-query/sql.ts "SELECT level_label, COUNT(*) AS n FROM logs GROUP BY 1"
 bun .claude/skills/improve-from-telemetry/triage.ts 60    # what went wrong in the last hour, ranked
+bun .claude/skills/improve-from-telemetry/triage.ts 1440  # what costs the most over a day: metric totals, pollers, bytes
 ```
 
 ### MCP server
