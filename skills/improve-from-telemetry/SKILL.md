@@ -36,9 +36,24 @@ in one change.
 ## 1. Triage
 
 Start with the bundled script (`triage.ts` sits next to this file; the paths
-below are relative to this skill's directory). It reads one window and prints
-errors grouped by shape, failing spans, the slowest spans by p95, and the
-noisiest log lines:
+below are relative to this skill's directory). It reads one window and prints:
+
+- errors and warnings grouped by shape, failing spans, the slowest spans and
+  the noisiest log lines;
+- **time metrics by total**: what each Gauge or Histogram measuring time adds
+  up to over the window, with its median beside its mean, the share of the
+  total held by outliers (points of 10× the median or more), and the attribute
+  that splits the total most unevenly (a route, a component, an operation);
+- **metrics with no unit**, apart: the script cannot tell a duration from a
+  level without one, so read them by name;
+- **repeated calls**: each route (from HTTP spans, or from metrics carrying a
+  route attribute) with its calls per hour, the share of the app's active
+  hours it was called in, the bytes it moved when a size metric carries the
+  same route, and a mark on the ones called in nearly every active hour (a
+  poller or a periodic refresh).
+
+Run it over a day (`bun triage.ts 1440`) as well as the last hour: polling,
+bandwidth and main-thread costs only show their size over many hours.
 
 ```bash
 bun triage.ts                 # last 60 min, all channels
@@ -63,6 +78,8 @@ Rank what it finds:
 | P1       | Spans with `status_code = 2` (ERROR)                                               |
 | P2       | Spans whose p95 is far above their p50 (tail latency), or that dominate total time |
 | P2       | Regressions reported by `compare_runs` / `/api/compare`                            |
+| P2       | Costs that add up: a time metric's total, a poller's calls or bytes per day, a UI  |
+|          | block or render repeated thousands of times. Rank them by total, not by p95        |
 | P3       | Warnings that repeat, noisy info logs, logs missing context                        |
 
 Keep the ranked list for the plan in step 4. Locate and diagnose the P0/P1
@@ -98,17 +115,22 @@ FROM traces WHERE trace_id = '<trace-id>' ORDER BY start_time_ms;
 Before writing a fix, state the root cause in one sentence and the evidence
 for it. Check the usual causes:
 
-| Symptom                                   | Check                                                                          |
-| ----------------------------------------- | ------------------------------------------------------------------------------ |
-| Same error at a steady rate               | A retry loop, a poller, or a missing guard on bad input                        |
-| Error burst then silence                  | A dependency outage, startup race, or a resource exhausted                     |
-| Error only on one `channel`/`instance_id` | Environment/config difference, not the code path                               |
-| `TypeError: cannot read … of undefined`   | Unvalidated input or an API that returns null on a path                        |
-| Slow span, high p95 only                  | Lock contention, GC, cold cache, N+1 under some inputs                         |
-| Slow span, high p50                       | The algorithm or the query itself: look for missing index, full scan, sync I/O |
-| Many child spans per parent               | N+1: batch it                                                                  |
-| Gap between child spans                   | Unmeasured work: CPU, awaits on timers, serialization                          |
-| Same log line thousands of times          | Log in a hot loop: lower the level, sample, or aggregate                       |
+| Symptom                                   | Check                                                                                                                                                                               |
+| ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Same error at a steady rate               | A retry loop, a poller, or a missing guard on bad input                                                                                                                             |
+| Error burst then silence                  | A dependency outage, startup race, or a resource exhausted                                                                                                                          |
+| Error only on one `channel`/`instance_id` | Environment/config difference, not the code path                                                                                                                                    |
+| `TypeError: cannot read … of undefined`   | Unvalidated input or an API that returns null on a path                                                                                                                             |
+| Slow span, high p95 only                  | Lock contention, GC, cold cache, N+1 under some inputs                                                                                                                              |
+| Slow span, high p50                       | The algorithm or the query itself: look for missing index, full scan, sync I/O                                                                                                      |
+| Many child spans per parent               | N+1: batch it                                                                                                                                                                       |
+| Gap between child spans                   | Unmeasured work: CPU, awaits on timers, serialization                                                                                                                               |
+| Same log line thousands of times          | Log in a hot loop: lower the level, sample, or aggregate                                                                                                                            |
+| Mean far above the median                 | A few outliers hold the total (a suspended tab, a paused process, a timeout). Read the median, and check whether the measurement itself counts time that was not work               |
+| A route called in every active hour       | A poller. Check its interval, whether its answer changes between calls, and whether a change event could replace it                                                                 |
+| A large response on a frequent call       | The payload repeats what the caller holds: send a version and answer "unchanged", or send a summary and fetch detail on demand                                                      |
+| Cost right after a frequent event         | Measure the same metric in the seconds after that event (a focus, a reconnect, a navigation) against the rest of the window                                                         |
+| A blocked-thread metric names a file      | The attribute names where the task started (the callback of a fetch, a timer), not what cost the time. Follow it to what that callback triggers: rendering, parsing, a store update |
 
 If the cause cannot be proven from the data, say what telemetry is missing and
 add it (a span around the suspect block, an attribute with the input size, the
@@ -125,6 +147,13 @@ Present the plan, then end your turn and wait. One entry per problem, ranked:
 ### P1 — <short title>
 - Evidence: <count / rate / p95, window, channel, a trace_id or sample msg>
 - Cause: <one sentence>, or "unproven: <what telemetry is missing>"
+- Kind: code or architecture. Code: a bug or an inefficiency in the code that
+  changing that code removes (a missing memo, a heavy query, a wrong
+  interval). Architecture: the problem follows from how the system is
+  designed (nothing pushes a change, so clients poll; a whole payload is
+  replaced where a delta would do), and a code change only makes it smaller.
+  For architecture, say what the code change buys and what the design change
+  would be
 - Change: <what you will change> in <file:line>
 - Verify: <test to add or run> + <query or /api/compare that must change>
 - Risk: <what else the change touches>
@@ -180,6 +209,41 @@ given, with the sample counts. For changes to Abbacchio itself, `abbacchio
 
 Report each problem as: **finding → cause → change (file:line) → evidence it
 is fixed** (or why it was left alone).
+
+## Correlating metrics
+
+The triage names what costs the most; a cause often needs two signals side by
+side. Recipes with `bun ../abbacchio-query/sql.ts`, metrics in nanoseconds
+(`time_unix_nano / 1000000` for milliseconds):
+
+```sql
+-- What happened just before each point of a costly metric: the nearest
+-- point of another metric (a request, a render) in the preceding seconds.
+WITH costly AS (
+  SELECT time_unix_nano / 1000000 AS t, value AS v FROM metrics
+  WHERE name = '<costly metric>' AND time_unix_nano >= <since-ns>)
+SELECT COALESCE((SELECT json_extract(m.attributes, '$.<key>') FROM metrics m
+                 WHERE m.name = '<cause metric>'
+                   AND m.time_unix_nano / 1000000 BETWEEN costly.t - 3000 AND costly.t
+                 ORDER BY m.time_unix_nano DESC LIMIT 1), '(none)') AS cause,
+       COUNT(*) AS n, ROUND(SUM(v)) AS total
+FROM costly GROUP BY cause ORDER BY total DESC LIMIT 15;
+```
+
+```sql
+-- Cost in the seconds after a frequent log line, against the whole window.
+WITH e AS (SELECT time AS t FROM logs WHERE msg = '<message>' AND time >= <since-ms>),
+     c AS (SELECT time_unix_nano / 1000000 AS t, value AS v FROM metrics
+           WHERE name = '<costly metric>' AND time_unix_nano >= <since-ns>)
+SELECT ROUND(SUM(v)) AS total,
+       ROUND(SUM(CASE WHEN EXISTS (SELECT 1 FROM e WHERE c.t BETWEEN e.t AND e.t + 5000)
+                      THEN v ELSE 0 END)) AS after_event
+FROM c;
+```
+
+The nearest point is a lead, not proof: a cheap call that happens to land
+next to a costly frame is a coincidence. Confirm with the code, or with a
+metric that measures the suspect directly.
 
 ## Querying
 
