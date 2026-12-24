@@ -111,8 +111,8 @@ Every process sets the same identity on the logger and the client:
   one after it. Read it once, when the process starts, and mark a build with
   uncommitted changes (`1a2b3c4-dirty`).
 - `resourceAttributes['service.instance.id']`: one value per process or page
-  load. Abbacchio keeps it on logs only, so a metric that is meaningless when
-  two processes are mixed (memory) also needs it as an attribute: see step 5.
+  load. Abbacchio keeps it on logs and, after 0.4.0, on memory metrics. For an
+  older server give those metrics an attribute: see step 5.
 - `deployment.environment` when the same app runs in several places.
 - `enabled`: on when an endpoint is configured, **off in tests** (a test run
   must not fill the channel the app uses).
@@ -271,8 +271,10 @@ Abbacchio then reports the pause with the action it keeps happening around.
   (`script_ms` on `ui.long_frame`): round them, and silence the lint rule on
   that line with the reason.
 - **Memory says which process it is.** Two tabs or two workers in one series
-  look like a leak, or hide one. Put a value made at startup in an `instance`
-  attribute, on memory metrics only: `{ unit: 'By', attributes: { instance } }`.
+  look like a leak, or hide one. `service.instance.id` does it when the unit is
+  `By` and the name has `memory`, `heap` or `rss`. With a server up to 0.4.0, or
+  another name, put a value made at startup in an `instance` attribute, on
+  memory metrics only: `{ unit: 'By', attributes: { instance } }`.
 - **A refusal the code expects is not an error.** A 404 for something deleted
   or a 409 the interface handles is `info`, or `warn` if it should be rare.
   Otherwise real errors are lost among them.

@@ -23,7 +23,7 @@ The `service.name` resource attribute is used as the **channel** in Abbacchio. F
 
 ## Resource Attributes
 
-Besides `service.name`, these resource attributes are copied onto every stored log, metric data point and span: `service.version`, `service.namespace`, `deployment.environment`, `deployment.environment.name`, `vcs.ref.head.name` and `vcs.ref.head.revision`. Other resource attributes are dropped. `service.version` lets you compare runs of different builds; see [Comparing Versions](performance-comparison.md).
+Besides `service.name`, these resource attributes are copied onto every stored log, metric data point and span: `service.version`, `service.namespace`, `deployment.environment`, `deployment.environment.name`, `vcs.ref.head.name` and `vcs.ref.head.revision`. Memory metrics (unit `By`, with `memory`, `heap` or `rss` in the name) also keep `service.instance.id`, so two processes are not read as one series. Other resource attributes are dropped. `service.version` lets you compare runs of different builds; see [Comparing Versions](performance-comparison.md).
 
 ## Using with pino-opentelemetry-transport
 

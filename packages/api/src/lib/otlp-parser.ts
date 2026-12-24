@@ -66,6 +66,8 @@ function getChannelFromResource(
   return defaultChannel;
 }
 
+const INSTANCE_KEY = 'service.instance.id';
+
 /** Emitter identity carried by OTLP Resource attributes. */
 interface ResourceIdentity {
   source?: string;
@@ -88,7 +90,7 @@ function getIdentityFromResource(resource: OTLPResource | undefined): ResourceId
 
     if (!val) continue;
 
-    if (attr.key === 'service.instance.id') instanceId = val;
+    if (attr.key === INSTANCE_KEY) instanceId = val;
     else if (attr.key === 'service.source') source = val;
   }
 
@@ -274,6 +276,26 @@ function numberValue(dp: any): number {
   return dp.asDouble !== undefined ? dp.asDouble : Number(dp.asInt || 0);
 }
 
+/** `process.memory.usage`, `nodejs.heap_used`, `runner.memory.rss_bytes`. */
+const MEMORY_NAME = /(?:^|[._])(?:memory|heap|rss)(?:$|[._])/i;
+
+/**
+ * Memory keeps the process that sent it: two processes in one series look like
+ * a leak, or hide one. The other metrics do not, to keep their rows small.
+ * Only the resource attribute counts: the `X-Instance-Id` header of a browser
+ * is the same in all its tabs.
+ */
+function withInstance(
+  metric: { name?: string; unit?: string },
+  resource: OTLPResource | undefined,
+  resourceAttributes: AttributeMap | null,
+): AttributeMap | null {
+  if (metric.unit !== 'By' || !MEMORY_NAME.test(metric.name ?? '')) return resourceAttributes;
+  const { instanceId } = getIdentityFromResource(resource);
+
+  return instanceId ? { ...resourceAttributes, [INSTANCE_KEY]: instanceId } : resourceAttributes;
+}
+
 /**
  * Flatten one OTLP metric into data points, one per sum, gauge or
  * histogram point.
@@ -345,7 +367,9 @@ export function parseOtlpMetrics(
     const resourceAttributes = getResourceAttributes(resource);
 
     for (const metric of metrics) {
-      dataPoints.push(...metricDataPoints(metric, channel, resourceAttributes));
+      dataPoints.push(
+        ...metricDataPoints(metric, channel, withInstance(metric, resource, resourceAttributes)),
+      );
     }
   }
 
