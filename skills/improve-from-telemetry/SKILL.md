@@ -68,12 +68,15 @@ below are relative to this skill's directory). It reads one window and prints:
   same route, and a mark on the ones called in nearly every active hour (a
   poller or a periodic refresh).
 
-Run it over a day (`bun triage.ts 1440`) as well as the last hour: polling,
-bandwidth and main-thread costs only show their size over many hours.
+Run both the last hour (`bun triage.ts 60`) and the last 24 hours
+(`bun triage.ts 1440`), and read the **entire** output of each run — polling,
+bandwidth, main-thread costs and outlier totals sit in the lower sections and
+only show their size over many hours. Capture full output (never pipe through
+`head`; use `--json` or read a redirected file if the terminal truncates).
 
 ```bash
-bun triage.ts                 # last 60 min, all channels
-bun triage.ts 240             # last 240 min
+bun triage.ts 60              # last 60 min, all channels
+bun triage.ts 1440            # last 24 hours, all channels
 bun triage.ts 60 my-channel   # one channel
 bun triage.ts --json          # machine-readable
 ```
@@ -101,9 +104,13 @@ Rank what it finds:
 |          | block or render repeated thousands of times. Rank them by total, not by p95              |
 | P3       | Warnings that repeat, noisy info logs, logs missing context                              |
 
-Keep the ranked list for the plan in step 4. Locate and diagnose the P0/P1
-problems (and the P2/P3 ones worth fixing) before presenting it, so the plan
-names files and causes, not guesses.
+Triage is complete only when every non-empty section from **both** windows
+(60 min and 24 h) is accounted for in the ranked list: error groups, failing
+spans, slowest spans, warning groups, time metrics (including outlier share),
+metrics with no unit, and repeated calls. Locate and diagnose every P0/P1
+finding (including failing spans, not only log errors) and the P2/P3 findings
+worth fixing before presenting the plan, so the plan names files and causes,
+not guesses.
 
 ## 2. Locate
 
@@ -183,6 +190,9 @@ Present the plan, then end your turn and wait. One entry per problem, ranked:
 
 Then:
 
+- Confirm every non-empty triage section from both windows (60 min and 24 h)
+  is accounted for — either planned, left alone with a reason, or flagged as
+  unproven.
 - List what you found but propose to leave alone, and why (a dependency
   outage, an environment difference, noise below the threshold).
 - For a cause that is unproven, the planned change is the telemetry that would
