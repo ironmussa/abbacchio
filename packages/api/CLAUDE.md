@@ -39,14 +39,16 @@ bun test --watch      # bun test watch mode
 
 ### Core Components
 
-| File                          | Purpose                                                                                        |
-| ----------------------------- | ---------------------------------------------------------------------------------------------- |
-| `src/server.ts`               | Entry point, Hono app setup, CORS, optional API key auth                                       |
-| `src/lib/log-buffer.ts`       | In-memory ring buffer for log polling                                                          |
-| `src/lib/database.ts`         | SQLite persistence layer (bun:sqlite)                                                          |
-| `src/routes/logs.handlers.ts` | Route handlers: ingest, retrieve (cursor pagination), counts, channels, stats, SQL, SSE stream |
-| `src/routes/otlp.handlers.ts` | OTLP/HTTP JSON handlers for logs, metrics, traces                                              |
-| `src/types.ts`                | LogEntry, IncomingLog, LOG_LEVELS definitions                                                  |
+| File                          | Purpose                                                                                             |
+| ----------------------------- | --------------------------------------------------------------------------------------------------- |
+| `src/server.ts`               | Entry point, Hono app setup, CORS, optional API key auth                                            |
+| `src/lib/log-buffer.ts`       | In-memory ring buffer for log polling                                                               |
+| `src/storage/store.ts`        | `TelemetryStore`: what the server asks of a storage engine. Routes, compare and bench use only this |
+| `src/storage/index.ts`        | `getStore()`: opens the engine (SQLite today)                                                       |
+| `src/lib/database.ts`         | SQLite persistence layer (bun:sqlite)                                                               |
+| `src/routes/logs.handlers.ts` | Route handlers: ingest, retrieve (cursor pagination), counts, channels, stats, SQL, SSE stream      |
+| `src/routes/otlp.handlers.ts` | OTLP/HTTP JSON handlers for logs, metrics, traces                                                   |
+| `src/types.ts`                | LogEntry, IncomingLog, LOG_LEVELS definitions                                                       |
 
 ### Data Flow
 
@@ -80,6 +82,7 @@ Tests are in `tests/` using `bun:test`:
 
 - `tests/setup.ts` resets LogBuffer and database between tests
 - `tests/helpers/` contains test app factory and fixtures
+- `tests/storage/store-contract.ts` is what every storage engine must pass; a new engine calls `describeStoreContract` from its own test file
 - Pattern: use `createTestApp()` for isolated instances
 
 Run a single test file:

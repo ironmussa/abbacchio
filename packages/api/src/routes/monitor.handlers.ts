@@ -1,6 +1,5 @@
 import type { Context } from 'hono';
 
-import { getDatabase } from '../lib/database.js';
 import { DEFAULT_MONITOR_CHANNEL } from '../monitor/chrome-monitor.js';
 import {
   DEFAULT_THRESHOLDS,
@@ -8,6 +7,7 @@ import {
   monitorCoverage,
   type MonitorThresholds,
 } from '../monitor/monitor-rules.js';
+import { getStore } from '../storage/index.js';
 
 const MIB = 1024 ** 2;
 const MAX_WINDOW_MINUTES = 24 * 60;
@@ -45,7 +45,7 @@ function megabytes(raw: string | undefined, field: string, fallback: number): nu
  * says the same per source: without `tabs` no main-thread rule had anything to
  * read, and without `profiles` no block could be found.
  */
-export function getMonitorFindings(c: Context) {
+export async function getMonitorFindings(c: Context) {
   try {
     const channel = c.req.query('channel') || DEFAULT_MONITOR_CHANNEL;
 
@@ -66,7 +66,7 @@ export function getMonitorFindings(c: Context) {
     };
 
     const since = Date.now() - windowMinutes * 60_000;
-    const { samples, truncated } = getDatabase().selectMetricPointsSince(channel, 'chrome.', since);
+    const { samples, truncated } = await getStore().metricPointsSince(channel, 'chrome.', since);
 
     return c.json({
       channel,

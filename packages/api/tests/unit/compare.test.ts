@@ -11,7 +11,7 @@ import {
   summarizeSpans,
   summarizeValues,
 } from '../../src/lib/compare.js';
-import type { MetricSample } from '../../src/lib/database.js';
+import type { MetricSample } from '../../src/storage/store.js';
 
 describe('percentile', () => {
   it('interpolates linearly', () => {

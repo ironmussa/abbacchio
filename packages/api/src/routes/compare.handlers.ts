@@ -7,7 +7,8 @@ import {
   isCompareSource,
   isCompareStat,
 } from '../lib/compare.js';
-import { getDatabase, type RunSelector } from '../lib/database.js';
+import { getStore } from '../storage/index.js';
+import type { RunSelector } from '../storage/store.js';
 
 function parseNumber(raw: string | undefined, field: string): number | undefined {
   if (raw === undefined || raw === '') return undefined;
@@ -51,7 +52,7 @@ function parseSelector(c: Context, prefix: 'baseline' | 'candidate'): RunSelecto
  *   - direction: "lower" (default; latency) or "higher" (throughput) is better
  *   - minSamples: minimum observations per run (default 5)
  */
-export function compareRunsHandler(c: Context) {
+export async function compareRunsHandler(c: Context) {
   try {
     const source = c.req.query('source') ?? '';
 
@@ -111,7 +112,7 @@ export function compareRunsHandler(c: Context) {
 
     if (minSamples < 1) return c.json({ error: '"minSamples" must be >= 1' }, 400);
 
-    const result = compareRuns(getDatabase(), {
+    const result = await compareRuns(getStore(), {
       source,
       name,
       baseline,
@@ -135,8 +136,8 @@ export function compareRunsHandler(c: Context) {
  * Query params:
  *   - channel: restrict to one channel (optional)
  */
-export function getVersions(c: Context) {
+export async function getVersions(c: Context) {
   const channel = c.req.query('channel') || undefined;
 
-  return c.json({ versions: getDatabase().listVersions(channel) });
+  return c.json({ versions: await getStore().versions(channel) });
 }

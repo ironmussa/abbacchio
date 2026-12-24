@@ -3,11 +3,11 @@
  * candidate version) and decide whether the candidate regressed.
  *
  * Pure functions only: the database layer selects the samples
- * (LogDatabase.selectSpanSamples / selectMetricSamples) and this module turns
+ * (TelemetryStore.spanSamples / metricSamples) and this module turns
  * them into summary statistics and a verdict.
  */
 
-import type { MetricSample, RunSelector, SpanSample } from './database.js';
+import type { MetricSample, RunSelector, SampleSet, SpanSample } from '../storage/store.js';
 
 export type CompareSource = 'span' | 'metric';
 
@@ -369,29 +369,26 @@ export function compareStats(
   };
 }
 
-/** Minimal slice of LogDatabase that compareRuns needs (keeps it testable). */
+/** Minimal slice of TelemetryStore that compareRuns needs (keeps it testable). */
 export interface CompareDataSource {
-  selectSpanSamples(name: string, sel: RunSelector): { samples: SpanSample[]; truncated: boolean };
-  selectMetricSamples(
-    name: string,
-    sel: RunSelector,
-  ): { samples: MetricSample[]; truncated: boolean };
+  spanSamples(name: string, run: RunSelector): Promise<SampleSet<SpanSample>>;
+  metricSamples(name: string, run: RunSelector): Promise<SampleSet<MetricSample>>;
 }
 
 /**
  * Summarize one run of a span or metric. Caveats (truncation, estimated
  * percentiles, ...) are appended to `notes`, prefixed with `label`.
  */
-export function summarizeRun(
+export async function summarizeRun(
   db: CompareDataSource,
   source: CompareSource,
   name: string,
   sel: RunSelector,
   label: string,
   notes: string[] = [],
-): RunStats {
+): Promise<RunStats> {
   if (source === 'span') {
-    const { samples, truncated } = db.selectSpanSamples(name, sel);
+    const { samples, truncated } = await db.spanSamples(name, sel);
 
     if (truncated)
       notes.push(`${label} run was truncated to the ${samples.length} most recent spans.`);
@@ -399,7 +396,7 @@ export function summarizeRun(
     return summarizeSpans(samples);
   }
 
-  const { samples, truncated } = db.selectMetricSamples(name, sel);
+  const { samples, truncated } = await db.metricSamples(name, sel);
 
   if (truncated)
     notes.push(`${label} run was truncated to the ${samples.length} most recent data points.`);
@@ -412,11 +409,22 @@ export function summarizeRun(
   return stats;
 }
 
-export function compareRuns(db: CompareDataSource, opts: CompareOptions): CompareResult {
+export async function compareRuns(
+  db: CompareDataSource,
+  opts: CompareOptions,
+): Promise<CompareResult> {
   const notes: string[] = [];
-  const baselineStats = summarizeRun(db, opts.source, opts.name, opts.baseline, 'Baseline', notes);
 
-  const candidateStats = summarizeRun(
+  const baselineStats = await summarizeRun(
+    db,
+    opts.source,
+    opts.name,
+    opts.baseline,
+    'Baseline',
+    notes,
+  );
+
+  const candidateStats = await summarizeRun(
     db,
     opts.source,
     opts.name,

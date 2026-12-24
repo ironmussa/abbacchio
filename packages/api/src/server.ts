@@ -10,7 +10,7 @@ import { cors } from 'hono/cors';
 import { logger } from 'hono/logger';
 
 import { resolveCorsOrigin } from './lib/cors-origin.js';
-import { getDatabase, resetDatabase, resolveDbPath } from './lib/database.js';
+import { resolveDbPath } from './lib/database.js';
 import { resetIdPool } from './lib/id-pool.js';
 import { resetLogBuffer, getLogBuffer } from './lib/log-buffer.js';
 import { resetMetricBuffer } from './lib/metric-buffer.js';
@@ -23,6 +23,7 @@ import {
   stopEmbeddedMonitor,
 } from './monitor/with-server.js';
 import routes from './routes/index.js';
+import { getStore, resetStore } from './storage/index.js';
 
 // Configuration from environment
 const PORT = parseInt(process.env.PORT || '4000', 10);
@@ -268,8 +269,8 @@ if (shouldServeDashboard) {
   });
 }
 
-// Initialize database eagerly
-getDatabase();
+// Open the store eagerly
+getStore();
 
 // Server state for graceful shutdown
 let isShuttingDown = false;
@@ -302,7 +303,7 @@ async function gracefulShutdown(signal: string): Promise<void> {
 
     // Clean up resources
     resetRateLimiter();
-    resetDatabase();
+    await resetStore();
     resetLogBuffer();
     resetMetricBuffer();
     resetTraceBuffer();

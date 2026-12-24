@@ -21,8 +21,9 @@ import {
   type CompareVerdict,
   type RunStats,
 } from './lib/compare.js';
-import { getDatabase, type TimeWindow } from './lib/database.js';
 import { isJsonObject } from './lib/guards.js';
+import { getStore } from './storage/index.js';
+import type { TimeWindow } from './storage/store.js';
 import type { JsonValue } from './types.js';
 
 export const BENCH_FILE_FORMAT = 'abbacchio-bench/1';
@@ -269,22 +270,29 @@ export function readBenchFile(path: string): BenchFile {
 
 // ──────── comparison ────────
 
-function statsFor(source: CompareSource, name: string, phase: Phase, notes: string[]): RunStats {
-  return summarizeRun(getDatabase(), source, name, { windows: phase.windows }, phase.label, notes);
+function statsFor(
+  source: CompareSource,
+  name: string,
+  phase: Phase,
+  notes: string[],
+): Promise<RunStats> {
+  return summarizeRun(getStore(), source, name, { windows: phase.windows }, phase.label, notes);
 }
 
 /** The stat of interest computed separately for each round of a build. */
-function roundValues(
+async function roundValues(
   opts: BenchOptions,
   source: CompareSource,
   name: string,
   phase: Phase | null,
-): number[] {
+): Promise<number[]> {
   if (!phase) return [];
 
-  return phase.windows
-    .map((w) => summarizeRun(getDatabase(), source, name, { windows: [w] }, phase.label)[opts.stat])
-    .filter((v): v is number => v !== null);
+  const rounds = await Promise.all(
+    phase.windows.map((w) => summarizeRun(getStore(), source, name, { windows: [w] }, phase.label)),
+  );
+
+  return rounds.map((stats) => stats[opts.stat]).filter((v): v is number => v !== null);
 }
 
 /** Largest (max - min) / median across rounds of one build, in percent. */
@@ -299,15 +307,15 @@ export function spreadPct(values: number[]): number | null {
   return ((sorted[sorted.length - 1] - sorted[0]) / Math.abs(median)) * 100;
 }
 
-function compareOne(
+async function compareOne(
   opts: BenchOptions,
   source: CompareSource,
   name: string,
   baseline: { label: string; stats: RunStats; phase: Phase | null },
   candidate: Phase,
-): BenchResult {
+): Promise<BenchResult> {
   const notes: string[] = [];
-  const candidateStats = statsFor(source, name, candidate, notes);
+  const candidateStats = await statsFor(source, name, candidate, notes);
 
   const result = compareStats(
     {
@@ -326,8 +334,8 @@ function compareOne(
   );
 
   const rounds = {
-    baseline: roundValues(opts, source, name, baseline.phase),
-    candidate: roundValues(opts, source, name, candidate),
+    baseline: await roundValues(opts, source, name, baseline.phase),
+    candidate: await roundValues(opts, source, name, candidate),
   };
 
   const spreads = [spreadPct(rounds.baseline), spreadPct(rounds.candidate)].filter(
@@ -518,25 +526,25 @@ export async function bench(opts: BenchOptions): Promise<BenchReport> {
     // Spans are selected by their own timestamps, so exporters only need time to deliver.
     await Bun.sleep(opts.settleMs);
 
-    return compareAll(opts, baselinePhase, candidatePhase, saved);
+    return await compareAll(opts, baselinePhase, candidatePhase, saved);
   } finally {
     cleanup?.();
   }
 }
 
-function compareAll(
+async function compareAll(
   opts: BenchOptions,
   baselinePhase: Phase | null,
   candidate: Phase,
   saved: BenchFile | null,
-): BenchReport {
-  const db = getDatabase();
+): Promise<BenchReport> {
+  const store = getStore();
 
   const spanNames = opts.spans ?? [
     ...new Set([
-      ...(baselinePhase ? db.listSpanNames({ windows: baselinePhase.windows }) : []),
+      ...(baselinePhase ? await store.spanNames({ windows: baselinePhase.windows }) : []),
       ...(saved ? Object.keys(saved.spans) : []),
-      ...db.listSpanNames({ windows: candidate.windows }),
+      ...(await store.spanNames({ windows: candidate.windows })),
     ]),
   ];
 
@@ -562,7 +570,7 @@ function compareAll(
     };
 
     for (const t of targets) {
-      const stats = statsFor(t.source, t.name, candidate, []);
+      const stats = await statsFor(t.source, t.name, candidate, []);
 
       if (stats.count > 0) (t.source === 'span' ? file.spans : file.metrics)[t.name] = stats;
     }
@@ -573,18 +581,18 @@ function compareAll(
     );
   }
 
-  const empty = summarizeRun(db, 'span', '\u0000none', { windows: [] }, '');
+  const empty = await summarizeRun(store, 'span', '\u0000none', { windows: [] }, '');
   const baselineLabel = baselinePhase?.label ?? saved?.label ?? null;
   const results: BenchResult[] = [];
 
   for (const t of targets) {
     let stats = empty; // no baseline: the candidate is reported on its own
 
-    if (baselinePhase) stats = statsFor(t.source, t.name, baselinePhase, []);
+    if (baselinePhase) stats = await statsFor(t.source, t.name, baselinePhase, []);
     else if (saved) stats = (t.source === 'span' ? saved.spans : saved.metrics)[t.name] ?? empty;
 
     results.push(
-      compareOne(
+      await compareOne(
         opts,
         t.source,
         t.name,

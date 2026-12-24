@@ -1,0 +1,90 @@
+import { LogDatabase, type DatabaseConfig } from '../lib/database.js';
+import type { LogEntry, MetricDataPoint, TraceSpan } from '../types.js';
+import type { LogFilter, QueryOpts, RunSelector, TelemetryStore } from './store.js';
+
+/**
+ * The SQLite engine. `LogDatabase` is synchronous; its methods run here inside
+ * async ones, so a failure reaches the caller as a rejection.
+ */
+export class SqliteStore implements TelemetryStore {
+  private readonly db: LogDatabase;
+
+  constructor(config: Partial<DatabaseConfig> = {}) {
+    this.db = new LogDatabase(config);
+  }
+
+  /** The database with everything queued already written: reads see it and deletes reach it. */
+  private written(): LogDatabase {
+    this.db.flush();
+
+    return this.db;
+  }
+
+  insertLogs(entries: LogEntry[]): void {
+    this.db.insertBatch(entries);
+  }
+
+  insertMetrics(points: MetricDataPoint[]): void {
+    this.db.queueMetricBatch(points);
+  }
+
+  insertSpans(spans: TraceSpan[]): void {
+    this.db.queueSpanBatch(spans);
+  }
+
+  async queryLogs(opts?: QueryOpts) {
+    return this.written().query(opts);
+  }
+
+  async logsAfter(id: string, { channel, limit, levels, namespaces }: LogFilter = {}) {
+    return this.written().queryAfterId(id, channel, limit, levels, namespaces);
+  }
+
+  async logsBefore(id: string, { channel, limit, levels, namespaces }: LogFilter = {}) {
+    return this.written().queryBeforeId(id, channel, limit, levels, namespaces);
+  }
+
+  async logCounts(channel?: string) {
+    return this.written().getCounts(channel);
+  }
+
+  async channels() {
+    return this.written().getChannels();
+  }
+
+  async spanSamples(name: string, run: RunSelector) {
+    return this.written().selectSpanSamples(name, run);
+  }
+
+  async metricSamples(name: string, run: RunSelector) {
+    return this.written().selectMetricSamples(name, run);
+  }
+
+  async metricPointsSince(channel: string, prefix: string, sinceMs: number) {
+    return this.written().selectMetricPointsSince(channel, prefix, sinceMs);
+  }
+
+  async spanNames(run: RunSelector) {
+    return this.written().listSpanNames(run);
+  }
+
+  async versions(channel?: string) {
+    return this.written().listVersions(channel);
+  }
+
+  async executeSql(sql: string) {
+    return this.written().executeSql(sql);
+  }
+
+  async clear(channel?: string) {
+    this.written().clear(channel);
+  }
+
+  async deleteChannel(channel: string) {
+    this.written().deleteChannel(channel);
+  }
+
+  async close() {
+    this.db.close();
+  }
+}

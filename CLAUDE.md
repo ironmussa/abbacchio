@@ -73,6 +73,7 @@ bun run test             # Run all tests
 - `packages/api/src/monitor/` - `abbacchio monitor chrome` (samples a browser's processes and tabs into the `chrome-monitor` channel; a development server runs it itself, `with-server.ts`, `MONITOR_CHROME=false` to turn off) the rules behind `abbacchio monitor check` / `GET /api/monitor/findings`, and `abbacchio monitor heap` (takes a tab's heap snapshot, or reads a saved one, and stores its summary as `chrome.heap.*`; `heap-capture.ts`, `heap-summary.ts`); see `docs/chrome-monitor.md`
 - `packages/api/src/lib/compare.ts` - Run statistics and regression verdicts (`/api/compare`, `bench`)
 - `packages/api/src/routes/logs.handlers.ts` - Log ingestion and retrieval handlers
+- `packages/api/src/storage/store.ts` - `TelemetryStore`, the interface every storage engine implements (`getStore()` in `index.ts` opens it)
 - `packages/api/src/lib/database.ts` - SQLite persistence layer
 - `packages/dashboard/src/App.tsx` - Dashboard main component
 - `packages/dashboard/src/hooks/usePolling.ts` - Initial load, SSE stream, pagination, and channel management

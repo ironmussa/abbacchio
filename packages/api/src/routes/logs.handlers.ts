@@ -1,12 +1,12 @@
 import type { Context } from 'hono';
 import { streamSSE } from 'hono/streaming';
 
-import { getDatabase } from '../lib/database.js';
 import { isJsonObject, isString } from '../lib/guards.js';
 import { getLogBuffer, DEFAULT_CHANNEL } from '../lib/log-buffer.js';
 import { getMetricBuffer } from '../lib/metric-buffer.js';
 import { getTraceBuffer } from '../lib/trace-buffer.js';
 import { getValidatedBody } from '../middleware/validator.js';
+import { getStore } from '../storage/index.js';
 import type { IncomingLog, JsonValue, LogEntry } from '../types.js';
 
 /**
@@ -67,7 +67,7 @@ export async function ingestLogs(c: Context) {
     return c.json({ error: 'Bad Request', message: 'Request body must be a JSON object' }, 400);
   }
 
-  const db = getDatabase();
+  const store = getStore();
   const identity = getSourceIdentity(c);
 
   // Check if it's a batch request
@@ -79,7 +79,7 @@ export async function ingestLogs(c: Context) {
     const logs = raw.logs as IncomingLog[];
     stampIdentity(logs, identity);
     const entries = buffer.addBatch(logs, channel);
-    db.insertBatch(entries);
+    store.insertLogs(entries);
 
     return c.json({ received: entries.length, channel }, 201);
   }
@@ -91,7 +91,7 @@ export async function ingestLogs(c: Context) {
   const log = raw as IncomingLog;
   stampIdentity([log], identity);
   const entry = buffer.add(log, channel);
-  db.insert(entry);
+  store.insertLogs([entry]);
 
   return c.json({ received: 1, channel }, 201);
 }
@@ -101,12 +101,12 @@ export async function ingestLogs(c: Context) {
  * Query params:
  *   - channel: clear only specific channel (optional, default: clear all)
  */
-export function clearLogs(c: Context) {
+export async function clearLogs(c: Context) {
   const buffer = getLogBuffer();
-  const db = getDatabase();
+  const store = getStore();
   const channel = c.req.query('channel');
   buffer.clear(channel);
-  db.clear(channel || undefined);
+  await store.clear(channel || undefined);
 
   return c.json({ success: true, channel: channel || 'all' });
 }
@@ -119,14 +119,14 @@ export function clearLogs(c: Context) {
  *   - beforeId: return only logs before this ID (for backward/older pagination)
  *   - limit: max number of logs to return (default: 1000 for initial, 500 for cursors)
  */
-export function getLogs(c: Context) {
+export async function getLogs(c: Context) {
   const query = parseLogQuery(c);
 
-  if (query.afterId) return c.json(logsAfter(query.afterId, query));
+  if (query.afterId) return c.json(await logsAfter(query.afterId, query));
 
-  if (query.beforeId) return c.json(logsBefore(query.beforeId, query));
+  if (query.beforeId) return c.json(await logsBefore(query.beforeId, query));
 
-  return c.json(initialLogs(query, c.req.query('search') || undefined));
+  return c.json(await initialLogs(query, c.req.query('search') || undefined));
 }
 
 interface LogQuery {
@@ -154,7 +154,7 @@ function parseLogQuery(c: Context): LogQuery {
 }
 
 /** Forward pagination (polling for newer logs). */
-function logsAfter(afterId: string, { channel, limit, levels, namespaces }: LogQuery) {
+async function logsAfter(afterId: string, { channel, limit, levels, namespaces }: LogQuery) {
   // Skip in-memory buffer when server-side filters are active (buffer can't filter)
   if (!levels && !namespaces) {
     const logs = getLogBuffer().getSince(afterId, channel);
@@ -164,28 +164,34 @@ function logsAfter(afterId: string, { channel, limit, levels, namespaces }: LogQ
     }
   }
 
-  const db = getDatabase();
-  db.flush();
-  const dbLogs = db.queryAfterId(afterId, channel, limit, levels, namespaces);
+  const store = getStore();
+  const dbLogs = await store.logsAfter(afterId, { channel, limit, levels, namespaces });
 
   return { logs: dbLogs, count: dbLogs.length, channel: channel || 'all' };
 }
 
 /** Backward pagination (loading older logs on scroll-up). */
-function logsBefore(beforeId: string, { channel, limit, levels, namespaces }: LogQuery) {
-  const db = getDatabase();
-  db.flush();
-  const { logs, hasMore } = db.queryBeforeId(beforeId, channel, limit || 500, levels, namespaces);
+async function logsBefore(beforeId: string, { channel, limit, levels, namespaces }: LogQuery) {
+  const store = getStore();
+
+  const { logs, hasMore } = await store.logsBefore(beforeId, {
+    channel,
+    limit,
+    levels,
+    namespaces,
+  });
 
   return { logs, count: logs.length, hasMore, channel: channel || 'all' };
 }
 
 /** Initial load: fetch the NEWEST logs, returned in chronological order. */
-function initialLogs({ channel, limit, levels, namespaces }: LogQuery, search: string | undefined) {
-  const db = getDatabase();
-  db.flush();
+async function initialLogs(
+  { channel, limit, levels, namespaces }: LogQuery,
+  search: string | undefined,
+) {
+  const store = getStore();
 
-  const result = db.query({
+  const result = await store.queryLogs({
     channel,
     order: 'desc',
     limit: limit || 1000,
@@ -205,11 +211,10 @@ function initialLogs({ channel, limit, levels, namespaces }: LogQuery, search: s
  * Query params:
  *   - channel: filter by channel (optional)
  */
-export function getLogCounts(c: Context) {
-  const db = getDatabase();
+export async function getLogCounts(c: Context) {
+  const store = getStore();
   const channel = c.req.query('channel');
-  db.flush();
-  const counts = db.getCounts(channel || undefined);
+  const counts = await store.logCounts(channel || undefined);
 
   return c.json(counts);
 }
@@ -219,7 +224,7 @@ export function getLogCounts(c: Context) {
  * Query params:
  *   - name: channel name to delete (required)
  */
-export function deleteChannel(c: Context) {
+export async function deleteChannel(c: Context) {
   const name = c.req.query('name');
 
   if (!name) {
@@ -231,10 +236,10 @@ export function deleteChannel(c: Context) {
   }
 
   const buffer = getLogBuffer();
-  const db = getDatabase();
+  const store = getStore();
 
   buffer.deleteChannel(name);
-  db.deleteChannel(name);
+  await store.deleteChannel(name);
 
   return c.json({ success: true, channel: name });
 }
@@ -242,13 +247,13 @@ export function deleteChannel(c: Context) {
 /**
  * GET /api/channels - Get list of available channels
  */
-export function getChannels(c: Context) {
+export async function getChannels(c: Context) {
   const buffer = getLogBuffer();
-  const db = getDatabase();
+  const store = getStore();
 
   // Merge channels from in-memory buffer and SQLite
   const bufferChannels = buffer.getChannels();
-  const dbChannels = db.getChannels();
+  const dbChannels = await store.channels();
   const merged = [...new Set([...bufferChannels, ...dbChannels])].sort();
 
   return c.json({
@@ -316,7 +321,7 @@ export async function executeSql(c: Context) {
     );
   }
 
-  const db = getDatabase();
+  const store = getStore();
 
   try {
     const body = await c.req.json();
@@ -326,7 +331,7 @@ export async function executeSql(c: Context) {
       return c.json({ error: 'Missing "sql" field in request body' }, 400);
     }
 
-    const result = db.executeSql(sql);
+    const result = await store.executeSql(sql);
 
     return c.json(result);
   } catch (err) {

@@ -7,6 +7,20 @@ import { mkdirSync, existsSync, unlinkSync } from 'fs';
 import { homedir } from 'os';
 import { dirname, join } from 'path';
 
+import type {
+  LogCounts,
+  LogPage,
+  MetricPoint,
+  MetricSample,
+  QueryOpts,
+  QueryResult,
+  RunSelector,
+  SampleSet,
+  SpanSample,
+  SqlResult,
+  SqlRow,
+  VersionInfo,
+} from '../storage/store.js';
 import type { LogEntry, LogLevelLabel, MetricDataPoint, TraceSpan } from '../types.js';
 
 export interface DatabaseConfig {
@@ -24,27 +38,6 @@ export interface DatabaseConfig {
 
 /** The tables retention prunes. */
 type RetainedTable = 'logs' | 'metrics' | 'traces';
-
-export interface QueryOpts {
-  limit?: number;
-  offset?: number;
-  channel?: string;
-  level?: number;
-  levels?: string[];
-  namespaces?: string[];
-  search?: string;
-  since?: number;
-  until?: number;
-  order?: 'asc' | 'desc';
-}
-
-export interface QueryResult {
-  logs: LogEntry[];
-  count: number;
-  total: number;
-  limit: number;
-  offset: number;
-}
 
 export interface TraceQueryOpts {
   limit?: number;
@@ -65,68 +58,11 @@ export interface TraceQueryResult {
   offset: number;
 }
 
-/** Identifies one "run" of telemetry to compare: a channel, a version, or both, optionally bounded in time. */
-export interface RunSelector {
-  channel?: string;
-  /** Matches the `service.version` resource attribute. */
-  version?: string;
-  /** Inclusive lower bound, Unix epoch milliseconds. */
-  since?: number;
-  /** Inclusive upper bound, Unix epoch milliseconds. */
-  until?: number;
-  /** Several inclusive [since, until] epoch-ms windows, OR-ed together (used by `abbacchio bench` rounds). */
-  windows?: TimeWindow[];
-}
-
-export interface TimeWindow {
-  since: number;
-  until: number;
-}
-
-export interface SpanSample {
-  durationMs: number;
-  error: boolean;
-}
-
-export interface MetricSample {
-  type: string;
-  unit: string | null;
-  value: number;
-  count: number | null;
-  bucketCounts: number[] | null;
-  explicitBounds: number[] | null;
-}
-
-/** One stored data point of a metric, with the attributes it was recorded with. */
-export interface MetricPoint {
-  name: string;
-  timeMs: number;
-  value: number;
-  attributes: Record<string, string | number | boolean>;
-}
-
 interface MetricPointRow {
   name: string;
   time_unix_nano: number;
   value: number;
   attributes: string | null;
-}
-
-export interface VersionInfo {
-  channel: string;
-  version: string;
-  spans: number;
-  metricPoints: number;
-  logs: number;
-  firstSeen: number | null;
-  lastSeen: number | null;
-}
-
-/** Observations selected for one side of a comparison. */
-export interface SampleSet<T> {
-  samples: T[];
-  /** True when more rows matched than were returned. */
-  truncated: boolean;
 }
 
 interface RunFilter {
@@ -163,39 +99,12 @@ const MAX_COMPARE_SAMPLES = 200_000;
 
 const VERSION_EXPR = `json_extract(attributes, '$."service.version"')`;
 
-export interface SqlResult {
-  columns: string[];
-  rows: SqlRow[];
-  rowCount: number;
-  executionTimeMs: number;
-  truncated: boolean;
-}
-
-export interface LogCounts {
-  levels: Record<string, number>;
-  namespaces: Record<string, number>;
-  total: number;
-}
-
-export interface LogPage {
-  logs: LogEntry[];
-  hasMore: boolean;
-}
-
 /** A value SQLite can bind to a named parameter. */
 type SqlBinding = string | number | null;
 
 /** Named parameters of a statement, keyed with their `$` prefix. */
 interface SqlParams {
   [name: string]: SqlBinding;
-}
-
-/** A value SQLite can return in a result column. */
-type SqlCell = string | number | bigint | Uint8Array | null;
-
-/** A result row of an arbitrary SELECT, keyed by column name. */
-export interface SqlRow {
-  [column: string]: SqlCell;
 }
 
 /** A row of the `logs` table. */
@@ -1476,23 +1385,4 @@ export class LogDatabase {
     this.db.close(true);
     console.log('[Database] Connection closed successfully');
   }
-}
-
-// Singleton
-let instance: LogDatabase | null = null;
-
-export function getDatabase(): LogDatabase {
-  if (!instance) {
-    instance = new LogDatabase();
-  }
-
-  return instance;
-}
-
-export function resetDatabase(): void {
-  if (instance) {
-    instance.close();
-  }
-
-  instance = null;
 }

@@ -1,10 +1,10 @@
 import type { Context } from 'hono';
 
-import { getDatabase } from '../lib/database.js';
 import { getLogBuffer, DEFAULT_CHANNEL } from '../lib/log-buffer.js';
 import { getMetricBuffer } from '../lib/metric-buffer.js';
 import { parseOtlpLogs, parseOtlpMetrics, parseOtlpTraces } from '../lib/otlp-parser.js';
 import { getTraceBuffer } from '../lib/trace-buffer.js';
+import { getStore } from '../storage/index.js';
 import { getSourceIdentity, stampIdentity } from './logs.handlers.js';
 
 /**
@@ -31,7 +31,7 @@ export async function ingestOtlpLogs(c: Context) {
       // service.instance.id resource attribute already set by the parser.
       stampIdentity(incomingLogs, getSourceIdentity(c));
       const entries = buffer.addBatch(incomingLogs, defaultChannel);
-      getDatabase().insertBatch(entries);
+      getStore().insertLogs(entries);
     }
 
     // OTLP expects an empty JSON response on success
@@ -59,7 +59,7 @@ export async function ingestOtlpMetrics(c: Context) {
 
     if (dataPoints.length > 0) {
       metricBuffer.addBatch(dataPoints);
-      getDatabase().queueMetricBatch(dataPoints);
+      getStore().insertMetrics(dataPoints);
     }
 
     return c.json({}, 200);
@@ -86,7 +86,7 @@ export async function ingestOtlpTraces(c: Context) {
 
     if (spans.length > 0) {
       traceBuffer.addBatch(spans);
-      getDatabase().queueSpanBatch(spans);
+      getStore().insertSpans(spans);
     }
 
     return c.json({}, 200);

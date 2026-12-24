@@ -1,0 +1,369 @@
+import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { mkdtempSync, rmSync } from 'fs';
+import { tmpdir } from 'os';
+import { join } from 'path';
+
+import type { TelemetryStore } from '../../src/storage/store.js';
+import type { LogEntry, MetricDataPoint, TraceSpan } from '../../src/types.js';
+
+const T0 = 1_700_000_000_000;
+
+function log(n: number, over: Partial<LogEntry> = {}): LogEntry {
+  return {
+    id: `log-${n}`,
+    level: 30,
+    levelLabel: 'info',
+    time: T0 + n,
+    msg: `message ${n}`,
+    channel: 'app',
+    data: { n },
+    ...over,
+  };
+}
+
+function point(n: number, over: Partial<MetricDataPoint> = {}): MetricDataPoint {
+  return {
+    name: 'http.duration',
+    type: 'Gauge',
+    channel: 'app',
+    timeUnixNano: (T0 + n) * 1_000_000,
+    value: n,
+    attributes: {},
+    ...over,
+  };
+}
+
+function span(n: number, over: Partial<TraceSpan> = {}): TraceSpan {
+  return {
+    traceId: `trace-${n}`,
+    spanId: `span-${n}`,
+    name: 'GET /users',
+    startTimeMs: T0 + n,
+    endTimeMs: T0 + n + 10,
+    durationMs: 10.25,
+    channel: 'app',
+    attributes: {},
+    ...over,
+  };
+}
+
+const ids = (logs: LogEntry[]) => logs.map((l) => l.id);
+
+/**
+ * What every storage engine must do. Run it from the engine's own test file;
+ * `open` is called again on the same directory to check what survives a restart.
+ */
+export function describeStoreContract(
+  engine: string,
+  open: (directory: string) => TelemetryStore,
+): void {
+  describe(`${engine}: store contract`, () => {
+    let directory: string;
+    let store: TelemetryStore;
+
+    beforeEach(() => {
+      directory = mkdtempSync(join(tmpdir(), 'abbacchio-store-'));
+      store = open(directory);
+    });
+
+    afterEach(async () => {
+      await store.close();
+      rmSync(directory, { recursive: true, force: true });
+    });
+
+    describe('logs', () => {
+      it('returns every field of a log it was just given', async () => {
+        const full = log(1, {
+          namespace: 'db',
+          data: { nested: { ok: true }, list: [1, 'two', null], text: 'ñandú 🚀' },
+          traceId: 'abc',
+          spanId: 'def',
+          source: 'host',
+          instanceId: 'one',
+          sourceVerified: true,
+        });
+
+        store.insertLogs([full]);
+
+        expect((await store.queryLogs()).logs).toEqual([full]);
+      });
+
+      it('returns the newest first, with the total of the filter', async () => {
+        store.insertLogs([log(1), log(2), log(3), log(4, { channel: 'other' })]);
+
+        const page = await store.queryLogs({ channel: 'app', limit: 2 });
+
+        expect(ids(page.logs)).toEqual(['log-3', 'log-2']);
+        expect(page.count).toBe(2);
+        expect(page.total).toBe(3);
+        expect(ids((await store.queryLogs({ order: 'asc', offset: 1, limit: 2 })).logs)).toEqual([
+          'log-2',
+          'log-3',
+        ]);
+      });
+
+      it('filters by level, namespace and time', async () => {
+        store.insertLogs([
+          log(1, { namespace: 'db' }),
+          log(2, { level: 50, levelLabel: 'error', namespace: 'db' }),
+          log(3, { level: 50, levelLabel: 'error' }),
+        ]);
+
+        expect(ids((await store.queryLogs({ levels: ['error'] })).logs)).toEqual([
+          'log-3',
+          'log-2',
+        ]);
+        expect(ids((await store.queryLogs({ namespaces: ['db'] })).logs)).toEqual([
+          'log-2',
+          'log-1',
+        ]);
+        expect(ids((await store.queryLogs({ namespaces: ['(none)'] })).logs)).toEqual(['log-3']);
+        expect(ids((await store.queryLogs({ since: T0 + 2, until: T0 + 2 })).logs)).toEqual([
+          'log-2',
+        ]);
+      });
+
+      it('searches the message and the data', async () => {
+        store.insertLogs([
+          log(1, { msg: 'connection timeout' }),
+          log(2, { data: { reason: 'timeout' } }),
+          log(3),
+        ]);
+
+        expect(ids((await store.queryLogs({ search: 'timeout' })).logs)).toEqual([
+          'log-2',
+          'log-1',
+        ]);
+      });
+
+      it('ignores a log whose id it already has', async () => {
+        store.insertLogs([log(1)]);
+        await store.queryLogs();
+        store.insertLogs([log(1), log(2)]);
+
+        expect((await store.queryLogs()).total).toBe(2);
+        expect((await store.logCounts()).total).toBe(2);
+      });
+
+      it('pages forward and backward from an id, in the order logs arrived', async () => {
+        // The clocks disagree with the arrival order: pages follow arrival.
+        store.insertLogs([log(1, { time: T0 + 900 }), log(2), log(3), log(4)]);
+
+        expect(ids(await store.logsAfter('log-2'))).toEqual(['log-3', 'log-4']);
+        expect(ids(await store.logsAfter('log-4'))).toEqual([]);
+
+        const page = await store.logsBefore('log-4', { limit: 2 });
+
+        expect(ids(page.logs)).toEqual(['log-2', 'log-3']);
+        expect(page.hasMore).toBe(true);
+        expect(await store.logsBefore('log-2', { limit: 2 })).toMatchObject({ hasMore: false });
+      });
+
+      it('applies the filters while paging', async () => {
+        store.insertLogs([
+          log(1),
+          log(2, { channel: 'other' }),
+          log(3, { level: 50, levelLabel: 'error' }),
+          log(4),
+        ]);
+
+        expect(ids(await store.logsAfter('log-1', { channel: 'app' }))).toEqual(['log-3', 'log-4']);
+        expect(ids((await store.logsBefore('log-4', { levels: ['error'] })).logs)).toEqual([
+          'log-3',
+        ]);
+      });
+
+      it('starts from the oldest log when the id is gone', async () => {
+        store.insertLogs([log(1), log(2)]);
+
+        expect(ids(await store.logsAfter('pruned'))).toEqual(['log-1', 'log-2']);
+      });
+
+      it('counts by level and namespace, and lists the channels', async () => {
+        store.insertLogs([
+          log(1, { namespace: 'db' }),
+          log(2, { level: 50, levelLabel: 'error' }),
+          log(3, { channel: 'other' }),
+        ]);
+
+        expect(await store.logCounts('app')).toEqual({
+          levels: { info: 1, error: 1 },
+          namespaces: { db: 1, '(none)': 1 },
+          total: 2,
+        });
+        expect((await store.logCounts()).total).toBe(3);
+        expect(await store.channels()).toEqual(['app', 'other']);
+      });
+    });
+
+    describe('spans and metrics', () => {
+      it('selects the spans of a run by version, channel and window', async () => {
+        const version = (v: string) => ({ attributes: { 'service.version': v } });
+
+        store.insertSpans([
+          span(1, version('1.0')),
+          span(2, { ...version('2.0'), durationMs: 20.5, status: { code: 2, message: 'boom' } }),
+          span(3, { ...version('2.0'), name: 'POST /users' }),
+        ]);
+
+        expect(await store.spanSamples('GET /users', { version: '2.0' })).toEqual({
+          samples: [{ durationMs: 20.5, error: true }],
+          truncated: false,
+        });
+
+        const window = { since: T0 + 1, until: T0 + 1 };
+
+        expect((await store.spanSamples('GET /users', { windows: [window] })).samples).toHaveLength(
+          1,
+        );
+        expect((await store.spanSamples('GET /users', { windows: [] })).samples).toEqual([]);
+        expect((await store.spanSamples('GET /users', { channel: 'no' })).samples).toEqual([]);
+      });
+
+      it('keeps the last version of a span sent twice', async () => {
+        store.insertSpans([span(1)]);
+        await store.spanNames({});
+        store.insertSpans([span(1, { durationMs: 99 })]);
+
+        expect((await store.spanSamples('GET /users', {})).samples).toEqual([
+          { durationMs: 99, error: false },
+        ]);
+      });
+
+      it('lists span names, most frequent first', async () => {
+        store.insertSpans([span(1, { name: 'rare' }), span(2), span(3)]);
+
+        expect(await store.spanNames({})).toEqual(['GET /users', 'rare']);
+      });
+
+      it('keeps the shape of a histogram', async () => {
+        store.insertMetrics([
+          point(1, {
+            type: 'Histogram',
+            unit: 'ms',
+            count: 3,
+            bucketCounts: [1, 2],
+            explicitBounds: [10],
+          }),
+        ]);
+
+        expect((await store.metricSamples('http.duration', {})).samples).toEqual([
+          {
+            type: 'Histogram',
+            unit: 'ms',
+            value: 1,
+            count: 3,
+            bucketCounts: [1, 2],
+            explicitBounds: [10],
+          },
+        ]);
+      });
+
+      it('reads a window of points by prefix, oldest first, with their attributes', async () => {
+        store.insertMetrics([
+          point(3, { name: 'chrome.b' }),
+          point(2, { name: 'chrome.a', attributes: { pid: 7 } }),
+          point(1, { name: 'chrome.old' }),
+          point(4, { name: 'http.duration' }),
+        ]);
+
+        const { samples } = await store.metricPointsSince('app', 'chrome.', T0 + 2);
+
+        expect(samples.map((s) => s.name)).toEqual(['chrome.a', 'chrome.b']);
+        expect(samples[0]).toMatchObject({ value: 2, attributes: { pid: 7 } });
+      });
+
+      it('lists versions across logs, metrics and spans', async () => {
+        const attributes = { 'service.version': '1.0' };
+
+        store.insertLogs([log(1, { data: attributes })]);
+        store.insertMetrics([point(2, { attributes })]);
+        store.insertSpans([span(3, { attributes })]);
+
+        expect(await store.versions('app')).toEqual([
+          {
+            channel: 'app',
+            version: '1.0',
+            spans: 1,
+            metricPoints: 1,
+            logs: 1,
+            firstSeen: T0 + 1,
+            lastSeen: T0 + 3,
+          },
+        ]);
+        expect(await store.versions('other')).toEqual([]);
+      });
+    });
+
+    describe('SQL', () => {
+      it('sees rows inserted just before', async () => {
+        store.insertLogs([log(1), log(2)]);
+        store.insertMetrics([point(1)]);
+        store.insertSpans([span(1)]);
+
+        const result = await store.executeSql(
+          `SELECT (SELECT COUNT(*) FROM logs) AS logs,
+                  (SELECT COUNT(*) FROM metrics) AS metrics,
+                  (SELECT COUNT(*) FROM traces) AS traces`,
+        );
+
+        expect(result.rows).toEqual([{ logs: 2, metrics: 1, traces: 1 }]);
+      });
+
+      it.each(['DELETE FROM logs', 'SELECT 1; SELECT 2', "ATTACH 'x.db' AS x", ''])(
+        'rejects %p',
+        async (sql) => {
+          await expect(store.executeSql(sql)).rejects.toThrow();
+        },
+      );
+    });
+
+    describe('deleting', () => {
+      const fill = () => {
+        for (const channel of ['app', 'other']) {
+          store.insertLogs([log(1, { id: `${channel}-1`, channel })]);
+          store.insertMetrics([point(1, { channel })]);
+          store.insertSpans([span(1, { traceId: channel, channel })]);
+        }
+      };
+
+      it.each(['clear', 'deleteChannel'] as const)(
+        '%s removes one channel, including rows still queued',
+        async (method) => {
+          fill();
+          await store[method]('app');
+
+          expect(await store.channels()).toEqual(['other']);
+          expect((await store.logCounts()).total).toBe(1);
+          expect((await store.spanSamples('GET /users', {})).samples).toHaveLength(1);
+          expect((await store.metricSamples('http.duration', {})).samples).toHaveLength(1);
+        },
+      );
+
+      it('clear without a channel removes everything, and the store still works', async () => {
+        fill();
+        await store.clear();
+
+        expect((await store.queryLogs()).total).toBe(0);
+        expect(await store.spanNames({})).toEqual([]);
+
+        store.insertLogs([log(5)]);
+
+        expect(ids((await store.queryLogs()).logs)).toEqual(['log-5']);
+      });
+    });
+
+    it('keeps everything across a restart, including rows still queued', async () => {
+      store.insertLogs([log(1), log(2)]);
+      store.insertMetrics([point(1)]);
+      store.insertSpans([span(1)]);
+      await store.close();
+      store = open(directory);
+
+      expect(ids(await store.logsAfter('log-1'))).toEqual(['log-2']);
+      expect((await store.logCounts()).total).toBe(2);
+      expect((await store.metricSamples('http.duration', {})).samples).toHaveLength(1);
+      expect(await store.spanNames({})).toEqual(['GET /users']);
+    });
+  });
+}
