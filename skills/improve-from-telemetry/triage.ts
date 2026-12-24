@@ -194,7 +194,7 @@ async function collect(minutes: number, channel: string | undefined) {
   const noisy = await sql(
     `SELECT ${NAMESPACE} AS namespace, msg, level_label, COUNT(*) AS n FROM logs
      WHERE time >= ${sinceMs} ${logChannel}
-     GROUP BY namespace, msg ORDER BY n DESC LIMIT ${TOP}`,
+     GROUP BY 1, 2, 3 ORDER BY n DESC LIMIT ${TOP}`,
   );
 
   return {

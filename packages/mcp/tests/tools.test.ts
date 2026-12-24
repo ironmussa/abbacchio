@@ -4,7 +4,8 @@ import { mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 
-import { callTool, MAX_SQL_ROWS, runTool } from '../src/tools.js';
+import { MAX_SQL_ROWS, SqliteSource } from '../src/source.js';
+import { callTool, runTool } from '../src/tools.js';
 
 const READ_ONLY_ONLY = 'Only read-only SELECT queries are allowed.';
 
@@ -200,8 +201,12 @@ function logCount(): number {
   }
 }
 
-function textOf(path: string, name: string, args: Parameters<typeof callTool>[2]): string {
-  const result = callTool(path, name, args);
+async function textOf(
+  path: string,
+  name: string,
+  args: Parameters<typeof callTool>[2],
+): Promise<string> {
+  const result = await callTool(new SqliteSource(path), name, args);
 
   return result.content.map((part) => (part.type === 'text' ? part.text : '')).join('');
 }
@@ -215,8 +220,8 @@ afterAll(() => {
 });
 
 describe('search_logs', () => {
-  it('returns every log newest first and decodes rows', () => {
-    const result = runTool(dbPath, 'search_logs', {});
+  it('returns every log newest first and decodes rows', async () => {
+    const result = await runTool(new SqliteSource(dbPath), 'search_logs', {});
 
     expect(result).toMatchObject([
       { id: 'l4' },
@@ -244,52 +249,53 @@ describe('search_logs', () => {
     );
   });
 
-  it('filters by channel', () => {
-    expect(runTool(dbPath, 'search_logs', { channel: 'worker' })).toMatchObject([
-      { id: 'l4' },
-      { id: 'l3' },
-    ]);
-  });
-
-  it('treats level as a minimum and falls back to info for an unknown level', () => {
-    expect(runTool(dbPath, 'search_logs', { level: 'warn' })).toMatchObject([
-      { id: 'l4' },
-      { id: 'l3' },
-      { id: 'l2' },
-    ]);
-    expect(runTool(dbPath, 'search_logs', { level: 'bogus' })).toMatchObject([
-      { id: 'l4' },
-      { id: 'l3' },
-      { id: 'l2' },
-      { id: 'l1' },
-    ]);
-  });
-
-  it('matches query text against msg and data', () => {
-    expect(runTool(dbPath, 'search_logs', { query: 'memory' })).toMatchObject([{ id: 'l4' }]);
-    expect(runTool(dbPath, 'search_logs', { query: 'users' })).toMatchObject([{ id: 'l3' }]);
-  });
-
-  it('treats a long hex query as a traceId', () => {
-    expect(runTool(dbPath, 'search_logs', { query: TRACE_1 })).toMatchObject([
-      { id: 'l2' },
-      { id: 'l5' },
-    ]);
-  });
-
-  it('searches short hex queries as plain text', () => {
-    // "dead" is hex but too short to be a traceId
-    expect(runTool(dbPath, 'search_logs', { query: 'dead' })).toEqual([]);
-  });
-
-  it('filters by traceId and channel together', () => {
+  it('filters by channel', async () => {
     expect(
-      runTool(dbPath, 'search_logs', { traceId: TRACE_1, channel: 'api', level: 'error' }),
+      await runTool(new SqliteSource(dbPath), 'search_logs', { channel: 'worker' }),
+    ).toMatchObject([{ id: 'l4' }, { id: 'l3' }]);
+  });
+
+  it('treats level as a minimum and falls back to info for an unknown level', async () => {
+    expect(await runTool(new SqliteSource(dbPath), 'search_logs', { level: 'warn' })).toMatchObject(
+      [{ id: 'l4' }, { id: 'l3' }, { id: 'l2' }],
+    );
+    expect(
+      await runTool(new SqliteSource(dbPath), 'search_logs', { level: 'bogus' }),
+    ).toMatchObject([{ id: 'l4' }, { id: 'l3' }, { id: 'l2' }, { id: 'l1' }]);
+  });
+
+  it('matches query text against msg and data', async () => {
+    expect(
+      await runTool(new SqliteSource(dbPath), 'search_logs', { query: 'memory' }),
+    ).toMatchObject([{ id: 'l4' }]);
+    expect(
+      await runTool(new SqliteSource(dbPath), 'search_logs', { query: 'users' }),
+    ).toMatchObject([{ id: 'l3' }]);
+  });
+
+  it('treats a long hex query as a traceId', async () => {
+    expect(
+      await runTool(new SqliteSource(dbPath), 'search_logs', { query: TRACE_1 }),
+    ).toMatchObject([{ id: 'l2' }, { id: 'l5' }]);
+  });
+
+  it('searches short hex queries as plain text', async () => {
+    // "dead" is hex but too short to be a traceId
+    expect(await runTool(new SqliteSource(dbPath), 'search_logs', { query: 'dead' })).toEqual([]);
+  });
+
+  it('filters by traceId and channel together', async () => {
+    expect(
+      await runTool(new SqliteSource(dbPath), 'search_logs', {
+        traceId: TRACE_1,
+        channel: 'api',
+        level: 'error',
+      }),
     ).toMatchObject([{ id: 'l2' }]);
   });
 
-  it('honours limit', () => {
-    expect(runTool(dbPath, 'search_logs', { limit: 2 })).toMatchObject([
+  it('honours limit', async () => {
+    expect(await runTool(new SqliteSource(dbPath), 'search_logs', { limit: 2 })).toMatchObject([
       { id: 'l4' },
       { id: 'l3' },
     ]);
@@ -297,8 +303,8 @@ describe('search_logs', () => {
 });
 
 describe('get_trace', () => {
-  it('returns spans by start time and logs by time', () => {
-    expect(runTool(dbPath, 'get_trace', { traceId: TRACE_1 })).toEqual({
+  it('returns spans by start time and logs by time', async () => {
+    expect(await runTool(new SqliteSource(dbPath), 'get_trace', { traceId: TRACE_1 })).toEqual({
       spans: [
         {
           traceId: TRACE_1,
@@ -329,41 +335,45 @@ describe('get_trace', () => {
     });
   });
 
-  it('returns nothing for an unknown traceId', () => {
-    expect(runTool(dbPath, 'get_trace', { traceId: 'ffff' })).toEqual({ spans: [], logs: [] });
+  it('returns nothing for an unknown traceId', async () => {
+    expect(await runTool(new SqliteSource(dbPath), 'get_trace', { traceId: 'ffff' })).toEqual({
+      spans: [],
+      logs: [],
+    });
   });
 });
 
 describe('search_spans', () => {
-  it('returns spans newest first', () => {
-    expect(runTool(dbPath, 'search_spans', {})).toMatchObject([
+  it('returns spans newest first', async () => {
+    expect(await runTool(new SqliteSource(dbPath), 'search_spans', {})).toMatchObject([
       { spanId: 'checkout' },
       { spanId: 'db' },
       { spanId: 'root' },
     ]);
   });
 
-  it('matches part of the span name', () => {
-    expect(runTool(dbPath, 'search_spans', { name: 'HTTP' })).toMatchObject([
-      { spanId: 'checkout' },
-      { spanId: 'root' },
-    ]);
+  it('matches part of the span name', async () => {
+    expect(await runTool(new SqliteSource(dbPath), 'search_spans', { name: 'HTTP' })).toMatchObject(
+      [{ spanId: 'checkout' }, { spanId: 'root' }],
+    );
   });
 
-  it('filters by channel and limit', () => {
-    expect(runTool(dbPath, 'search_spans', { channel: 'api', limit: 1 })).toMatchObject([
-      { spanId: 'db' },
-    ]);
+  it('filters by channel and limit', async () => {
+    expect(
+      await runTool(new SqliteSource(dbPath), 'search_spans', { channel: 'api', limit: 1 }),
+    ).toMatchObject([{ spanId: 'db' }]);
   });
 
-  it('returns only error spans with errorOnly', () => {
-    expect(runTool(dbPath, 'search_spans', { errorOnly: true })).toMatchObject([
-      { spanId: 'db', statusCode: 2 },
-    ]);
+  it('returns only error spans with errorOnly', async () => {
+    expect(
+      await runTool(new SqliteSource(dbPath), 'search_spans', { errorOnly: true }),
+    ).toMatchObject([{ spanId: 'db', statusCode: 2 }]);
   });
 
-  it('decodes a span without attributes or status', () => {
-    expect(runTool(dbPath, 'search_spans', { channel: 'checkout' })).toEqual([
+  it('decodes a span without attributes or status', async () => {
+    expect(
+      await runTool(new SqliteSource(dbPath), 'search_spans', { channel: 'checkout' }),
+    ).toEqual([
       {
         traceId: TRACE_2,
         spanId: 'checkout',
@@ -381,8 +391,8 @@ describe('search_spans', () => {
 });
 
 describe('list_metrics', () => {
-  it('lists each distinct metric once', () => {
-    const result = runTool(dbPath, 'list_metrics', {});
+  it('lists each distinct metric once', async () => {
+    const result = await runTool(new SqliteSource(dbPath), 'list_metrics', {});
 
     expect(result).toHaveLength(2);
     expect(result).toContainEqual({
@@ -399,16 +409,21 @@ describe('list_metrics', () => {
     });
   });
 
-  it('filters by channel', () => {
-    expect(runTool(dbPath, 'list_metrics', { channel: 'billing' })).toEqual([
-      { name: 'queue.depth', type: 'gauge', unit: null, channel: 'billing' },
-    ]);
+  it('filters by channel', async () => {
+    expect(await runTool(new SqliteSource(dbPath), 'list_metrics', { channel: 'billing' })).toEqual(
+      [{ name: 'queue.depth', type: 'gauge', unit: null, channel: 'billing' }],
+    );
   });
 });
 
 describe('get_metric_data', () => {
-  it('returns points newest first with limit', () => {
-    expect(runTool(dbPath, 'get_metric_data', { name: 'http.requests', limit: 2 })).toEqual([
+  it('returns points newest first with limit', async () => {
+    expect(
+      await runTool(new SqliteSource(dbPath), 'get_metric_data', {
+        name: 'http.requests',
+        limit: 2,
+      }),
+    ).toEqual([
       {
         name: 'http.requests',
         description: 'Requests served',
@@ -432,30 +447,36 @@ describe('get_metric_data', () => {
     ]);
   });
 
-  it('filters by channel and decodes empty columns', () => {
+  it('filters by channel and decodes empty columns', async () => {
     expect(
-      runTool(dbPath, 'get_metric_data', { name: 'http.requests', channel: 'billing' }),
+      await runTool(new SqliteSource(dbPath), 'get_metric_data', {
+        name: 'http.requests',
+        channel: 'billing',
+      }),
     ).toEqual([]);
-    expect(runTool(dbPath, 'get_metric_data', { name: 'queue.depth', channel: 'billing' })).toEqual(
-      [
-        {
-          name: 'queue.depth',
-          description: undefined,
-          unit: undefined,
-          type: 'gauge',
-          channel: 'billing',
-          timeUnixNano: 1500,
-          value: 7,
-          attributes: {},
-        },
-      ],
-    );
+    expect(
+      await runTool(new SqliteSource(dbPath), 'get_metric_data', {
+        name: 'queue.depth',
+        channel: 'billing',
+      }),
+    ).toEqual([
+      {
+        name: 'queue.depth',
+        description: undefined,
+        unit: undefined,
+        type: 'gauge',
+        channel: 'billing',
+        timeUnixNano: 1500,
+        value: 7,
+        attributes: {},
+      },
+    ]);
   });
 });
 
 describe('get_channels', () => {
-  it('unions channels across logs, traces and metrics', () => {
-    const result = runTool(dbPath, 'get_channels', {});
+  it('unions channels across logs, traces and metrics', async () => {
+    const result = await runTool(new SqliteSource(dbPath), 'get_channels', {});
 
     expect(result).toHaveLength(4);
     expect(result).toEqual(
@@ -470,9 +491,9 @@ describe('get_channels', () => {
 });
 
 describe('analyze_error', () => {
-  it('collects and dedupes logs matching the error keywords', () => {
+  it('collects and dedupes logs matching the error keywords', async () => {
     expect(
-      runTool(dbPath, 'analyze_error', {
+      await runTool(new SqliteSource(dbPath), 'analyze_error', {
         error: 'Error: Database connection refused (ECONNREFUSED)',
       }),
     ).toEqual({
@@ -481,9 +502,12 @@ describe('analyze_error', () => {
     });
   });
 
-  it('restricts the search to a channel', () => {
+  it('restricts the search to a channel', async () => {
     expect(
-      runTool(dbPath, 'analyze_error', { error: 'connection refused', channel: 'worker' }),
+      await runTool(new SqliteSource(dbPath), 'analyze_error', {
+        error: 'connection refused',
+        channel: 'worker',
+      }),
     ).toEqual({
       relatedLogs: [],
       summary: 'Found 0 logs for keywords connection, refused',
@@ -492,9 +516,9 @@ describe('analyze_error', () => {
 });
 
 describe('query_sql', () => {
-  it('runs a SELECT', () => {
+  it('runs a SELECT', async () => {
     expect(
-      runTool(dbPath, 'query_sql', {
+      await runTool(new SqliteSource(dbPath), 'query_sql', {
         sql: "SELECT id, level FROM logs WHERE channel = 'worker' ORDER BY id",
       }),
     ).toEqual({
@@ -506,20 +530,23 @@ describe('query_sql', () => {
     });
   });
 
-  it(`stops at ${MAX_SQL_ROWS} rows`, () => {
+  it(`stops at ${MAX_SQL_ROWS} rows`, async () => {
     const series = (count: number) =>
       `WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM n LIMIT ${count}) SELECT x FROM n`;
 
-    expect(runTool(dbPath, 'query_sql', { sql: series(MAX_SQL_ROWS) })).toMatchObject({
+    expect(
+      await runTool(new SqliteSource(dbPath), 'query_sql', { sql: series(MAX_SQL_ROWS) }),
+    ).toMatchObject({
       truncated: false,
     });
-    expect(runTool(dbPath, 'query_sql', { sql: series(MAX_SQL_ROWS + 100) })).toMatchObject({
+    expect(
+      await runTool(new SqliteSource(dbPath), 'query_sql', { sql: series(MAX_SQL_ROWS + 100) }),
+    ).toMatchObject({
       truncated: true,
     });
-    expect(runTool(dbPath, 'query_sql', { sql: series(MAX_SQL_ROWS + 100) })).toHaveProperty(
-      'rows.length',
-      MAX_SQL_ROWS,
-    );
+    expect(
+      await runTool(new SqliteSource(dbPath), 'query_sql', { sql: series(MAX_SQL_ROWS + 100) }),
+    ).toHaveProperty('rows.length', MAX_SQL_ROWS);
   });
 
   it.each([
@@ -540,83 +567,108 @@ describe('query_sql', () => {
       'INSERT ... RETURNING',
       "INSERT INTO logs (id, level, level_label, time) VALUES ('x', 30, 'info', 1) RETURNING id",
     ],
-  ])('refuses %s', (_label, sql) => {
-    expect(() => runTool(dbPath, 'query_sql', { sql })).toThrow(READ_ONLY_ONLY);
-    expect(callTool(dbPath, 'query_sql', { sql })).toEqual({
+  ])('refuses %s', async (_label, sql) => {
+    await expect(runTool(new SqliteSource(dbPath), 'query_sql', { sql })).rejects.toThrow(
+      READ_ONLY_ONLY,
+    );
+    expect(await callTool(new SqliteSource(dbPath), 'query_sql', { sql })).toEqual({
       content: [{ type: 'text', text: `Error executing query_sql: ${READ_ONLY_ONLY}` }],
       isError: true,
     });
   });
 
-  it('leaves the data intact after refused writes', () => {
+  it('leaves the data intact after refused writes', async () => {
     expect(logCount()).toBe(5);
     expect(
-      runTool(dbPath, 'query_sql', {
+      await runTool(new SqliteSource(dbPath), 'query_sql', {
         sql: "SELECT name FROM sqlite_master WHERE name = 'scratch'",
       }),
     ).toEqual({ rows: [], truncated: false });
   });
 
-  it('reports other SQL errors as they are', () => {
-    const result = callTool(dbPath, 'query_sql', { sql: 'SELECT * FROM nowhere' });
+  it('reports other SQL errors as they are', async () => {
+    const result = await callTool(new SqliteSource(dbPath), 'query_sql', {
+      sql: 'SELECT * FROM nowhere',
+    });
 
     expect(result.isError).toBe(true);
-    expect(textOf(dbPath, 'query_sql', { sql: 'SELECT * FROM nowhere' })).toContain(
+    expect(await textOf(dbPath, 'query_sql', { sql: 'SELECT * FROM nowhere' })).toContain(
       'no such table: nowhere',
     );
   });
 });
 
 describe('argument decoding', () => {
-  it('ignores arguments of the wrong type', () => {
+  it('ignores arguments of the wrong type', async () => {
     expect(
-      runTool(dbPath, 'search_logs', { channel: 42, level: 5, limit: '1', query: true }),
+      await runTool(new SqliteSource(dbPath), 'search_logs', {
+        channel: 42,
+        level: 5,
+        limit: '1',
+        query: true,
+      }),
     ).toHaveLength(5);
-    expect(runTool(dbPath, 'search_spans', { errorOnly: 'yes', name: 7 })).toHaveLength(3);
-    expect(runTool(dbPath, 'list_metrics', { channel: ['billing'] })).toHaveLength(2);
+    expect(
+      await runTool(new SqliteSource(dbPath), 'search_spans', { errorOnly: 'yes', name: 7 }),
+    ).toHaveLength(3);
+    expect(
+      await runTool(new SqliteSource(dbPath), 'list_metrics', { channel: ['billing'] }),
+    ).toHaveLength(2);
   });
 
-  it('treats a missing or mistyped required string as empty', () => {
-    expect(runTool(dbPath, 'get_trace', { traceId: 123 })).toEqual({ spans: [], logs: [] });
-    expect(runTool(dbPath, 'get_metric_data', {})).toEqual([]);
-    expect(runTool(dbPath, 'analyze_error', { error: null })).toEqual({
+  it('treats a missing or mistyped required string as empty', async () => {
+    expect(await runTool(new SqliteSource(dbPath), 'get_trace', { traceId: 123 })).toEqual({
+      spans: [],
+      logs: [],
+    });
+    expect(await runTool(new SqliteSource(dbPath), 'get_metric_data', {})).toEqual([]);
+    expect(await runTool(new SqliteSource(dbPath), 'analyze_error', { error: null })).toEqual({
       relatedLogs: [],
       summary: 'Found 0 logs for keywords ',
     });
-    expect(() => runTool(dbPath, 'query_sql', {})).toThrow('Invalid SQL statement');
+    await expect(runTool(new SqliteSource(dbPath), 'query_sql', {})).rejects.toThrow(
+      'Invalid SQL statement',
+    );
   });
 });
 
 describe('callTool', () => {
-  it('renders the result as pretty JSON text', () => {
-    expect(callTool(dbPath, 'get_channels', {})).toEqual({
+  it('renders the result as pretty JSON text', async () => {
+    expect(await callTool(new SqliteSource(dbPath), 'get_channels', {})).toEqual({
       content: [
-        { type: 'text', text: JSON.stringify(runTool(dbPath, 'get_channels', {}), null, 2) },
+        {
+          type: 'text',
+          text: JSON.stringify(
+            await runTool(new SqliteSource(dbPath), 'get_channels', {}),
+            null,
+            2,
+          ),
+        },
       ],
     });
   });
 
-  it('reports an unknown tool', () => {
-    expect(runTool(dbPath, 'nope', {})).toBeUndefined();
-    expect(callTool(dbPath, 'nope', {})).toEqual({
+  it('reports an unknown tool', async () => {
+    expect(await runTool(new SqliteSource(dbPath), 'nope', {})).toBeUndefined();
+    expect(await callTool(new SqliteSource(dbPath), 'nope', {})).toEqual({
       content: [{ type: 'text', text: 'Unknown tool: nope' }],
       isError: true,
     });
   });
 
-  it('reports a missing database without opening it', () => {
-    expect(callTool(missingPath, 'search_logs', {})).toEqual({
+  it('reports a missing database without opening it', async () => {
+    expect(await callTool(new SqliteSource(missingPath), 'search_logs', {})).toEqual({
       content: [{ type: 'text', text: `Database not found at ${missingPath}.` }],
     });
-    expect(runTool(missingPath, 'search_logs', {})).toEqual([]);
-    expect(runTool(missingPath, 'query_sql', { sql: 'SELECT 1' })).toEqual({
+    expect(await runTool(new SqliteSource(missingPath), 'search_logs', {})).toEqual([]);
+    expect(await runTool(new SqliteSource(missingPath), 'query_sql', { sql: 'SELECT 1' })).toEqual({
       rows: [],
       truncated: false,
     });
   });
 
-  it('truncates an oversized response', () => {
-    const text = textOf(dbPath, 'query_sql', {
+  it('truncates an oversized response', async () => {
+    const text = await textOf(dbPath, 'query_sql', {
       sql: `WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM n LIMIT ${MAX_SQL_ROWS}) SELECT hex(zeroblob(200)) AS pad FROM n`,
     });
 

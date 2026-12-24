@@ -1,6 +1,6 @@
 # Plan: motores de almacenamiento intercambiables
 
-Estado: fase 1 (adaptador) implementada; el resto es propuesta. La interfaz vigente está en `packages/api/src/storage/store.ts`. Las mediciones están en [storage-experiments.md](storage-experiments.md).
+Estado: implementado (fases 1 a 4). Falta de la fase 0 probar macOS y Windows y explicar la pausa de 378 ms. Cómo usarlo: [configuration.md](configuration.md#duckdb--parquet). La interfaz vigente está en `packages/api/src/storage/store.ts`. Las mediciones están en [storage-experiments.md](storage-experiments.md).
 
 ## Objetivo
 
@@ -96,15 +96,15 @@ Las vistas `logs`, `metrics` y `traces` unen la tabla reciente con los Parquet r
 3. Sincronizar a disco y renombrar.
 4. En **una transacción**: registrar el archivo en `archive_files` y borrar esas filas.
 
-`archive_files` guarda ruta, rangos de tiempo y de `seq`, y conteos por canal, nivel y namespace. Solo se leen los archivos registrados: un corte a mitad de camino deja un archivo huérfano que se elimina y se rehace, sin perder ni duplicar filas.
+`archive_files` guarda ruta, rangos de tiempo, último `seq`, filas y tamaño. Solo se leen los archivos registrados: un corte a mitad de camino deja como mucho un archivo huérfano, que nadie lee, sin perder ni duplicar filas.
 
 ### Casos que hay que resolver
 
 | Caso                                      | Propuesta                                                                    |
 | ----------------------------------------- | ---------------------------------------------------------------------------- |
-| Datos que llegan tarde a un día archivado | Otro `part-N` para ese día                                                   |
-| Un span reenviado después de archivarse   | Al leer, gana la versión más reciente                                        |
-| Borrar un canal                           | Ocultarlo al instante y reescribir los archivos después                      |
+| Datos que llegan tarde a un día archivado | Esperan en DuckDB; con 5000 filas, otro `part-N`                             |
+| Un span reenviado después de archivarse   | **No resuelto:** quedan las dos versiones                                    |
+| Borrar un canal                           | Se reescriben sus archivos y se registran en una sola transacción            |
 | Los límites `SQLITE_MAX_*`                | No se aplican a este motor; manda el límite de disco                         |
 | Falta DuckDB                              | Error claro al arrancar; nunca volver a `sqlite` en silencio                 |
 | Traer los datos de `logs.db`              | `abbacchio storage import`, leyendo con `bun:sqlite`; el original no se toca |

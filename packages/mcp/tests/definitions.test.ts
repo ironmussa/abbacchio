@@ -6,6 +6,7 @@ import { join } from 'path';
 
 import { isApiTool } from '../src/api-tools.js';
 import { tools } from '../src/definitions.js';
+import { SqliteSource } from '../src/source.js';
 import { callTool } from '../src/tools.js';
 
 // An empty database is enough: a tool may fail for lack of tables or
@@ -20,22 +21,22 @@ afterAll(() => {
 });
 
 describe('announced tools', () => {
-  it('have unique names', () => {
+  it('have unique names', async () => {
     const names = tools.map((tool) => tool.name);
 
     expect(new Set(names).size).toBe(names.length);
   });
 
-  it.each(tools.map((tool) => tool.name))('%s is answered', (name) => {
+  it.each(tools.map((tool) => tool.name))('%s is answered', async (name) => {
     if (isApiTool(name)) return;
 
-    const [first] = callTool(dbPath, name, {}).content;
+    const [first] = (await callTool(new SqliteSource(dbPath), name, {})).content;
 
     expect(first.type === 'text' ? first.text : '').not.toContain('Unknown tool');
   });
 
-  it('would catch a tool nobody implements', () => {
-    const [first] = callTool(dbPath, 'no_such_tool', {}).content;
+  it('would catch a tool nobody implements', async () => {
+    const [first] = (await callTool(new SqliteSource(dbPath), 'no_such_tool', {})).content;
 
     expect(first.type === 'text' ? first.text : '').toContain('Unknown tool');
   });

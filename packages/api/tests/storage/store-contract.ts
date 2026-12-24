@@ -55,15 +55,17 @@ const ids = (logs: LogEntry[]) => logs.map((l) => l.id);
  */
 export function describeStoreContract(
   engine: string,
-  open: (directory: string) => TelemetryStore,
+  open: (directory: string) => TelemetryStore | Promise<TelemetryStore>,
+  /** False: a row sent again is only recognized while its day is not archived. */
+  { knowsArchivedRepeats = true } = {},
 ): void {
   describe(`${engine}: store contract`, () => {
     let directory: string;
     let store: TelemetryStore;
 
-    beforeEach(() => {
+    beforeEach(async () => {
       directory = mkdtempSync(join(tmpdir(), 'abbacchio-store-'));
-      store = open(directory);
+      store = await open(directory);
     });
 
     afterEach(async () => {
@@ -136,7 +138,7 @@ export function describeStoreContract(
         ]);
       });
 
-      it('ignores a log whose id it already has', async () => {
+      it.skipIf(!knowsArchivedRepeats)('ignores a log whose id it already has', async () => {
         store.insertLogs([log(1)]);
         await store.queryLogs();
         store.insertLogs([log(1), log(2)]);
@@ -220,7 +222,7 @@ export function describeStoreContract(
         expect((await store.spanSamples('GET /users', { channel: 'no' })).samples).toEqual([]);
       });
 
-      it('keeps the last version of a span sent twice', async () => {
+      it.skipIf(!knowsArchivedRepeats)('keeps the last version of a span sent twice', async () => {
         store.insertSpans([span(1)]);
         await store.spanNames({});
         store.insertSpans([span(1, { durationMs: 99 })]);
@@ -424,7 +426,7 @@ export function describeStoreContract(
       store.insertMetrics([point(1)]);
       store.insertSpans([span(1)]);
       await store.close();
-      store = open(directory);
+      store = await open(directory);
 
       expect(ids(await store.logsAfter('log-1'))).toEqual(['log-2']);
       expect((await store.logCounts()).total).toBe(2);

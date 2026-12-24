@@ -7,8 +7,8 @@
  */
 import type { LogEntry, MetricDataPoint, TraceSpan } from '../types.js';
 
-/** A value SQLite can return in a result column. */
-type SqlCell = string | number | bigint | Uint8Array | null;
+/** A value an engine can return in a result column. */
+type SqlCell = string | number | bigint | boolean | Uint8Array | null;
 
 /** A result row of an arbitrary SELECT, keyed by column name. */
 export interface SqlRow {

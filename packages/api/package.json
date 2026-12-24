@@ -39,10 +39,19 @@
     "prepublishOnly": "bun scripts/build.ts"
   },
   "devDependencies": {
+    "@duckdb/node-api": "2.0.1-r.2",
     "@types/bun": "latest",
     "dotenv": "^17.4.2",
     "hono": "^4.12.18",
     "nanoid": "^5.1.11"
+  },
+  "peerDependencies": {
+    "@duckdb/node-api": "^2.0.1-r.2"
+  },
+  "peerDependenciesMeta": {
+    "@duckdb/node-api": {
+      "optional": true
+    }
   },
   "engines": {
     "bun": ">=1.0"

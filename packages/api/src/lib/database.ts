@@ -8,6 +8,7 @@ import { homedir } from 'os';
 import { dirname, join } from 'path';
 
 import { SpanProfiler } from '../storage/span-profiles.js';
+import { DEFAULT_SQL_ROWS, toSqlResult } from '../storage/sql-result.js';
 import type {
   ChannelActivity,
   ErrorLog,
@@ -963,7 +964,7 @@ export class LogDatabase {
     // SAFETY: the row shape matches the SELECT column list.
     const rows = this.db
       .prepare(
-        `SELECT COALESCE(duration_ms, end_time_ms - start_time_ms) AS duration, status_code FROM traces WHERE ${sql} ORDER BY start_time_ms DESC LIMIT ?`,
+        `SELECT COALESCE(duration_ms, end_time_ms - start_time_ms) AS duration, status_code FROM traces WHERE ${sql} ORDER BY start_time_ms DESC, rowid DESC LIMIT ?`,
       )
       .all(...params, limit + 1) as SpanSampleRow[];
 
@@ -1150,7 +1151,7 @@ export class LogDatabase {
         `SELECT time, level, msg, channel, namespace, trace_id,
                 json_extract(data, '$."service.version"') AS version
          FROM logs INDEXED BY idx_logs_level WHERE level >= 50 AND ${sql}
-         ORDER BY time DESC LIMIT ?`,
+         ORDER BY time DESC, rowid DESC LIMIT ?`,
       )
       .all(...params, limit + 1);
 
@@ -1221,7 +1222,7 @@ export class LogDatabase {
 
     const finalSql = /\bLIMIT\b/i.test(withoutTrailing)
       ? withoutTrailing
-      : `${withoutTrailing} LIMIT 10000`;
+      : `${withoutTrailing} LIMIT ${DEFAULT_SQL_ROWS}`;
 
     // With :memory: the "readonly" handle is the writable connection, and the
     // keyword checks above can't see past a CTE (WITH x AS (...) DELETE ...).
@@ -1239,28 +1240,7 @@ export class LogDatabase {
       if (sharesWriter) this.db.run('PRAGMA query_only = OFF');
     }
 
-    const executionTimeMs = Math.round((performance.now() - start) * 100) / 100;
-
-    const columns = rows.length > 0 ? Object.keys(rows[0]) : [];
-
-    // Cap response size to ~10MB to protect memory / event loop.
-    const MAX_RESPONSE_BYTES = 10 * 1024 * 1024;
-    let truncated = false;
-    let totalBytes = 0;
-    const capped: SqlRow[] = [];
-
-    for (const row of rows) {
-      totalBytes += JSON.stringify(row).length;
-
-      if (totalBytes > MAX_RESPONSE_BYTES) {
-        truncated = true;
-        break;
-      }
-
-      capped.push(row);
-    }
-
-    return { columns, rows: capped, rowCount: capped.length, executionTimeMs, truncated };
+    return toSqlResult(rows.length > 0 ? Object.keys(rows[0]) : [], rows, start);
   }
 
   getCounts(channel?: string): LogCounts {
@@ -1298,7 +1278,7 @@ export class LogDatabase {
     const rows = this.selectCursorRows(
       'rowid > COALESCE((SELECT rowid FROM logs WHERE id = $afterId), 0)',
       { $afterId: afterId, $limit: limit },
-      'time ASC',
+      'time ASC, rowid ASC',
       channel,
       levels,
       namespaces,

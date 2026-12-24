@@ -20,6 +20,8 @@ const result = await Bun.build({
   entrypoints: [join(root, 'src/cli.ts')],
   outdir,
   target: 'bun',
+  // Optional and native: loaded only by the duckdb-parquet storage.
+  external: ['@duckdb/node-api'],
   define: {
     ABBACCHIO_VERSION: JSON.stringify(pkg.version),
     // Bun.build inlines process.env.NODE_ENV ("development") by default, which

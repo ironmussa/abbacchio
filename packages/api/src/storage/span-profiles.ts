@@ -1,11 +1,11 @@
 import type { SpanProfile } from './store.js';
 
 /** Spans a period needs before its median, or its p95, says how that period was. */
-const MIN_FOR_P50 = 20;
-const MIN_FOR_P95 = 100;
+export const MIN_FOR_P50 = 20;
+export const MIN_FOR_P95 = 100;
 
 /** Share of the earlier periods that counts as usual. */
-const USUAL = 0.9;
+export const USUAL = 0.9;
 
 interface SpanGroup {
   channel: string;

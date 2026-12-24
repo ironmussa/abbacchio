@@ -49,6 +49,8 @@ Add to your Claude Code configuration (`~/.claude/settings.json`):
 
 Most tools read the SQLite database at `SQLITE_PATH` (default `~/.abbacchio/logs.db`). To use the database written by the API server, point `SQLITE_PATH` at the server's database file. `what_changed`, `list_versions`, `compare_runs` and `monitor_findings` call the API server instead: set `ABBACCHIO_URL` (default `http://localhost:4000`) and, if needed, `ABBACCHIO_API_KEY`.
 
+When the API uses the `duckdb-parquet` storage, set `ABBACCHIO_STORAGE=duckdb-parquet` here too: every tool then calls the API server, whose SQL endpoint must be enabled.
+
 ## How It Works
 
 1. The Abbacchio API stores logs in `~/.abbacchio/logs.db` (or `SQLITE_PATH`)

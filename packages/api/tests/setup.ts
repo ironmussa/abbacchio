@@ -13,6 +13,8 @@ import { resetStore } from '../src/storage/index.js';
 // Use a temporary directory for test databases so tests never write to the
 // production ./data/logs.db file. Each test run gets a fresh temp dir; each
 // beforeEach creates a new DB file via the counter to avoid WAL lock issues.
+process.env.ABBACCHIO_STORAGE = 'sqlite';
+
 const testDir = mkdtempSync(join(tmpdir(), 'abbacchio-test-'));
 let testDbCounter = 0;
 

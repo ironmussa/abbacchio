@@ -4,7 +4,7 @@
  */
 import type { Tool } from '@modelcontextprotocol/sdk/types.js';
 
-import { MAX_SQL_ROWS } from './tools.js';
+import { MAX_SQL_ROWS } from './source.js';
 
 export const tools: Tool[] = [
   {

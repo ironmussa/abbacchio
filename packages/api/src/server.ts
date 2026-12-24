@@ -10,7 +10,6 @@ import { cors } from 'hono/cors';
 import { logger } from 'hono/logger';
 
 import { resolveCorsOrigin } from './lib/cors-origin.js';
-import { resolveDbPath } from './lib/database.js';
 import { resetIdPool } from './lib/id-pool.js';
 import { resetLogBuffer, getLogBuffer } from './lib/log-buffer.js';
 import { resetMetricBuffer } from './lib/metric-buffer.js';
@@ -23,7 +22,7 @@ import {
   stopEmbeddedMonitor,
 } from './monitor/with-server.js';
 import routes from './routes/index.js';
-import { getStore, resetStore } from './storage/index.js';
+import { describeStorage, openStore, resetStore } from './storage/index.js';
 
 // Configuration from environment
 const PORT = parseInt(process.env.PORT || '4000', 10);
@@ -269,8 +268,8 @@ if (shouldServeDashboard) {
   });
 }
 
-// Open the store eagerly
-getStore();
+// Open the store before accepting requests
+await openStore();
 
 // Server state for graceful shutdown
 let isShuttingDown = false;
@@ -337,17 +336,17 @@ process.on('unhandledRejection', (reason) => {
 });
 
 // Start server
-const dbPath = resolveDbPath();
+const storage = describeStorage();
 
 if (!QUIET)
   console.log(`
   ╔═══════════════════════════════════════════╗
   ║                                           ║
   ║   Abbacchio${IS_DEV ? ' (dev)' : ''}                          ║
-  ║   Bun + SQLite                            ║
+  ║   Bun + ${storage.engine.padEnd(34)}║
   ║                                           ║
   ║   API:       http://localhost:${PORT}/api/logs  ║
-  ║   DB:        ${dbPath.padEnd(28)}║
+  ║   DB:        ${storage.path.padEnd(28)}║
   ║                                           ║
   ╚═══════════════════════════════════════════╝
 `);

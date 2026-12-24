@@ -76,6 +76,7 @@ bun run test             # Run all tests
 - `packages/api/src/routes/logs.handlers.ts` - Log ingestion and retrieval handlers
 - `packages/api/src/storage/store.ts` - `TelemetryStore`, the interface every storage engine implements (`getStore()` in `index.ts` opens it)
 - `packages/api/src/lib/database.ts` - SQLite persistence layer
+- `packages/api/src/storage/duckdb/` - the `duckdb-parquet` engine (`ABBACCHIO_STORAGE`): recent days in DuckDB, older ones in Parquet (`archive.ts`). Every engine passes `tests/storage/store-contract.ts`; `@duckdb/node-api` is optional and must only be imported dynamically
 - `packages/dashboard/src/App.tsx` - Dashboard main component
 - `packages/dashboard/src/hooks/usePolling.ts` - Initial load, SSE stream, pagination, and channel management
 - `packages/otlp-core/src/` - OTLP payloads, flow control (intake throttle, buffer caps, 429 backoff) and HTTP export shared by both transports

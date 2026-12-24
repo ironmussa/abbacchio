@@ -2,31 +2,35 @@
 
 ## Environment Variables
 
-| Variable                  | Default                | Description                                                                                                                                                                                    |
-| ------------------------- | ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `PORT`                    | `4000`                 | Server port                                                                                                                                                                                    |
-| `API_KEY`                 | -                      | Optional API key for authentication (enables `X-API-KEY` header auth)                                                                                                                          |
-| `CORS_ORIGIN`             | any loopback origin    | CORS allowed origins (comma-separated for multiple)                                                                                                                                            |
-| `MAX_LOGS_PER_CHANNEL`    | `5000`                 | Max logs retained **in the in-memory ring buffer** per channel. `0` = retain nothing (disk-only mode — see below).                                                                             |
-| `MAX_CHANNELS`            | `10000`                | Max registered channels in memory, applied separately to the log, metric, and trace buffers (LRU eviction beyond this).                                                                        |
-| `CHANNEL_TTL`             | `86400000` (24h)       | A channel with no activity for this long is dropped from the in-memory buffer. Does **not** delete its persisted SQLite rows.                                                                  |
-| `MAX_SSE_CONNECTIONS`     | `200`                  | Max concurrent `/api/stream` (SSE) connections. Further connections get `503` until one closes.                                                                                                |
-| `SQLITE_PATH`             | `~/.abbacchio/logs.db` | Path to the SQLite database. The MCP server reads the same default, so leave it unset (or set it to the same value for both). Use `:memory:` for an ephemeral RAM database (wiped on restart). |
-| `SQLITE_MAX_LOGS`         | `100000`               | Max logs kept on disk **per channel**. A channel's older logs are pruned by rowid. `0` = unlimited.                                                                                            |
-| `SQLITE_MAX_METRICS`      | `SQLITE_MAX_LOGS`      | Max metric data points kept on disk per channel. `0` = unlimited. Metrics usually arrive much faster than logs: give them their own number.                                                    |
-| `SQLITE_MAX_TRACES`       | `SQLITE_MAX_LOGS`      | Max spans kept on disk per channel. `0` = unlimited.                                                                                                                                           |
-| `SQLITE_TTL_MS`           | `0`                    | Time-based retention in ms. If > 0, logs older than this are pruned. `0` = disabled (count-cap only).                                                                                          |
-| `SQLITE_EPHEMERAL`        | `false`                | If `true`, deletes the SQLite database file on startup.                                                                                                                                        |
-| `SQLITE_CACHE_SIZE`       | `-64000` (64 MB)       | SQLite page cache. Negative = KiB. Lower to reduce RAM footprint.                                                                                                                              |
-| `SQLITE_MMAP_SIZE`        | `268435456` (256 MB)   | Memory-mapped I/O size in bytes. Set `0` to disable mmap and minimize RAM.                                                                                                                     |
-| `DASHBOARD_DIR`           | -                      | Directory with a built dashboard to serve in production. Defaults to `dist/dashboard` in the published package, or `packages/dashboard/dist` in the monorepo.                                  |
-| `ABBACCHIO_QUIET`         | `false`                | If `true`, skip the startup banner, the request log and the anonymous-access warning. `abbacchio sandbox` sets it.                                                                             |
-| `MONITOR_CHROME`          | on in development      | Sample the host's browser from the server process (see [Browser Monitor](chrome-monitor.md)). On when `NODE_ENV` is unset or `development`; `true` / `false` force it.                         |
-| `MONITOR_CHROME_INTERVAL` | `30`                   | Seconds between the monitor's samples.                                                                                                                                                         |
-| `MONITOR_CHROME_PROCESS`  | `chrome`               | Browser executable to sample, without extension (`msedge`, `chromium`).                                                                                                                        |
-| `MONITOR_CHROME_CDP_PORT` | -                      | The browser's `--remote-debugging-port`. Adds per-tab counters to the samples.                                                                                                                 |
-| `MONITOR_CHROME_PROFILE`  | `false`                | `true` reads each tab's long frames and takes a CPU profile of them. Needs `MONITOR_CHROME_CDP_PORT`.                                                                                          |
-| `MONITOR_CHROME_CHANNEL`  | `chrome-monitor`       | Channel the samples are stored in.                                                                                                                                                             |
+| Variable                      | Default                | Description                                                                                                                                                                                    |
+| ----------------------------- | ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PORT`                        | `4000`                 | Server port                                                                                                                                                                                    |
+| `API_KEY`                     | -                      | Optional API key for authentication (enables `X-API-KEY` header auth)                                                                                                                          |
+| `CORS_ORIGIN`                 | any loopback origin    | CORS allowed origins (comma-separated for multiple)                                                                                                                                            |
+| `MAX_LOGS_PER_CHANNEL`        | `5000`                 | Max logs retained **in the in-memory ring buffer** per channel. `0` = retain nothing (disk-only mode — see below).                                                                             |
+| `MAX_CHANNELS`                | `10000`                | Max registered channels in memory, applied separately to the log, metric, and trace buffers (LRU eviction beyond this).                                                                        |
+| `CHANNEL_TTL`                 | `86400000` (24h)       | A channel with no activity for this long is dropped from the in-memory buffer. Does **not** delete its persisted SQLite rows.                                                                  |
+| `MAX_SSE_CONNECTIONS`         | `200`                  | Max concurrent `/api/stream` (SSE) connections. Further connections get `503` until one closes.                                                                                                |
+| `ABBACCHIO_STORAGE`           | `sqlite`               | Storage engine: `sqlite` or `duckdb-parquet` (see [below](#duckdb--parquet)). The MCP server reads it too: set the same value for both.                                                        |
+| `ABBACCHIO_DATA_DIR`          | `~/.abbacchio`         | Directory of the `duckdb-parquet` storage.                                                                                                                                                     |
+| `ABBACCHIO_ARCHIVE_MAX_BYTES` | `20000000000` (20 GB)  | Size the Parquet archive may reach. Over it, the oldest days are deleted.                                                                                                                      |
+| `ABBACCHIO_DUCKDB_MEMORY`     | `512MB`                | Memory DuckDB may use.                                                                                                                                                                         |
+| `SQLITE_PATH`                 | `~/.abbacchio/logs.db` | Path to the SQLite database. The MCP server reads the same default, so leave it unset (or set it to the same value for both). Use `:memory:` for an ephemeral RAM database (wiped on restart). |
+| `SQLITE_MAX_LOGS`             | `100000`               | Max logs kept on disk **per channel**. A channel's older logs are pruned by rowid. `0` = unlimited.                                                                                            |
+| `SQLITE_MAX_METRICS`          | `SQLITE_MAX_LOGS`      | Max metric data points kept on disk per channel. `0` = unlimited. Metrics usually arrive much faster than logs: give them their own number.                                                    |
+| `SQLITE_MAX_TRACES`           | `SQLITE_MAX_LOGS`      | Max spans kept on disk per channel. `0` = unlimited.                                                                                                                                           |
+| `SQLITE_TTL_MS`               | `0`                    | Time-based retention in ms. If > 0, logs older than this are pruned. `0` = disabled (count-cap only).                                                                                          |
+| `SQLITE_EPHEMERAL`            | `false`                | If `true`, deletes the SQLite database file on startup.                                                                                                                                        |
+| `SQLITE_CACHE_SIZE`           | `-64000` (64 MB)       | SQLite page cache. Negative = KiB. Lower to reduce RAM footprint.                                                                                                                              |
+| `SQLITE_MMAP_SIZE`            | `268435456` (256 MB)   | Memory-mapped I/O size in bytes. Set `0` to disable mmap and minimize RAM.                                                                                                                     |
+| `DASHBOARD_DIR`               | -                      | Directory with a built dashboard to serve in production. Defaults to `dist/dashboard` in the published package, or `packages/dashboard/dist` in the monorepo.                                  |
+| `ABBACCHIO_QUIET`             | `false`                | If `true`, skip the startup banner, the request log and the anonymous-access warning. `abbacchio sandbox` sets it.                                                                             |
+| `MONITOR_CHROME`              | on in development      | Sample the host's browser from the server process (see [Browser Monitor](chrome-monitor.md)). On when `NODE_ENV` is unset or `development`; `true` / `false` force it.                         |
+| `MONITOR_CHROME_INTERVAL`     | `30`                   | Seconds between the monitor's samples.                                                                                                                                                         |
+| `MONITOR_CHROME_PROCESS`      | `chrome`               | Browser executable to sample, without extension (`msedge`, `chromium`).                                                                                                                        |
+| `MONITOR_CHROME_CDP_PORT`     | -                      | The browser's `--remote-debugging-port`. Adds per-tab counters to the samples.                                                                                                                 |
+| `MONITOR_CHROME_PROFILE`      | `false`                | `true` reads each tab's long frames and takes a CPU profile of them. Needs `MONITOR_CHROME_CDP_PORT`.                                                                                          |
+| `MONITOR_CHROME_CHANNEL`      | `chrome-monitor`       | Channel the samples are stored in.                                                                                                                                                             |
 
 ## Storage & Retention — design decisions
 
@@ -88,6 +92,46 @@ this mode it stores no logs. Note that SQLite still memory-maps/caches via
 > Tip: with `synchronous = OFF` (the default high-throughput setting), a hard
 > crash can lose the last few hundred ms of un-flushed logs. This is an
 > intentional speed/durability trade-off appropriate for a log viewer.
+
+## DuckDB + Parquet
+
+`ABBACCHIO_STORAGE=duckdb-parquet` replaces SQLite with a DuckDB file for the
+recent days and one compressed Parquet file per table and day for the rest.
+Everything stays queryable, from the dashboard, the API and SQL. On a real
+database, 964 MB of SQLite became about 25 MB of Parquet plus the last day in
+DuckDB. The measurements are in
+[storage-experiments.md](storage-experiments.md) (in Spanish).
+
+```bash
+bun add @duckdb/node-api                      # about 93 MB, only for this engine
+abbacchio storage import                      # optional: copy ~/.abbacchio/logs.db (--from <file>)
+ABBACCHIO_STORAGE=duckdb-parquet abbacchio start
+```
+
+The import needs the server stopped and an empty destination. It does not change
+the SQLite file.
+
+```
+~/.abbacchio/
+├── telemetry.duckdb                          recent rows and the list of archived files
+└── archive/logs/2026-12-21/part-1.parquet    one directory per table and UTC day
+```
+
+- **Archiving** runs every hour and takes the days that ended at least 24 hours
+  ago. Rows leave DuckDB in the same transaction that lists their file, after the
+  file is read back and compared, so a crash neither loses nor repeats rows.
+- **Retention** is only `ABBACCHIO_ARCHIVE_MAX_BYTES`. The `SQLITE_*` settings do
+  not apply.
+- **SQL** is DuckDB's dialect. `datetime(x, 'unixepoch')`, `unixepoch()` and
+  `json_extract` work as in SQLite. There is no `logs_fts`: use `ILIKE`.
+- **Only the server can open the file.** The MCP server asks it over HTTP, so the
+  server must be running, with the SQL endpoint enabled.
+- **Repeats:** a log or span sent again after its day was archived is stored
+  twice. Within the recent days it is recognized, as in SQLite.
+- `abbacchio sandbox` and `abbacchio bench` always use SQLite.
+
+Other programs can read the Parquet files directly. Do not delete them by hand:
+the server refuses to start when a listed file is missing.
 
 ## Example configurations
 

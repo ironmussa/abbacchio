@@ -25,6 +25,8 @@ Your App → Abbacchio API → SQLite (~/.abbacchio/logs.db)
 
 If you set `SQLITE_PATH` for the API, set the same value for the MCP server.
 
+With the [`duckdb-parquet` storage](configuration.md#duckdb--parquet), set `ABBACCHIO_STORAGE=duckdb-parquet` for the MCP server too. It then reads through the API at `ABBACCHIO_URL`, which must be running with the SQL endpoint enabled.
+
 ## Setup
 
 ### 1. Run the API

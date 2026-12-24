@@ -11,7 +11,7 @@
  * so every default is applied *before* the dynamic import below.
  */
 
-import { mkdirSync, writeFileSync } from 'fs';
+import { existsSync, mkdirSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { dirname, join, resolve } from 'path';
 import { parseArgs } from 'util';
@@ -37,6 +37,8 @@ Usage:
                               Report what the monitor's samples say is wrong
   abbacchio monitor heap [options]
                               Take a heap snapshot of one tab and summarize it
+  abbacchio storage import [--from <logs.db>]
+                              Copy a SQLite database into the duckdb-parquet storage
   abbacchio --help | --version
 
 Sandbox options:
@@ -153,6 +155,8 @@ async function sandbox(args: string[]): Promise<void> {
   if (values.db !== undefined)
     process.env.SQLITE_PATH = values.db === ':memory:' ? values.db : resolve(values.db);
 
+  // Throwaway data never goes to the archive of a real server.
+  process.env.ABBACCHIO_STORAGE = 'sqlite';
   setDefault('SQLITE_PATH', join(tmpdir(), `abbacchio-sandbox-${port}.db`));
 
   if (values.keep || inheritedDb) process.env.SQLITE_EPHEMERAL = 'false';
@@ -217,6 +221,46 @@ function parsePositiveInt(raw: string | undefined, flag: string, fallback: numbe
   if (!/^\d+$/.test(raw) || Number(raw) < 1) fail(`${flag} must be a positive integer`);
 
   return Number(raw);
+}
+
+/** `storage import`: copies a SQLite database into the duckdb-parquet storage. */
+async function storageCommand([action, ...args]: string[]): Promise<void> {
+  if (action !== 'import') fail('usage: abbacchio storage import [--from <logs.db>]');
+
+  let values;
+
+  try {
+    ({ values } = parseArgs({
+      args,
+      options: { from: { type: 'string' } },
+      strict: true,
+      allowPositionals: false,
+    }));
+  } catch (err) {
+    fail(err instanceof Error ? err.message : String(err));
+  }
+
+  const { DEFAULT_DB_PATH } = await import('./lib/database.js');
+  const { dataDirectory, openDuckDbStore } = await import('./storage/index.js');
+  const { importSqlite } = await import('./storage/duckdb/import-sqlite.js');
+  const from = values.from ? resolve(values.from) : DEFAULT_DB_PATH;
+
+  if (!existsSync(from)) fail(`there is no database at ${from}`);
+
+  console.log(`Importing ${from} into ${dataDirectory()}`);
+
+  const store = await openDuckDbStore();
+
+  try {
+    const rows = await importSqlite(from, store);
+
+    console.log(
+      `Imported ${rows.logs} logs, ${rows.metrics} metric points and ${rows.traces} spans. ${from} was not changed.`,
+    );
+    console.log('Start the server with ABBACCHIO_STORAGE=duckdb-parquet to use them.');
+  } finally {
+    await store.close();
+  }
 }
 
 async function benchCommand(args: string[]): Promise<void> {
@@ -291,6 +335,7 @@ async function benchCommand(args: string[]): Promise<void> {
   const callerEnv = { ...process.env };
 
   process.env.PORT = values.port ?? '0'; // 0 = any free port
+  process.env.ABBACCHIO_STORAGE = 'sqlite';
   process.env.SQLITE_PATH = ':memory:';
   process.env.SQLITE_EPHEMERAL = 'false';
   process.env.ALLOW_ANON = 'true';
@@ -364,6 +409,9 @@ async function main(): Promise<void> {
       break;
     case 'bench':
       await benchCommand(rest);
+      break;
+    case 'storage':
+      await storageCommand(rest);
       break;
     case 'monitor':
       await monitorCommand(rest);

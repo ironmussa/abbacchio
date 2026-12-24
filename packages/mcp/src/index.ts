@@ -3,7 +3,8 @@
  * Abbacchio MCP Server
  *
  * Enables Claude Code to search and analyze logs, metrics, and traces stored by Abbacchio.
- * Reads from SQLite database (default ~/.abbacchio/logs.db or SQLITE_PATH).
+ * Reads from the SQLite database (default ~/.abbacchio/logs.db or SQLITE_PATH), or
+ * from the server when ABBACCHIO_STORAGE=duckdb-parquet.
  */
 
 import { homedir } from 'os';
@@ -15,6 +16,7 @@ import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprot
 
 import { callApiTool, isApiTool } from './api-tools.js';
 import { tools } from './definitions.js';
+import { ServerSource, SqliteSource } from './source.js';
 import { callTool } from './tools.js';
 
 // Database path
@@ -31,6 +33,14 @@ const DB_PATH = SQLITE_PATH?.startsWith('~/')
   ? join(homedir(), SQLITE_PATH.slice(2))
   : SQLITE_PATH || DEFAULT_DB_PATH;
 
+const API = { url: API_URL, key: API_KEY };
+
+// The same setting as the server's: only the server can open its DuckDB file.
+const source =
+  process.env.ABBACCHIO_STORAGE === 'duckdb-parquet'
+    ? new ServerSource(API)
+    : new SqliteSource(DB_PATH);
+
 // Server setup
 const server = new Server(
   { name: 'abbacchio-otlp', version: '0.3.1' },
@@ -45,15 +55,15 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
 
   // Tools served by the HTTP API do not need local database access.
   return isApiTool(name)
-    ? callApiTool({ url: API_URL, key: API_KEY }, name, args)
-    : callTool(DB_PATH, name, args);
+    ? callApiTool(API, name, args)
+    : callTool(source, name, args);
 });
 
 async function main() {
   const transport = new StdioServerTransport();
   await server.connect(transport);
   console.error('Abbacchio OTLP MCP Server started');
-  console.error(`Using database: ${DB_PATH}`);
+  console.error(source instanceof ServerSource ? `Reading from ${API_URL}` : `Using database: ${DB_PATH}`);
 }
 
 main().catch((err) => {

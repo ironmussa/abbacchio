@@ -108,9 +108,9 @@ Time filters: logs and spans use milliseconds, metrics use nanoseconds.
 
 ```sql
 -- last hour
-time           >= (strftime('%s','now') - 3600) * 1000        -- logs
-start_time_ms  >= (strftime('%s','now') - 3600) * 1000        -- traces
-time_unix_nano >= (strftime('%s','now') - 3600) * 1000000000  -- metrics
+time           >= (unixepoch() - 3600) * 1000        -- logs
+start_time_ms  >= (unixepoch() - 3600) * 1000        -- traces
+time_unix_nano >= (unixepoch() - 3600) * 1000000000  -- metrics
 ```
 
 ### Logs
@@ -127,7 +127,7 @@ Errors grouped by message:
 ```sql
 SELECT namespace, msg, COUNT(*) AS n,
        datetime(MIN(time)/1000,'unixepoch') AS first, datetime(MAX(time)/1000,'unixepoch') AS last
-FROM logs WHERE level >= 50 AND time >= (strftime('%s','now') - 3600) * 1000
+FROM logs WHERE level >= 50 AND time >= (unixepoch() - 3600) * 1000
 GROUP BY namespace, msg ORDER BY n DESC LIMIT 20;
 ```
 
@@ -135,7 +135,7 @@ Volume by channel and level:
 
 ```sql
 SELECT channel, level_label, COUNT(*) AS n FROM logs
-WHERE time >= (strftime('%s','now') - 3600) * 1000
+WHERE time >= (unixepoch() - 3600) * 1000
 GROUP BY channel, level_label ORDER BY n DESC;
 ```
 
@@ -145,12 +145,19 @@ Which namespaces exist (do this before filtering by one):
 SELECT channel, namespace, COUNT(*) AS n FROM logs GROUP BY channel, namespace ORDER BY n DESC LIMIT 50;
 ```
 
-Full-text search (faster than `LIKE`):
+Full-text search (faster than `LIKE`, only with the SQLite storage):
 
 ```sql
 SELECT datetime(l.time/1000,'unixepoch') AS at, l.level_label, l.msg, l.data
 FROM logs_fts f JOIN logs l ON l.rowid = f.rowid
 WHERE logs_fts MATCH 'timeout' ORDER BY l.time DESC LIMIT 50;
+```
+
+With the `duckdb-parquet` storage there is no `logs_fts`:
+
+```sql
+SELECT datetime(time/1000,'unixepoch') AS at, level_label, msg, data
+FROM logs WHERE msg ILIKE '%timeout%' OR data ILIKE '%timeout%' ORDER BY time DESC LIMIT 50;
 ```
 
 Everything about one id (a request, a user, a job) kept in `data`:
@@ -192,7 +199,7 @@ SELECT name, COUNT(*) AS n,
        MAX(COALESCE(duration_ms, end_time_ms - start_time_ms)) AS max_ms,
        ROUND(SUM(COALESCE(duration_ms, end_time_ms - start_time_ms))) AS total_ms,
        SUM(status_code = 2) AS errors
-FROM traces WHERE start_time_ms >= (strftime('%s','now') - 3600) * 1000
+FROM traces WHERE start_time_ms >= (unixepoch() - 3600) * 1000
 GROUP BY name ORDER BY total_ms DESC LIMIT 20;
 ```
 
@@ -201,7 +208,7 @@ SQLite has no percentile function. For the p95 of one span:
 ```sql
 WITH d AS (
   SELECT COALESCE(duration_ms, end_time_ms - start_time_ms) AS ms FROM traces
-  WHERE name = '<span-name>' AND start_time_ms >= (strftime('%s','now') - 3600) * 1000
+  WHERE name = '<span-name>' AND start_time_ms >= (unixepoch() - 3600) * 1000
 )
 SELECT ms AS p95_ms FROM d ORDER BY ms LIMIT 1 OFFSET (SELECT CAST(COUNT(*) * 0.95 AS INT) FROM d);
 ```
@@ -217,7 +224,7 @@ Failed spans:
 
 ```sql
 SELECT name, status_message, COUNT(*) AS n FROM traces
-WHERE status_code = 2 AND start_time_ms >= (strftime('%s','now') - 3600) * 1000
+WHERE status_code = 2 AND start_time_ms >= (unixepoch() - 3600) * 1000
 GROUP BY name, status_message ORDER BY n DESC LIMIT 20;
 ```
 
@@ -226,7 +233,7 @@ A parent with many children of the same name (an N+1):
 ```sql
 SELECT p.name AS parent, c.name AS child, COUNT(*) AS children, c.trace_id
 FROM traces c JOIN traces p ON p.trace_id = c.trace_id AND p.span_id = c.parent_span_id
-WHERE c.start_time_ms >= (strftime('%s','now') - 3600) * 1000
+WHERE c.start_time_ms >= (unixepoch() - 3600) * 1000
 GROUP BY c.trace_id, p.span_id, c.name HAVING children >= 10
 ORDER BY children DESC LIMIT 20;
 ```
@@ -243,7 +250,7 @@ One metric over time:
 
 ```sql
 SELECT datetime(time_unix_nano/1000000000,'unixepoch') AS at, value, attributes
-FROM metrics WHERE name = '<metric>' AND time_unix_nano >= (strftime('%s','now') - 3600) * 1000000000
+FROM metrics WHERE name = '<metric>' AND time_unix_nano >= (unixepoch() - 3600) * 1000000000
 ORDER BY time_unix_nano;
 ```
 
@@ -278,6 +285,11 @@ bun -e "const q = new URLSearchParams({source:'span', name:'<span-name>', baseli
 - A JSON key with a dot needs a quoted path:
   `json_extract(attributes, '$."service.version"')`. Without the quotes SQLite
   reads a nested path and returns null.
+- A server with the `duckdb-parquet` storage speaks DuckDB's SQL. These recipes
+  work in both, except full-text search. Differences to know: `LIKE` minds the
+  case (`ILIKE` does not), `/` does not round (`//` does), a column that is
+  neither grouped nor aggregated is an error (`ANY_VALUE(x)`), and `datetime`
+  takes no third argument.
 - `data` and `attributes` are JSON text. Compare with `json_extract`, not `=`.
 - Times are UTC. `datetime(x/1000,'unixepoch','localtime')` gives local time.
 - Namespaces, channels and the keys inside `data` belong to each project.

@@ -57,7 +57,7 @@ const EXAMPLE_QUERIES = [
   },
   {
     label: 'Recent 1h',
-    sql: "SELECT * FROM logs WHERE time > (strftime('%s','now') * 1000 - 3600000) ORDER BY time DESC LIMIT 100",
+    sql: 'SELECT * FROM logs WHERE time > (unixepoch() * 1000 - 3600000) ORDER BY time DESC LIMIT 100',
   },
 ];
 
