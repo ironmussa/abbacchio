@@ -133,7 +133,7 @@ Parameters:
 
 ### `what_changed`
 
-What is new or worse in the last minutes compared with the days before: errors never seen, errors more frequent than usual, spans that got slower or started to fail. The place to start when something looks wrong, or to check a change after running it. It calls the HTTP API (`ABBACCHIO_URL`). See [GET /api/changes](api.md#get-apichanges) for the rules.
+What is new or worse in the last minutes compared with the days before: errors never seen, errors more frequent than usual, spans and time metrics that got slower, and spans that started to fail. It also reports pauses of the interface of 200 ms or more, old or new, with the action near them. The place to start when something looks wrong, or to check a change after running it. It calls the HTTP API (`ABBACCHIO_URL`). See [GET /api/changes](api.md#get-apichanges) for the rules.
 
 ```
 Parameters:
@@ -208,12 +208,13 @@ The repository ships two [agent skills](https://code.claude.com/docs/en/skills) 
 | --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `instrument-with-abbacchio` | Makes an app send its data: takes an inventory, wires one logger and one telemetry client per process, adds the signals with units and checks that they arrive.                        |
 | `abbacchio-query`           | Reads the data: the schema, the SQL endpoint, the MCP tools and query recipes for logs, traces and metrics. It never changes code.                                                     |
+| `find-problems`             | Checks the data for each type of problem (errors, frozen screens, slow operations, repeated work, memory, noisy logs, blind spots) and says found, clear or no data. Read-only.        |
 | `improve-from-telemetry`    | Turns the data into code changes: ranks the errors, slow spans, noisy logs, what metrics add up to and the callers that poll, finds the code, fixes the cause and verifies the result. |
 
 Install them in a project with the [`skills`](https://github.com/vercel-labs/skills) CLI:
 
 ```bash
-npx skills add ironmussa/abbacchio --skill instrument-with-abbacchio --skill abbacchio-query --skill improve-from-telemetry
+npx skills add ironmussa/abbacchio --skill instrument-with-abbacchio --skill abbacchio-query --skill find-problems --skill improve-from-telemetry
 ```
 
 Run the same command again to update them. Each skill brings its own script (`inventory.ts`, `sql.ts`, `triage.ts`), so the project does not need a clone of this repository. The scripts need [Bun](https://bun.sh) and a running API (`bunx @abbacchio/api`); set `ABBACCHIO_URL` when it is not on `http://localhost:4000`.

@@ -130,16 +130,20 @@ curl 'http://localhost:4000/api/changes?windowMinutes=60&baselineDays=7'
 
 Each finding has a `kind`, a `summary` in one sentence and its numbers:
 
-| Kind           | Reported when                                                                                                                                                           |
-| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `new-error`    | An error, grouped by the shape of its message, is not in the history                                                                                                    |
-| `span-failing` | At least 3 spans failed and the failure rate rose by 5 points or more                                                                                                   |
-| `more-errors`  | An error came at least 5 times and at least twice as often as in its busiest earlier period of the same length                                                          |
-| `span-slower`  | The median grew by 1.5x and 10 ms, or the p95 by 2x and 50 ms, and is above what 90% of the earlier periods stayed within. Needs 20 spans for the median, 100 for a p95 |
+| Kind            | Reported when                                                                                                                                                           |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `new-error`     | An error, grouped by the shape of its message, is not in the history                                                                                                    |
+| `span-failing`  | At least 3 spans failed and the failure rate rose by 5 points or more                                                                                                   |
+| `more-errors`   | An error came at least 5 times and at least twice as often as in its busiest earlier period of the same length                                                          |
+| `blocked`       | The interface or the event loop stopped answering for 200 ms or more, at least 5 times. One finding per action near the pauses                                          |
+| `metric-slower` | A gauge in milliseconds grew by the rule of `span-slower`                                                                                                               |
+| `span-slower`   | The median grew by 1.5x and 10 ms, or the p95 by 2x and 50 ms, and is above what 90% of the earlier periods stayed within. Needs 20 spans for the median, 100 for a p95 |
 
 - `activity` empty means nothing was sent in the window, which is not the same as nothing being wrong.
 - `notJudged` lists channels without history: everything in them would look new, so nothing is claimed.
-- Metrics are not judged: the server cannot know whether a higher value is worse. Use `GET /api/compare`.
+- Of the metrics, only gauges in milliseconds are judged. For the rest the server cannot know whether a higher value is worse. Use `GET /api/compare`.
+- `blocked` reads the metrics whose name says a frame, a task or the event loop was blocked: `long_frame`, `longtask`, `long_animation_frame`, `eventloop.delay`. It needs no history, so it also reports what was always slow; `usualBefore` is the number of pauses in the median earlier period that had any.
+- The `action` of a `blocked` finding is the span or metric that appears near the pauses at least 5 times more often than chance explains (`lift`), and `pausedShare` is the share of its occurrences that came with a pause. It is a lead, not a proven cause. Transports up to 0.3.1 give every metric the time of its batch; then `notes` says that "near" means within the same few seconds. Record a metric or a span per user action so that there is something to find. `builds` counts the pauses per `service.version`. `rendering` lists the attributes of the `react`/`render` metrics recorded during the pauses.
 - "Never seen before" means within `baselineDays` and what retention kept. Keep more history for better answers. The history is read on every call, and a long one blocks the server while it is read (a week with 540,000 spans took about 0.3 s).
 
 ## GET /api/monitor/findings

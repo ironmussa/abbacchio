@@ -47,6 +47,10 @@ bun -e "const r = await fetch((process.env.ABBACCHIO_URL||'http://localhost:4000
 - Channels in `notJudged` have no history. Say so; do not call their errors new.
 - A server older than this endpoint answers 404: go on with the script.
 
+`bun ../find-problems/detect.ts` looks for each type of problem, also the ones
+that were always there, and has a guide per type for confirming it. Use it when
+the user did not say what is wrong.
+
 Then run the bundled script (`triage.ts` sits next to this file; the paths
 below are relative to this skill's directory). It reads one window and prints:
 
@@ -83,18 +87,19 @@ problem.
 
 Rank what it finds:
 
-| Priority | Signal                                                                             |
-| -------- | ---------------------------------------------------------------------------------- |
-| P0       | `fatal`, crashes, unhandled rejections, data loss, errors on every request         |
-| P1       | Error groups that repeat (> 5 in the window) or affect many traces                 |
-| P1       | Spans with `status_code = 2` (ERROR)                                               |
-| P2       | Spans whose p95 is far above their p50 (tail latency), or that dominate total time |
-| P1       | `new-error`, `more-errors` and `span-failing` findings of `what_changed`           |
-| P2       | Its `span-slower` findings                                                         |
-| P2       | Regressions reported by `compare_runs` / `/api/compare`                            |
-| P2       | Costs that add up: a time metric's total, a poller's calls or bytes per day, a UI  |
-|          | block or render repeated thousands of times. Rank them by total, not by p95        |
-| P3       | Warnings that repeat, noisy info logs, logs missing context                        |
+| Priority | Signal                                                                                   |
+| -------- | ---------------------------------------------------------------------------------------- |
+| P0       | `fatal`, crashes, unhandled rejections, data loss, errors on every request               |
+| P1       | Error groups that repeat (> 5 in the window) or affect many traces                       |
+| P1       | Spans with `status_code = 2` (ERROR)                                                     |
+| P2       | Spans whose p95 is far above their p50 (tail latency), or that dominate total time       |
+| P1       | `new-error`, `more-errors` and `span-failing` findings of `what_changed`                 |
+| P1       | Its `blocked` findings: the screen freezes while a person uses it, even if it always did |
+| P2       | Its `span-slower` and `metric-slower` findings                                           |
+| P2       | Regressions reported by `compare_runs` / `/api/compare`                                  |
+| P2       | Costs that add up: a time metric's total, a poller's calls or bytes per day, a UI        |
+|          | block or render repeated thousands of times. Rank them by total, not by p95              |
+| P3       | Warnings that repeat, noisy info logs, logs missing context                              |
 
 Keep the ranked list for the plan in step 4. Locate and diagnose the P0/P1
 problems (and the P2/P3 ones worth fixing) before presenting it, so the plan

@@ -1,4 +1,5 @@
 import type { LogEntry, MetricDataPoint, TraceSpan } from '../../types.js';
+import { occurrencesSql, toOccurrences, type OccurrenceRow } from '../occurrences.js';
 import { MIN_FOR_P50, MIN_FOR_P95, USUAL } from '../span-profiles.js';
 import { DEFAULT_SQL_ROWS, toSqlResult } from '../sql-result.js';
 import type {
@@ -13,6 +14,7 @@ import type {
   QueryResult,
   RunSelector,
   SampleSet,
+  Occurrences,
   SpanProfile,
   SpanSample,
   SqlResult,
@@ -180,6 +182,27 @@ function runTable(session: ReadSession, kind: Kind, { since, until, windows }: R
 
   return between(session, kind, Math.max(since ?? -Infinity, oldest), until);
 }
+
+/** Summarizes the rows of `source`: channel, name, ms, failed and the period each belongs to. */
+const profileDurations = (session: ReadSession, source: string, params: Param[]) =>
+  session.all<SpanProfile>(
+    `WITH durations AS (${source}), periods AS (
+       SELECT channel, name, COUNT(*) AS n,
+              quantile_disc(ms, 0.5) AS p50, quantile_disc(ms, 0.95) AS p95
+       FROM durations GROUP BY channel, name, period
+     ), usual AS (
+       SELECT channel, name,
+              quantile_disc(p50, ${USUAL}) FILTER (WHERE n >= ${MIN_FOR_P50}) AS "usualHighP50",
+              quantile_disc(p95, ${USUAL}) FILTER (WHERE n >= ${MIN_FOR_P95}) AS "usualHighP95"
+       FROM periods GROUP BY channel, name
+     ), whole AS (
+       SELECT channel, name, COUNT(*) AS count, COUNT(*) FILTER (WHERE failed) AS errors,
+              quantile_disc(ms, 0.5) AS p50, quantile_disc(ms, 0.95) AS p95
+       FROM durations GROUP BY channel, name
+     )
+     FROM whole JOIN usual USING (channel, name) ORDER BY channel, name`,
+    params,
+  );
 
 const limited = <Row, T>(rows: Row[], limit: number, map: (row: Row) => T): SampleSet<T> => ({
   samples: rows.slice(0, limit).map(map),
@@ -685,29 +708,51 @@ export class DuckDbStore implements TelemetryStore {
       .equals('channel', channel);
 
     return this.read((session) =>
-      session.all<SpanProfile>(
-        `WITH spans AS (
-           SELECT channel, name, ${DURATION} AS ms, COALESCE(status_code = 2, false) AS failed,
-                  start_time_ms // ${Math.trunc(periodMs)} AS period
-           FROM ${between(session, 'traces', since, until)} ${where}
-         ), periods AS (
-           SELECT channel, name, COUNT(*) AS n,
-                  quantile_disc(ms, 0.5) AS p50, quantile_disc(ms, 0.95) AS p95
-           FROM spans GROUP BY channel, name, period
-         ), usual AS (
-           SELECT channel, name,
-                  quantile_disc(p50, ${USUAL}) FILTER (WHERE n >= ${MIN_FOR_P50}) AS "usualHighP50",
-                  quantile_disc(p95, ${USUAL}) FILTER (WHERE n >= ${MIN_FOR_P95}) AS "usualHighP95"
-           FROM periods GROUP BY channel, name
-         ), whole AS (
-           SELECT channel, name, COUNT(*) AS count, COUNT(*) FILTER (WHERE failed) AS errors,
-                  quantile_disc(ms, 0.5) AS p50, quantile_disc(ms, 0.95) AS p95
-           FROM spans GROUP BY channel, name
-         )
-         FROM whole JOIN usual USING (channel, name) ORDER BY channel, name`,
+      profileDurations(
+        session,
+        `SELECT channel, name, ${DURATION} AS ms, COALESCE(status_code = 2, false) AS failed,
+                start_time_ms // ${Math.trunc(periodMs)} AS period
+         FROM ${between(session, 'traces', since, until)} ${where}`,
         where.params,
       ),
     );
+  }
+
+  gaugeProfiles({ channel, since, until }: TimeRange, periodMs: number): Promise<SpanProfile[]> {
+    const where = new Where()
+      .add(`type = 'Gauge' AND unit = 'ms'`)
+      .add('time_unix_nano BETWEEN ? AND ?', since * 1_000_000, until * 1_000_000)
+      .equals('channel', channel);
+
+    return this.read((session) =>
+      profileDurations(
+        session,
+        `SELECT channel, name, value AS ms, false AS failed,
+                time_unix_nano // ${Math.trunc(periodMs) * 1_000_000} AS period
+         FROM ${between(session, 'metrics', since, until)} ${where}`,
+        where.params,
+      ),
+    );
+  }
+
+  occurrences(
+    { channel, since, until }: TimeRange & { channel: string },
+    bucketMs: number,
+    buckets: number[],
+  ): Promise<Occurrences> {
+    return this.read(async (session) => {
+      const tables = {
+        traces: between(session, 'traces', since, until),
+        metrics: between(session, 'metrics', since, until),
+      };
+
+      const rows = await session.all<OccurrenceRow>(
+        occurrencesSql(tables, '//', bucketMs, buckets),
+        [channel, since, until, channel, since * 1_000_000, until * 1_000_000],
+      );
+
+      return toOccurrences(rows);
+    });
   }
 
   // ──────── FREE SQL ────────

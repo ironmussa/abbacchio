@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { detectChanges, type ChangeOptions } from '../../src/lib/changes.js';
 import { messagePattern } from '../../src/lib/message-pattern.js';
 import { SqliteStore } from '../../src/storage/sqlite-store.js';
-import type { LogEntry, TraceSpan } from '../../src/types.js';
+import type { LogEntry, MetricDataPoint, TraceSpan } from '../../src/types.js';
 
 const NOW = 1_700_000_000_000;
 const HOUR = 3_600_000;
@@ -49,6 +49,36 @@ function spans(count: number, hoursAgo: number, over: Partial<TraceSpan> = {}): 
         ...over,
       };
     }),
+  );
+}
+
+/** Points of a gauge, one every `everyMs` from `hoursAgo` on. */
+function gauge(
+  name: string,
+  {
+    count,
+    hoursAgo,
+    value,
+    everyMs = 10_000,
+    ...over
+  }: {
+    count: number;
+    hoursAgo: number;
+    value: number;
+    everyMs?: number;
+  } & Partial<Pick<MetricDataPoint, 'attributes' | 'unit'>>,
+): void {
+  store.insertMetrics(
+    Array.from({ length: count }, (_, i) => ({
+      name,
+      type: 'Gauge' as const,
+      unit: 'ms',
+      channel: 'app',
+      attributes: {},
+      ...over,
+      value,
+      timeUnixNano: (NOW - hoursAgo * HOUR + i * everyMs) * 1_000_000,
+    })),
   );
 }
 
@@ -197,5 +227,125 @@ describe('messagePattern', () => {
     ['[B] {"name":"TypeError","message":"X is not defined"}', '[B] TypeError: X is not defined'],
   ])('%s', (msg, pattern) => {
     expect(messagePattern(msg)).toBe(pattern);
+  });
+});
+
+describe('pauses of the interface', () => {
+  /** An hour of background work, so that an action near the pauses stands out. */
+  const background = () => gauge('ui_poll', { count: 700, hoursAgo: 0.9, value: 1, everyMs: 4000 });
+
+  const pauses = (hoursAgo = 0.9) =>
+    gauge('ui.long_frame', { count: 10, hoursAgo, value: 400, everyMs: 60_000 });
+
+  it('reports them with no history, by the action and by what was drawn', async () => {
+    background();
+    pauses();
+    gauge('thread.open', { count: 10, hoursAgo: 0.9, value: 30, everyMs: 60_000 });
+
+    gauge('ui.react_commit', {
+      count: 10,
+      hoursAgo: 0.9,
+      value: 90,
+      everyMs: 60_000,
+      attributes: { surface: 'conversation' },
+    });
+
+    gauge('ui.react_commit', {
+      count: 100,
+      hoursAgo: 0.6,
+      value: 20,
+      attributes: { surface: 'sidebar' },
+    });
+
+    const report = await detect();
+
+    expect(report.notJudged).toEqual([]);
+    expect(report.notes).toEqual([]);
+
+    expect(report.findings).toEqual([
+      expect.objectContaining({
+        kind: 'blocked',
+        channel: 'app',
+        name: 'ui.long_frame',
+        count: 10,
+        p95: 400,
+        totalMs: 4000,
+        usualBefore: 0,
+        builds: [{ version: 'no version', pauses: 10 }],
+        action: expect.objectContaining({ name: 'thread.open', source: 'metric', pausedShare: 1 }),
+        rendering: [{ value: 'surface=conversation', pauses: 10 }],
+      }),
+    ]);
+  });
+
+  it('reports pauses that were always there, and how many were usual', async () => {
+    pauses(30);
+    pauses();
+
+    expect((await detect()).findings).toEqual([
+      expect.objectContaining({ kind: 'blocked', count: 10, usualBefore: 10 }),
+    ]);
+  });
+
+  it('names no action when none stands out', async () => {
+    background();
+    pauses();
+
+    const [finding] = (await detect()).findings;
+
+    expect(finding).toMatchObject({ kind: 'blocked', count: 10 });
+    expect(finding).not.toHaveProperty('action');
+    expect(finding.summary).toContain('no action that stands out');
+  });
+
+  it('says so when the times are those of the batches', async () => {
+    gauge('ui.long_frame', { count: 10, hoursAgo: 0.5, value: 400, everyMs: 0 });
+
+    expect((await detect()).notes).toEqual([expect.stringContaining('app stamps its metrics')]);
+  });
+
+  it('separates the pauses of two actions', async () => {
+    background();
+    pauses(0.9);
+    pauses(0.4);
+    gauge('thread.open', { count: 10, hoursAgo: 0.9, value: 30, everyMs: 60_000 });
+    gauge('menu.open', { count: 10, hoursAgo: 0.4, value: 30, everyMs: 60_000 });
+
+    const { findings } = await detect();
+
+    expect(findings.map((f) => f.kind === 'blocked' && [f.action?.name, f.count])).toEqual(
+      expect.arrayContaining([
+        ['thread.open', 10],
+        ['menu.open', 10],
+      ]),
+    );
+    expect(findings).toHaveLength(2);
+  });
+
+  it('ignores short or few pauses, and slow metrics that block nobody', async () => {
+    gauge('ui.long_frame', { count: 50, hoursAgo: 0.5, value: 150 });
+    gauge('ui.long_frame', { count: 4, hoursAgo: 0.3, value: 900 });
+    gauge('http.client.duration', { count: 50, hoursAgo: 0.5, value: 900 });
+
+    expect(await kinds()).toEqual([]);
+  });
+});
+
+describe('gauges measured in milliseconds', () => {
+  it('reports one that got slower, and no other unit', async () => {
+    for (const unit of ['ms', 'By']) {
+      gauge(`load.${unit}`, { count: 50, hoursAgo: 48, value: 100, unit });
+      gauge(`load.${unit}`, { count: 50, hoursAgo: 0.5, value: 300, unit });
+    }
+
+    errors(1, 48, 'something else');
+
+    expect((await detect()).findings).toEqual([
+      expect.objectContaining({
+        kind: 'metric-slower',
+        name: 'load.ms',
+        now: expect.objectContaining({ p50: 300 }),
+      }),
+    ]);
   });
 });

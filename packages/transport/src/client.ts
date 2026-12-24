@@ -394,7 +394,8 @@ export class AbbacchioClient {
 
   /** Add a metric data point to the buffer */
   addMetric(metric: MetricRecord): void {
-    if (this.enabled) this.metrics.add(metric);
+    // Stamped now: points sent together did not happen together.
+    if (this.enabled) this.metrics.add({ time: Date.now(), ...metric });
   }
 
   async flushMetrics(force = false): Promise<void> {

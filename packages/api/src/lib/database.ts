@@ -7,6 +7,7 @@ import { mkdirSync, existsSync, unlinkSync } from 'fs';
 import { homedir } from 'os';
 import { dirname, join } from 'path';
 
+import { occurrencesSql, toOccurrences, type OccurrenceRow } from '../storage/occurrences.js';
 import { SpanProfiler } from '../storage/span-profiles.js';
 import { DEFAULT_SQL_ROWS, toSqlResult } from '../storage/sql-result.js';
 import type {
@@ -20,6 +21,7 @@ import type {
   QueryResult,
   RunSelector,
   SampleSet,
+  Occurrences,
   SpanProfile,
   SpanSample,
   SqlResult,
@@ -1186,6 +1188,37 @@ export class LogDatabase {
     for (const row of rows) profiler.add(row);
 
     return profiler.profiles();
+  }
+
+  selectGaugeProfiles({ channel, since, until }: TimeRange, periodMs: number): SpanProfile[] {
+    const profiler = new SpanProfiler(periodMs);
+
+    const rows = this.db
+      .prepare<SpanDurationRow, (string | number)[]>(
+        `SELECT channel, name, time_unix_nano / 1000000 AS time, value AS duration, 0 AS failed
+         FROM metrics
+         WHERE type = 'Gauge' AND unit = 'ms' AND time_unix_nano BETWEEN ? AND ?
+           ${channel ? 'AND channel = ?' : ''}`,
+      )
+      .iterate(since * 1_000_000, until * 1_000_000, ...(channel ? [channel] : []));
+
+    for (const row of rows) profiler.add(row);
+
+    return profiler.profiles();
+  }
+
+  selectOccurrences(
+    { channel, since, until }: TimeRange & { channel: string },
+    bucketMs: number,
+    buckets: number[],
+  ): Occurrences {
+    const rows = this.db
+      .prepare<OccurrenceRow, (string | number)[]>(
+        occurrencesSql({ traces: 'traces', metrics: 'metrics' }, '/', bucketMs, buckets),
+      )
+      .all(channel, since, until, channel, since * 1_000_000, until * 1_000_000);
+
+    return toOccurrences(rows);
   }
 
   // ──────── SQL EXECUTION ────────

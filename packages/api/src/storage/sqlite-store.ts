@@ -84,6 +84,14 @@ export class SqliteStore implements TelemetryStore {
     return this.written().selectSpanProfiles(range, periodMs);
   }
 
+  async gaugeProfiles(range: TimeRange, periodMs: number) {
+    return this.written().selectGaugeProfiles(range, periodMs);
+  }
+
+  async occurrences(range: TimeRange & { channel: string }, bucketMs: number, buckets: number[]) {
+    return this.written().selectOccurrences(range, bucketMs, buckets);
+  }
+
   async executeSql(sql: string) {
     return this.written().executeSql(sql);
   }

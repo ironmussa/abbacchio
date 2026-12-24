@@ -1,7 +1,9 @@
 /**
  * "What changed?": the recent window of telemetry against the history before
  * it. Reports errors never seen before, errors more frequent than ever, and
- * spans that got slower or started to fail.
+ * spans and time metrics that got slower or started to fail. Pauses of the
+ * interface are judged against a fixed limit instead: slow since always is
+ * still slow.
  *
  * It answers with a few findings, not with rows: the reader is an agent. A
  * channel without history is not judged, because everything in it would look new.
@@ -9,12 +11,23 @@
 import type {
   ChannelActivity,
   ErrorLog,
+  MetricPoint,
   SampleSet,
   SpanProfile,
   TelemetryStore,
   TimeRange,
 } from '../storage/store.js';
 import { messagePattern } from './message-pattern.js';
+import {
+  BUCKET_MS,
+  bucketsNear,
+  groupPauses,
+  isPauseMetric,
+  isRenderMetric,
+  MIN_PAUSES,
+  PAUSE_MS,
+  type PauseGroup,
+} from './pauses.js';
 
 const MINUTE_MS = 60_000;
 const DAY_MS = 24 * 60 * MINUTE_MS;
@@ -41,6 +54,9 @@ const MIN_FAILED_SPANS = 3;
 
 /** Rise of the failure rate that counts, in points of 0-1. */
 const FAILURE_RISE = 0.05;
+
+/** Pauses cannot overlap: with a smaller share of different times, the times are those of batches. */
+const DISTINCT_MOMENTS = 0.9;
 
 export interface ChangeOptions {
   /** End of the window, epoch ms. */
@@ -72,9 +88,23 @@ interface SpanEvidence {
   before: SpanNumbers & Pick<SpanProfile, 'usualHighP50' | 'usualHighP95'>;
 }
 
+interface PauseEvidence extends Omit<PauseGroup, 'pauses'> {
+  count: number;
+  p50: number;
+  p95: number;
+  worst: number;
+  totalMs: number;
+  /** Pauses of this metric, for whatever action, in the median earlier period that had any. */
+  usualBefore: number;
+  lastSeen: number;
+  /** Pauses per `service.version`, most first: a test instance can hold most of them. */
+  builds: { version: string; pauses: number }[];
+}
+
 export type ChangeFinding = { channel: string; summary: string } & (
   | ({ kind: 'new-error' | 'more-errors'; pattern: string; namespace?: string } & ErrorEvidence)
-  | ({ kind: 'span-failing' | 'span-slower'; name: string } & SpanEvidence)
+  | ({ kind: 'span-failing' | 'span-slower' | 'metric-slower'; name: string } & SpanEvidence)
+  | ({ kind: 'blocked'; name: string } & PauseEvidence)
 );
 
 export interface ChangeReport {
@@ -256,6 +286,12 @@ function spanFindings(recent: SpanProfile[], history: SpanProfile[]): ChangeFind
   );
 }
 
+/** Gauges get slower by the rule of the spans. */
+const slowerGauges = (recent: SpanProfile[], history: SpanProfile[]): ChangeFinding[] =>
+  spanFindings(recent, history).flatMap((finding) =>
+    finding.kind === 'span-slower' ? { ...finding, kind: 'metric-slower' as const } : [],
+  );
+
 function truncationNotes(recent: SampleSet<ErrorLog>, history: SampleSet<ErrorLog>): string[] {
   const notes: string[] = [];
 
@@ -272,7 +308,133 @@ function truncationNotes(recent: SampleSet<ErrorLog>, history: SampleSet<ErrorLo
   return notes;
 }
 
-const KIND_ORDER = ['new-error', 'span-failing', 'more-errors', 'span-slower'] as const;
+/** Nearest-rank percentile of values already sorted. */
+const percentile = (sorted: number[], fraction: number) =>
+  sorted[Math.max(0, Math.ceil(sorted.length * fraction) - 1)] ?? 0;
+
+/** Pauses in the median earlier period that had any. */
+function usualPauses(earlier: MetricPoint[], end: number, lengthMs: number): number {
+  const counts = new Map<number, number>();
+
+  for (const { timeMs } of earlier) {
+    const period = Math.floor((end - timeMs) / lengthMs);
+
+    counts.set(period, (counts.get(period) ?? 0) + 1);
+  }
+
+  return percentile(
+    [...counts.values()].sort((a, b) => a - b),
+    0.5,
+  );
+}
+
+function pausesByBuild(pauses: MetricPoint[]): PauseEvidence['builds'] {
+  const counts = new Map<string, number>();
+
+  for (const { attributes } of pauses) {
+    const version = String(attributes['service.version'] ?? 'no version');
+
+    counts.set(version, (counts.get(version) ?? 0) + 1);
+  }
+
+  return [...counts]
+    .map(([version, count]) => ({ version, pauses: count }))
+    .sort((a, b) => b.pauses - a.pauses);
+}
+
+function pauseFinding(
+  channel: string,
+  name: string,
+  { pauses, ...group }: PauseGroup,
+  usualBefore: number,
+): ChangeFinding {
+  const lengths = pauses.map((p) => p.value).sort((a, b) => a - b);
+  const p95 = percentile(lengths, 0.95);
+  const { action, rendering } = group;
+
+  const around = action
+    ? ` around ${action.name}: ${pct(action.pausedShare)} of the times it happened`
+    : ', with no action that stands out';
+
+  const [drawn] = rendering;
+
+  // Traits that go together say it better: `surface=conversation, phase=mount`.
+  const together = rendering
+    .flatMap((t) => (t.pauses === drawn?.pauses ? t.value : []))
+    .slice(0, 2);
+
+  const drawing = drawn ? `, drawing ${together.join(', ')} in ${drawn.pauses} of them` : '';
+
+  return {
+    kind: 'blocked',
+    channel,
+    name,
+    summary: `${name} reached ${PAUSE_MS} ms ${pauses.length} times (p95 ${ms(p95)})${around}${drawing}`,
+    count: pauses.length,
+    p50: percentile(lengths, 0.5),
+    p95,
+    worst: lengths.at(-1) ?? 0,
+    totalMs: Math.round(lengths.reduce((sum, value) => sum + value, 0)),
+    usualBefore,
+    lastSeen: Math.max(...pauses.map((p) => Math.round(p.timeMs))),
+    builds: pausesByBuild(pauses),
+    ...group,
+  };
+}
+
+/** The pauses of one metric in the window, one finding per action. */
+async function pauseFindings(
+  store: TelemetryStore,
+  { channel, name }: SpanProfile,
+  window: TimeRange,
+  baseline: TimeRange,
+): Promise<{ findings: ChangeFinding[]; note?: string }> {
+  const { samples } = await store.metricPointsSince(channel, name, baseline.since);
+
+  const pauses = samples.filter(
+    (p) => p.name === name && p.value >= PAUSE_MS && p.timeMs <= window.until,
+  );
+
+  const recent = pauses.filter((p) => p.timeMs >= window.since);
+
+  if (recent.length < MIN_PAUSES) return { findings: [] };
+
+  const around = await store.occurrences({ ...window, channel }, BUCKET_MS, bucketsNear(recent));
+  const renderNames = around.names.filter((n) => n.source === 'metric' && isRenderMetric(n.name));
+
+  const renders = await Promise.all(
+    renderNames.map((n) => store.metricPointsSince(channel, n.name, window.since)),
+  );
+
+  const earlier = pauses.filter((p) => p.timeMs < window.since);
+  const usual = usualPauses(earlier, baseline.until, window.until - window.since);
+
+  const groups = groupPauses(
+    recent,
+    around,
+    renders.flatMap((r) => r.samples),
+  );
+
+  const moments = new Set(recent.map((p) => p.timeMs)).size;
+
+  return {
+    findings: groups.map((group) => pauseFinding(channel, name, group, usual)),
+    // Transports up to 0.3.1 give every metric the time of its batch.
+    note:
+      moments < recent.length * DISTINCT_MOMENTS
+        ? `${channel} stamps its metrics when it sends them, not when they happen: "around" in its blocked findings means within the same few seconds. Update its transport.`
+        : undefined,
+  };
+}
+
+const KIND_ORDER = [
+  'new-error',
+  'span-failing',
+  'more-errors',
+  'blocked',
+  'span-slower',
+  'metric-slower',
+] as const;
 
 export async function detectChanges(
   store: TelemetryStore,
@@ -299,6 +461,8 @@ export async function detectChanges(
   const pastErrors = await store.errorLogs(baseline);
   const recentSpans = await store.spanProfiles(window, windowMs);
   const pastSpans = await store.spanProfiles(baseline, windowMs);
+  const recentGauges = await store.gaugeProfiles(window, windowMs);
+  const pastGauges = await store.gaugeProfiles(baseline, windowMs);
 
   const judged = <T extends { channel: string }>(rows: T[]) =>
     rows.filter((r) => known.has(r.channel));
@@ -306,7 +470,19 @@ export async function detectChanges(
   const all = [
     ...errorFindings(judged(recentErrors.samples), pastErrors.samples, baseline, windowMs),
     ...spanFindings(judged(recentSpans), pastSpans),
+    ...slowerGauges(judged(recentGauges), pastGauges),
   ];
+
+  // Against a limit, not against the history: a channel without one is judged too.
+  const pauseNotes: string[] = [];
+
+  for (const profile of recentGauges.filter((p) => isPauseMetric(p.name))) {
+    const { findings: blocked, note } = await pauseFindings(store, profile, window, baseline);
+
+    all.push(...blocked);
+
+    if (note) pauseNotes.push(note);
+  }
 
   const findings = KIND_ORDER.flatMap((kind) => all.filter((f) => f.kind === kind));
 
@@ -317,6 +493,6 @@ export async function detectChanges(
     notJudged: activity.map((a) => a.channel).filter((name) => !known.has(name)),
     findings: findings.slice(0, limit),
     omitted: Math.max(0, findings.length - limit),
-    notes: truncationNotes(recentErrors, pastErrors),
+    notes: [...truncationNotes(recentErrors, pastErrors), ...pauseNotes],
   };
 }

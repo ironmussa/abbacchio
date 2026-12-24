@@ -8,10 +8,11 @@ An agent that only reads source code guesses. With Abbacchio it can see the erro
 | --------------------------- | ------------------------------------------------------------------------------------------------------- |
 | `instrument-with-abbacchio` | Make an app send its logs, metrics and traces, new or with gaps, and check that they arrive             |
 | `abbacchio-query`           | Answer "what happened?": find errors, follow a trace, measure how long something takes                  |
+| `find-problems`             | Check for each type of problem: errors, frozen screens, slow operations, repeated work, memory, noise   |
 | `improve-from-telemetry`    | Go from the data to a verified fix: rank the problems, find the code, fix the cause, confirm it is gone |
 
 ```bash
-npx skills add ironmussa/abbacchio --skill instrument-with-abbacchio --skill abbacchio-query --skill improve-from-telemetry
+npx skills add ironmussa/abbacchio --skill instrument-with-abbacchio --skill abbacchio-query --skill find-problems --skill improve-from-telemetry
 ```
 
 Then ask in plain words: "fix the errors in the logs", "why is this endpoint slow?", "did my change cause a regression?".
@@ -337,7 +338,7 @@ Abbacchio is meant to be read by an agent as much as by a person. There are two 
 Three [agent skills](https://code.claude.com/docs/en/skills) teach an agent the whole loop: make the app send its data, read what it sent, and turn that into fixes. They work in any project, whatever its language, and need only Bun and a running server.
 
 ```
-instrument-with-abbacchio ──▶ abbacchio-query ──▶ improve-from-telemetry
+instrument-with-abbacchio ──▶ abbacchio-query ──▶ find-problems ──▶ improve-from-telemetry
  make the app send it          read what it did      fix what the data shows
         ▲                                                     │
         └──────────── a cause needs a signal that is missing ─┘
@@ -349,13 +350,15 @@ Ask: "send this app's logs to Abbacchio", "add telemetry to the worker", "why do
 **`abbacchio-query`: answer "what happened?".** Read-only. It knows the schema, the SQL endpoint, the MCP tools and the query recipes: errors in a window, everything one trace did, how long an operation takes, a metric over time, two versions compared.
 Ask: "show the errors of the last hour", "how long does `db.query` take?", "follow this trace".
 
+**`find-problems`: know what is wrong without knowing what to ask.** It runs one check per type of problem and answers found, clear or no data for each, with a guide to confirm it and its false positives.
+
 **`improve-from-telemetry`: go from the data to a verified fix.** It ranks what is wrong (errors, failing and slow spans, noisy logs, what metrics add up to over a day, the callers that poll and the bytes they move), finds the code behind each problem, says whether its cause is in the code or in the design, presents a plan and waits, fixes the cause and checks with new data that it is gone.
 Ask: "fix the errors in the logs", "make this faster", "did my change cause a regression?".
 
 Install them in your project:
 
 ```bash
-npx skills add ironmussa/abbacchio --skill instrument-with-abbacchio --skill abbacchio-query --skill improve-from-telemetry
+npx skills add ironmussa/abbacchio --skill instrument-with-abbacchio --skill abbacchio-query --skill find-problems --skill improve-from-telemetry
 ```
 
 Each skill brings a script you can also run yourself:
@@ -363,6 +366,7 @@ Each skill brings a script you can also run yourself:
 ```bash
 bun .claude/skills/instrument-with-abbacchio/inventory.ts .  # what the app sends, and where it does not
 bun .claude/skills/abbacchio-query/sql.ts "SELECT level_label, COUNT(*) AS n FROM logs GROUP BY 1"
+bun .claude/skills/find-problems/detect.ts                # every type of problem, last 24 h
 bun .claude/skills/improve-from-telemetry/triage.ts 60    # what went wrong in the last hour, ranked
 bun .claude/skills/improve-from-telemetry/triage.ts 1440  # what costs the most over a day: metric totals, pollers, bytes
 ```

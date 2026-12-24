@@ -361,6 +361,53 @@ export function describeStoreContract(
         ]);
         expect(await store.spanProfiles({ ...all, channel: 'no' }, 50)).toEqual([]);
       });
+
+      it('summarizes gauges in milliseconds, and no other metric', async () => {
+        const slow = Array.from({ length: 40 }, (_, i) =>
+          point(i, { name: 'ui.paint', unit: 'ms', value: i + 1 }),
+        );
+
+        store.insertMetrics([
+          ...slow,
+          point(1, { name: 'heap', unit: 'By' }),
+          point(1, { name: 'hist', unit: 'ms', type: 'Histogram' }),
+          point(500, { name: 'ui.paint', unit: 'ms', value: 9999 }),
+        ]);
+
+        expect(await store.gaugeProfiles({ ...all, channel: 'app' }, 50)).toEqual([
+          {
+            channel: 'app',
+            name: 'ui.paint',
+            count: 40,
+            errors: 0,
+            p50: 20,
+            p95: 38,
+            usualHighP50: 20,
+            usualHighP95: null,
+          },
+        ]);
+      });
+
+      it('says which names appear in some buckets of time, and how often elsewhere', async () => {
+        store.insertSpans([span(0), span(1), span(25), span(90), span(20, { channel: 'other' })]);
+        store.insertMetrics([point(25, { name: 'opened' }), point(60, { name: 'never near' })]);
+
+        const first = T0 / 10;
+
+        expect(
+          await store.occurrences({ ...all, channel: 'app' }, 10, [first, first + 2, first + 3]),
+        ).toEqual({
+          active: 4,
+          names: [
+            { source: 'metric', name: 'opened', total: 1, hits: [first + 2] },
+            { source: 'span', name: 'GET /users', total: 3, hits: [first, first + 2] },
+          ],
+        });
+        expect(await store.occurrences({ ...all, channel: 'app' }, 10, [])).toEqual({
+          active: 0,
+          names: [],
+        });
+      });
     });
 
     describe('SQL', () => {

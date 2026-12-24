@@ -129,6 +129,8 @@ export interface MetricRecord {
   unit?: string;
   type: 'sum' | 'gauge';
   value: number;
+  /** When it was measured, epoch ms. The clients set it when the metric is added. */
+  time?: number;
   attributes?: Attributes;
   isMonotonic?: boolean;
 }
@@ -282,7 +284,7 @@ export function buildMetricsPayload(
     const first = records[0];
 
     const dataPoints = records.map((r): OtlpNumberDataPoint => ({
-      timeUnixNano: String(Date.now() * 1_000_000),
+      timeUnixNano: String((r.time ?? Date.now()) * 1_000_000),
       asDouble: r.value,
       attributes: r.attributes ? toAttributes(r.attributes) : [],
     }));

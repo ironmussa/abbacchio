@@ -153,6 +153,20 @@ export interface SpanProfile {
   usualHighP95: number | null;
 }
 
+/** In how many buckets of time each span and metric name of a channel appears. */
+export interface Occurrences {
+  /** Buckets in which the channel sent any span or metric. */
+  active: number;
+  /** Only the names seen in one of the buckets asked for. */
+  names: {
+    name: string;
+    source: 'span' | 'metric';
+    total: number;
+    /** The buckets asked for that it appears in. */
+    hits: number[];
+  }[];
+}
+
 /** Which logs a cursor read returns. */
 export interface LogFilter {
   channel?: string;
@@ -200,6 +214,14 @@ export interface TelemetryStore {
   errorLogs(range: TimeRange): Promise<SampleSet<ErrorLog>>;
   /** Every span name of the range summarized, as a whole and by periods of `periodMs`. */
   spanProfiles(range: TimeRange, periodMs: number): Promise<SpanProfile[]>;
+  /** The same summary of every Gauge measured in milliseconds; its points never fail. */
+  gaugeProfiles(range: TimeRange, periodMs: number): Promise<SpanProfile[]>;
+  /** What the channel recorded in the given buckets, each `bucketMs` long and counted from the epoch. */
+  occurrences(
+    range: TimeRange & { channel: string },
+    bucketMs: number,
+    buckets: number[],
+  ): Promise<Occurrences>;
 
   /** Runs one read-only SELECT in the engine's own SQL dialect; rejects anything else. */
   executeSql(sql: string): Promise<SqlResult>;

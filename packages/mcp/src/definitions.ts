@@ -92,7 +92,7 @@ export const tools: Tool[] = [
   {
     name: 'what_changed',
     description:
-      'What is new or worse in the recent telemetry compared with the history before it. Start here to investigate a problem or to check a change. Reports errors never seen before (new-error), errors more frequent than in any earlier period (more-errors), spans that started to fail (span-failing) and spans that got slower (span-slower), each with counts, first time seen and an example trace. An empty `activity` means nothing was sent in the window, not that nothing is wrong. Channels in `notJudged` have no history to compare with. Metrics are not judged: use compare_runs. Requires the Abbacchio API (ABBACCHIO_URL).',
+      'What is new or worse in the recent telemetry compared with the history before it. Start here to investigate a problem or to check a change. Reports errors never seen before (new-error), errors more frequent than in any earlier period (more-errors), spans that started to fail (span-failing) and spans or time metrics that got slower (span-slower, metric-slower). It also reports the interface or event loop freezing for 200 ms or more (blocked), even when it always did, with the action near the pauses and what was being drawn, each with counts, first time seen and an example trace. An empty `activity` means nothing was sent in the window, not that nothing is wrong. Channels in `notJudged` have no history to compare with. Metrics other than gauges in milliseconds are not judged: use compare_runs. Requires the Abbacchio API (ABBACCHIO_URL).',
     inputSchema: {
       type: 'object',
       properties: {
