@@ -27,7 +27,7 @@ itself, any app with the Pino/Winston/Bunyan/browser/Python transport).
 Steps 1–3 only read: telemetry, code, git history. **Do not edit a file, run a
 formatter, install a package or create a branch before the user approves the
 plan in step 4.** The only exception is a user who already said, in this
-request, to go ahead without asking ("just fix it", "no preguntes", "apply
+request, to go ahead without asking ("just fix it", "do not ask", "apply
 everything"): then show the plan anyway and continue without waiting.
 
 Work one problem at a time, highest impact first. Do not batch unrelated fixes

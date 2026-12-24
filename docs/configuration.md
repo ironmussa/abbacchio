@@ -100,7 +100,7 @@ recent days and one compressed Parquet file per table and day for the rest.
 Everything stays queryable, from the dashboard, the API and SQL. On a real
 database, 964 MB of SQLite became about 25 MB of Parquet plus the last day in
 DuckDB. The measurements are in
-[storage-experiments.md](storage-experiments.md) (in Spanish).
+[storage-experiments.md](storage-experiments.md).
 
 ```bash
 bun add @duckdb/node-api                      # about 93 MB, only for this engine

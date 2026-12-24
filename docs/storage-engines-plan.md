@@ -1,38 +1,38 @@
-# Plan: motores de almacenamiento intercambiables
+# Plan: interchangeable storage engines
 
-Estado: implementado (fases 1 a 4). Falta de la fase 0 probar macOS y Windows y explicar la pausa de 378 ms. Cómo usarlo: [configuration.md](configuration.md#duckdb--parquet). La interfaz vigente está en `packages/api/src/storage/store.ts`. Las mediciones están en [storage-experiments.md](storage-experiments.md).
+Status: implemented (phases 1 to 4). Left from phase 0: testing macOS and Windows, and explaining the 378 ms pause. How to use it: [configuration.md](configuration.md#duckdb--parquet). The current interface is in `packages/api/src/storage/store.ts`. The measurements are in [storage-experiments.md](storage-experiments.md).
 
-## Objetivo
+## Goal
 
-Elegir el almacenamiento con una variable, sin que las rutas, el dashboard ni el MCP sepan cuál se usa:
+Choose the storage with one variable, without the routes, the dashboard or the MCP server knowing which one is in use:
 
-| `ABBACCHIO_STORAGE`    | Datos recientes | Historial                        | Para quién                            |
-| ---------------------- | --------------- | -------------------------------- | ------------------------------------- |
-| `sqlite` (por defecto) | SQLite          | SQLite, con los límites actuales | Sin dependencias, búsqueda con índice |
-| `duckdb-parquet`       | DuckDB, ~24 h   | Parquet diario                   | Guardar meses o años                  |
+| `ABBACCHIO_STORAGE` | Recent data   | History                         | For whom                        |
+| ------------------- | ------------- | ------------------------------- | ------------------------------- |
+| `sqlite` (default)  | SQLite        | SQLite, with the current limits | No dependencies, indexed search |
+| `duckdb-parquet`    | DuckDB, ~24 h | Daily Parquet                   | Keeping months or years         |
 
-**Los motores no se mezclan.** `duckdb-parquet` no usa SQLite. Un solo motor significa un solo dialecto SQL, archivado en una transacción, y ni extensión de 54 MB ni riesgo de abrir la base con dos copias de SQLite. A cambio, las lecturas puntuales pasan de menos de 1 ms a entre 2 y 14 ms, y no hay índice de texto.
+**The engines are not mixed.** `duckdb-parquet` does not use SQLite. One engine means one SQL dialect, archiving in a transaction, and neither a 54 MB extension nor the risk of opening the database with two copies of SQLite. In exchange, single-record reads go from under 1 ms to between 2 and 14 ms, and there is no text index.
 
-## Situación actual
+## Situation before the change
 
-- Las rutas, `bench.ts` y el monitor usan `getDatabase()`, que devuelve la clase concreta `LogDatabase` (1,498 líneas en `database.ts`).
-- Todas las lecturas son síncronas. DuckDB es asíncrono, así que **la interfaz tiene que serlo**.
-- El MCP abre `logs.db` directamente y tiene sus propias consultas SQL.
-- `CompareDataSource` ya es una interfaz pequeña de este tipo.
+- The routes, `bench.ts` and the monitor use `getDatabase()`, which returns the concrete class `LogDatabase` (1,498 lines in `database.ts`).
+- Every read is synchronous. DuckDB is asynchronous, so **the interface has to be too**.
+- The MCP server opens `logs.db` directly and has its own SQL queries.
+- `CompareDataSource` is already a small interface of this kind.
 
-## Interfaz
+## Interface
 
 ```ts
 interface TelemetryStore {
   readonly capabilities: { sqlDialect: 'sqlite' | 'duckdb'; fullTextIndex: boolean };
 
-  // Escritura: solo encola, como hoy.
+  // Writes: only queue, as today.
   insertLogs(entries: LogEntry[]): void;
   insertMetrics(points: MetricDataPoint[]): void;
   insertSpans(spans: TraceSpan[]): void;
   flush(): Promise<void>;
 
-  // Lectura
+  // Reads
   queryLogs(opts: QueryOpts): Promise<QueryResult>;
   logsAfter(id: string, filter: LogFilter): Promise<LogEntry[]>;
   logsBefore(id: string, filter: LogFilter): Promise<LogPage>;
@@ -50,97 +50,97 @@ interface TelemetryStore {
   versions(channel?: string): Promise<VersionInfo[]>;
   executeSql(sql: string): Promise<SqlResult>;
 
-  // Mantenimiento
+  // Maintenance
   clear(channel?: string): Promise<void>;
   deleteChannel(channel: string): Promise<void>;
   close(): Promise<void>;
 }
 ```
 
-La interfaz habla de operaciones, no de SQL. Un motor nuevo implementa estos métodos y pasa las mismas pruebas.
+The interface speaks of operations, not of SQL. A new engine implements these methods and passes the same tests.
 
 ```
 packages/api/src/storage/
-├── store.ts             interfaz y tipos
-├── index.ts             elige el motor
-├── sqlite/              el LogDatabase actual
+├── store.ts             interface and types
+├── index.ts             chooses the engine
+├── sqlite/              the current LogDatabase
 └── duckdb-parquet/
-    ├── store.ts         escritura y consultas
-    ├── views.ts         vistas que unen DuckDB y Parquet
+    ├── store.ts         writes and queries
+    ├── views.ts         views that join DuckDB and Parquet
     └── archiver.ts      DuckDB → Parquet
 ```
 
-## Diseño de `duckdb-parquet`
+## Design of `duckdb-parquet`
 
 ```
 ~/.abbacchio/
-├── telemetry.duckdb                  ← últimas 24 h + registro de archivos
+├── telemetry.duckdb                  ← last 24 h + register of files
 └── archive/
     ├── metrics/2026-12-22/part-1.parquet
     ├── logs/2026-12-22/part-1.parquet
     └── traces/2026-12-22/part-1.parquet
 ```
 
-### Escritura
+### Writes
 
-La cola actual se mantiene y se vacía cada 100 ms con un appender. Una conexión escribe y otra lee. Las filas llevan un `seq` creciente propio, que sustituye al `rowid` en la paginación.
+The current queue stays and is emptied every 100 ms with an appender. One connection writes and another reads. Rows carry their own growing `seq`, which replaces `rowid` in pagination.
 
-### Consultas
+### Queries
 
-Las vistas `logs`, `metrics` y `traces` unen la tabla reciente con los Parquet registrados. Las usan tanto la interfaz como el SQL libre, así que todo el historial se consulta igual. Para los casos frecuentes, como los últimos logs, se mira primero solo la tabla reciente.
+The views `logs`, `metrics` and `traces` join the recent table with the registered Parquet files. Both the interface and free SQL use them, so the whole history is queried in the same way. For frequent cases, such as the latest logs, only the recent table is read first.
 
-### Archivado seguro
+### Safe archiving
 
-1. Escribir `part-N.parquet.tmp` con las filas de más de 24 h.
-2. Releerlo y comparar filas y contenido con el origen.
-3. Sincronizar a disco y renombrar.
-4. En **una transacción**: registrar el archivo en `archive_files` y borrar esas filas.
+1. Write `part-N.parquet.tmp` with the rows older than 24 h.
+2. Read it back and compare rows and content with the source.
+3. Sync to disk and rename.
+4. In **one transaction**: register the file in `archive_files` and delete those rows.
 
-`archive_files` guarda ruta, rangos de tiempo, último `seq`, filas y tamaño. Solo se leen los archivos registrados: un corte a mitad de camino deja como mucho un archivo huérfano, que nadie lee, sin perder ni duplicar filas.
+`archive_files` keeps the path, time ranges, last `seq`, rows and size. Only registered files are read: a crash halfway leaves at most an orphan file, which nobody reads, without losing or duplicating rows.
 
-### Casos que hay que resolver
+### Cases to solve
 
-| Caso                                      | Propuesta                                                                    |
-| ----------------------------------------- | ---------------------------------------------------------------------------- |
-| Datos que llegan tarde a un día archivado | Esperan en DuckDB; con 5000 filas, otro `part-N`                             |
-| Un span reenviado después de archivarse   | **No resuelto:** quedan las dos versiones                                    |
-| Borrar un canal                           | Se reescriben sus archivos y se registran en una sola transacción            |
-| Los límites `SQLITE_MAX_*`                | No se aplican a este motor; manda el límite de disco                         |
-| Falta DuckDB                              | Error claro al arrancar; nunca volver a `sqlite` en silencio                 |
-| Traer los datos de `logs.db`              | `abbacchio storage import`, leyendo con `bun:sqlite`; el original no se toca |
+| Case                                       | Proposal                                                                           |
+| ------------------------------------------ | ---------------------------------------------------------------------------------- |
+| Data that arrives late for an archived day | It waits in DuckDB; with 5,000 rows, another `part-N`                              |
+| A span sent again after being archived     | **Not solved:** both versions remain                                               |
+| Deleting a channel                         | Its files are rewritten and registered in a single transaction                     |
+| The `SQLITE_MAX_*` limits                  | They do not apply to this engine; the disk limit rules                             |
+| DuckDB is missing                          | A clear error at startup; never fall back to `sqlite` in silence                   |
+| Bringing the data of `logs.db`             | `abbacchio storage import`, reading with `bun:sqlite`; the original is not touched |
 
-### Retención
+### Retention
 
-`ABBACCHIO_ARCHIVE_MAX_BYTES` (por ejemplo, 20 GB): al superarlo se borran los días más antiguos. El límite por tiempo sería opcional.
+`ABBACCHIO_ARCHIVE_MAX_BYTES` (for example, 20 GB): above it, the oldest days are deleted. A time limit would be optional.
 
-### Instalación
+### Installation
 
-`@duckdb/node-api` como dependencia opcional, cargada solo con este motor y excluida del bundle.
+`@duckdb/node-api` as an optional dependency, loaded only with this engine and left out of the bundle.
 
-## Compatibilidad
+## Compatibility
 
-- **SQL:** en `duckdb-parquet` se usa el dialecto de DuckDB. `datetime(x, 'unixepoch')` y `logs_fts MATCH` necesitan otra forma. `capabilities.sqlDialect` permite que el dashboard y las skills muestren los ejemplos correctos.
-- **Seguridad de `/api/sql`:** la lista de palabras prohibidas actual no basta. DuckDB puede leer archivos con `read_csv` o `read_parquet`, así que hay que limitar el acceso al directorio de datos y bloquear la configuración.
-- **MCP:** con este motor debe consultar al servidor por HTTP, porque DuckDB bloquea el archivo. Sin el servidor activo no hay acceso a los datos recientes, y el MCP debe decirlo. Con `sqlite` sigue como hoy.
-- **Búsqueda de texto:** sin índice, con `ILIKE`. En las pruebas tardó 8 ms sobre un día y unos 60 ms sobre una semana. Encuentra texto en cualquier parte, no solo al principio de palabra.
-- **`api-rs`:** queda fuera; solo funciona con `sqlite`.
+- **SQL:** `duckdb-parquet` uses DuckDB's dialect. `datetime(x, 'unixepoch')` and `logs_fts MATCH` need another form. `capabilities.sqlDialect` lets the dashboard and the skills show the right examples.
+- **Security of `/api/sql`:** the current list of forbidden words is not enough. DuckDB can read files with `read_csv` or `read_parquet`, so access must be limited to the data directory and the configuration locked.
+- **MCP:** with this engine it must ask the server over HTTP, because DuckDB locks the file. Without the server running there is no access to the recent data, and the MCP server must say so. With `sqlite` it stays as today.
+- **Text search:** without an index, with `ILIKE`. In the tests it took 8 ms over a day and about 60 ms over a week. It finds text anywhere, not only at the beginning of a word.
+- **`api-rs`:** out of scope; it only works with `sqlite`.
 
-## Fases
+## Phases
 
-Cada una es un PR que se puede integrar por separado.
+Each one is a PR that can be merged on its own.
 
-| Fase                  | Trabajo                                                                                                                                         | Terminado cuando                                         |
-| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
-| **0. Prueba técnica** | Linux, macOS y Windows; origen de la pausa de 378 ms y si conviene un Worker; corte durante el archivado; acceso a archivos bloqueado desde SQL | Se confirma o se cambia el diseño                        |
-| **1. Adaptador**      | Interfaz asíncrona, `SqliteStore` y pruebas comunes para cualquier motor                                                                        | Mismo comportamiento y `abbacchio bench` sin regresiones |
-| **2. DuckDB**         | Escritura y lectura de logs, métricas y spans, aún sin archivar                                                                                 | Pasa las pruebas comunes                                 |
-| **3. Parquet**        | Archivador, `archive_files`, vistas unidas, límite de disco                                                                                     | Interrumpir cada paso no pierde ni duplica filas         |
-| **4. Uso diario**     | Importar desde SQLite, MCP por HTTP, skills, dashboard y docs                                                                                   | Se puede activar siguiendo solo la documentación         |
+| Phase                 | Work                                                                                                                                 | Done when                                               |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------- |
+| **0. Technical test** | Linux, macOS and Windows; origin of the 378 ms pause and whether a Worker helps; crash while archiving; file access blocked from SQL | The design is confirmed or changed                      |
+| **1. Adapter**        | Asynchronous interface, `SqliteStore` and common tests for any engine                                                                | Same behavior and `abbacchio bench` with no regressions |
+| **2. DuckDB**         | Writing and reading logs, metrics and spans, still without archiving                                                                 | It passes the common tests                              |
+| **3. Parquet**        | Archiver, `archive_files`, joined views, disk limit                                                                                  | Interrupting any step neither loses nor duplicates rows |
+| **4. Daily use**      | Import from SQLite, MCP over HTTP, skills, dashboard and docs                                                                        | It can be turned on by following only the documentation |
 
-La fase 1 sirve aunque nunca se añada DuckDB.
+Phase 1 is useful even if DuckDB is never added.
 
-## Decisiones pendientes
+## Pending decisions
 
-1. **¿Cuánto tiempo queda en DuckDB antes de archivar?** Se proponen 24 h (~24 MB al ritmo medido).
-2. **¿Qué límite de disco por defecto?** Se propone 20 GB, unos 6 años al ritmo medido.
-3. **¿Debe `duckdb-parquet` ser algún día el valor por defecto?** Por ahora no: añade 93 MB a la instalación.
+1. **How long does data stay in DuckDB before archiving?** 24 h is proposed (~24 MB at the measured rate).
+2. **Which default disk limit?** 20 GB is proposed, about 6 years at the measured rate.
+3. **Should `duckdb-parquet` ever be the default?** Not for now: it adds 93 MB to the installation.

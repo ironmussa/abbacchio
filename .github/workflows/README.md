@@ -1,39 +1,39 @@
 # GitHub Actions Workflows
 
-Este directorio contiene los workflows de CI/CD para Abbacchio.
+This directory holds Abbacchio's CI/CD workflows.
 
-## Publicar todo con un tag
+## Publish everything with a tag
 
-Todos los paquetes llevan la misma versión. Un tag publica todo con esa versión.
+Every package carries the same version. One tag publishes everything with that version.
 
 ```bash
-# 1. Sube la versión en todos los paquetes (patch, minor, major o x.y.z)
+# 1. Raise the version in every package (patch, minor, major or x.y.z)
 bun scripts/bump-version.js patch
 bun install
 
-# 2. Commit y tag
+# 2. Commit and tag
 git commit -am "chore: release v0.3.2"
 git tag v0.3.2
 git push origin master v0.3.2
 ```
 
-Un push a `master` sin tag no publica nada.
+A push to `master` without a tag publishes nothing.
 
 ## Workflows
 
-| Workflow    | Archivo       | Trigger              | Qué hace                                            |
-| ----------- | ------------- | -------------------- | --------------------------------------------------- |
-| **CI**      | `ci.yml`      | Push y PR a `master` | Build, lint, formato y tests                        |
-| **Release** | `release.yml` | Tag `v*`             | Publica en npm y PyPI                               |
-| **Release** | `release.yml` | Manual (Actions)     | Ensayo: compila y empaqueta todo, sin publicar nada |
+| Workflow    | File          | Trigger                 | What it does                                              |
+| ----------- | ------------- | ----------------------- | --------------------------------------------------------- |
+| **CI**      | `ci.yml`      | Push and PR to `master` | Build, lint, format and tests                             |
+| **Release** | `release.yml` | Tag `v*`                | Publishes to npm and PyPI                                 |
+| **Release** | `release.yml` | Manual (Actions)        | Rehearsal: builds and packs everything, publishes nothing |
 
-## Qué hace el release
+## What the release does
 
 ```
 git push origin v0.3.2
         │
         ▼
-  verify + checks ── versiones iguales al tag y pruebas en verde; si no, se detiene aquí
+  verify + checks ── versions match the tag and tests are green; otherwise it stops here
         │
    ┌────┴────┐
    ▼         ▼
@@ -43,92 +43,92 @@ git push origin v0.3.2
  npmjs      PyPI
 ```
 
-Antes de publicar corren dos jobs: `verify` (todas las versiones coinciden con el tag) y `checks` (build, lint, formato y tests, los mismos del CI). Si alguno falla, no se publica nada.
+Two jobs run before publishing: `verify` (every version matches the tag) and `checks` (build, lint, format and tests, the same as CI). If either fails, nothing is published.
 
-| Paquete                        | Registro | Orden                  |
-| ------------------------------ | -------- | ---------------------- |
-| `@abbacchio/otlp-core`         | npm      | Primero                |
-| `@abbacchio/transport`         | npm      | Después de `otlp-core` |
-| `@abbacchio/browser-transport` | npm      | Después de `otlp-core` |
-| `@abbacchio/api`               | npm      |                        |
-| `@abbacchio/mcp`               | npm      |                        |
-| `abbacchio-transport`          | PyPI     |                        |
+| Package                        | Registry | Order             |
+| ------------------------------ | -------- | ----------------- |
+| `@abbacchio/otlp-core`         | npm      | First             |
+| `@abbacchio/transport`         | npm      | After `otlp-core` |
+| `@abbacchio/browser-transport` | npm      | After `otlp-core` |
+| `@abbacchio/api`               | npm      |                   |
+| `@abbacchio/mcp`               | npm      |                   |
+| `abbacchio-transport`          | PyPI     |                   |
 
-Una versión que ya está en el registro se salta. Por eso, si el release falla a medias, se puede volver a ejecutar el mismo workflow (**Re-run failed jobs**) sin cambiar el tag.
+A version that is already in the registry is skipped. So when a release fails halfway, the same workflow can run again (**Re-run failed jobs**) without changing the tag.
 
-## Configuración requerida
+## Required configuration
 
-### Trusted publishing (npm y PyPI)
+### Trusted publishing (npm and PyPI)
 
-No hay tokens. npm y PyPI confían en este repositorio y en el archivo `release.yml`. Se configura una vez por paquete:
+There are no tokens. npm and PyPI trust this repository and the file `release.yml`. It is configured once per package:
 
-**npm** (en npmjs.com, en cada paquete: Settings → Trusted Publisher → GitHub Actions)
+**npm** (on npmjs.com, in each package: Settings → Trusted Publisher → GitHub Actions)
 
-| Campo                | Valor         |
+| Field                | Value         |
 | -------------------- | ------------- |
 | Organization or user | `ironmussa`   |
 | Repository           | `abbacchio`   |
 | Workflow filename    | `release.yml` |
-| Environment          | (vacío)       |
+| Environment          | (empty)       |
 
-Los cinco paquetes: `@abbacchio/otlp-core`, `@abbacchio/transport`, `@abbacchio/browser-transport`, `@abbacchio/api`, `@abbacchio/mcp`.
+The five packages: `@abbacchio/otlp-core`, `@abbacchio/transport`, `@abbacchio/browser-transport`, `@abbacchio/api`, `@abbacchio/mcp`.
 
-npm solo deja configurar un paquete que ya existe. Para la primera versión de un paquete nuevo, el workflow usa el secreto `NPM_TOKEN` como respaldo: npm intenta primero trusted publishing y, si el paquete no lo tiene, usa el token.
+npm only lets you configure a package that already exists. For the first version of a new package, the workflow uses the `NPM_TOKEN` secret as a fallback: npm tries trusted publishing first and, if the package does not have it, uses the token.
 
-El orden para un paquete nuevo:
+The order for a new package:
 
-1. Deja `NPM_TOKEN` en los secretos del repositorio (un token granular con permiso de escritura sobre el scope `@abbacchio`).
-2. Publica con el tag. El paquete nuevo sale con el token.
-3. Configura el trusted publisher del paquete en npmjs.com.
-4. Cuando los cinco paquetes lo tengan, borra `NPM_TOKEN`. Desde ahí todo se publica sin token.
+1. Leave `NPM_TOKEN` in the repository's secrets (a granular token with write permission on the `@abbacchio` scope).
+2. Publish with the tag. The new package goes out with the token.
+3. Configure the package's trusted publisher on npmjs.com.
+4. When the five packages have it, delete `NPM_TOKEN`. From then on everything is published without a token.
 
-Los paquetes no se pueden compilar en Windows (`tsrs` no tiene binario para esa plataforma), así que publicar a mano desde una máquina Windows no es una opción.
+The packages cannot be built on Windows (`tsrs` has no binary for that platform), so publishing by hand from a Windows machine is not an option.
 
-**PyPI** (en pypi.org, proyecto `abbacchio-transport`: Settings → Publishing)
+**PyPI** (on pypi.org, project `abbacchio-transport`: Settings → Publishing)
 
-| Campo            | Valor         |
+| Field            | Value         |
 | ---------------- | ------------- |
 | Owner            | `ironmussa`   |
 | Repository name  | `abbacchio`   |
 | Workflow name    | `release.yml` |
-| Environment name | (vacío)       |
+| Environment name | (empty)       |
 
-Los valores distinguen mayúsculas de minúsculas. Si se renombra `release.yml` o el repositorio cambia de organización, hay que actualizar ambos registros.
+The values are case-sensitive. If `release.yml` is renamed or the repository moves to another organization, both registries must be updated.
 
-El campo `repository.url` de cada `package.json` debe ser `https://github.com/ironmussa/abbacchio`: npm lo compara con el repositorio que publica.
+The `repository.url` field of each `package.json` must be `https://github.com/ironmussa/abbacchio`: npm compares it with the repository that publishes.
 
-### Secretos (Settings → Secrets and variables → Actions)
+### Secrets (Settings → Secrets and variables → Actions)
 
-`NPM_TOKEN` solo hace falta para la primera versión de un paquete nuevo (ver arriba). Con los cinco paquetes en trusted publishing, se borra.
+`NPM_TOKEN` is only needed for the first version of a new package (see above). Once the five packages use trusted publishing, delete it.
 
-## Ensayo sin publicar
+## Rehearse without publishing
 
-1. Ve a **Actions → Release**
+1. Go to **Actions → Release**
 2. Click **"Run workflow"**
 
-Corre las mismas pruebas y después compila y empaqueta los paquetes de npm y de Python sin publicarlos.
+It runs the same tests, then builds and packs the npm and Python packages without publishing them.
 
 ## Troubleshooting
 
-### El job `verify` falla
+### The `verify` job fails
 
-Algún archivo tiene otra versión que el tag. El log dice cuál. Corre `bun scripts/bump-version.js <versión>`, haz commit y mueve el tag a ese commit.
+Some file has a version other than the tag's. The log says which. Run `bun scripts/bump-version.js <version>`, commit, and move the tag to that commit.
 
-### npm responde 404 o 403 al publicar
+### npm answers 404 or 403 when publishing
 
-- El paquete no tiene trusted publisher, o algún campo no coincide exactamente (`ironmussa`, `abbacchio`, `release.yml`).
-- El paquete nunca se ha publicado y falta el secreto `NPM_TOKEN` para su primera versión (ver arriba).
-- `repository.url` del `package.json` no apunta a `ironmussa/abbacchio`.
+- The package has no trusted publisher, or some field does not match exactly (`ironmussa`, `abbacchio`, `release.yml`).
+- The package was never published and the `NPM_TOKEN` secret for its first version is missing (see above).
+- `repository.url` in `package.json` does not point to `ironmussa/abbacchio`.
 
-### PyPI rechaza la publicación
+### PyPI rejects the publication
 
-El trusted publisher del proyecto no apunta a `ironmussa/abbacchio` con `release.yml`.
+The project's trusted publisher does not point to `ironmussa/abbacchio` with `release.yml`.
 
-### El job `checks` falla
+### The `checks` job fails
 
-Es lo mismo que corre el CI. Reproduce en local con `bun run build`, `bun run lint`, `bun run format:check` y `bun run test`.
+It is the same that CI runs. Reproduce it locally with `bun run build`, `bun run lint`, `bun run format:check` and `bun run test`.
 
-## Links útiles
+## Useful links
 
 - [npm Trusted Publishing](https://docs.npmjs.com/trusted-publishers)
 - [PyPI Trusted Publishing](https://docs.pypi.org/trusted-publishers/)

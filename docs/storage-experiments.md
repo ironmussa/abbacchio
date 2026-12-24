@@ -1,70 +1,70 @@
-# Guardar 30 veces más telemetría: SQLite, bloques zstd, DuckDB y Parquet
+# Storing 30 times more telemetry: SQLite, zstd blocks, DuckDB and Parquet
 
-Notas y mediciones para un post. Fecha: 23 de diciembre de 2026.
+Notes and measurements for a post. Date: 23 December 2026.
 
-**Pregunta:** ¿cómo guardar el máximo de logs, métricas y trazas en un equipo local, si la velocidad de consulta importa menos, pero sin perder el acceso a los datos?
+**Question:** how can a local machine keep the most logs, metrics and traces, when query speed matters less but the data must stay accessible?
 
-**Respuesta corta:** la misma base pasó de 964 MB en SQLite a 31 MB en Parquet sin perder filas, y se sigue consultando con SQL. DuckDB puede encargarse también de los datos recientes, sin SQLite: es más lento escribiendo lotes pequeños y buscando registros concretos, pero a este ritmo son milisegundos.
+**Short answer:** the same database went from 964 MB in SQLite to 31 MB in Parquet with no rows lost, and SQL still queries it. DuckDB can also hold the recent data, without SQLite: it is slower at writing small batches and at finding single records, but at this rate that means milliseconds.
 
-## Datos y entorno
+## Data and environment
 
-- Copia de una base real de Abbacchio, hecha con `VACUUM INTO` (sin páginas libres): 963.8 MB.
-- 2,001,004 puntos de métricas, 314,159 logs y 543,866 spans.
+- A copy of a real Abbacchio database, made with `VACUUM INTO` (no free pages): 963.8 MB.
+- 2,001,004 metric points, 314,159 logs and 543,866 spans.
 - AMD Ryzen AI 9 365, Linux, Bun 1.5.0, SQLite 3.54.1, `@duckdb/node-api` 2.0.1-r.2.
 - MB = 1,000,000 bytes.
 
-## 1. Dónde se iba el espacio
+## 1. Where the space went
 
-Medido con `dbstat`, sumando a cada tabla sus índices y su búsqueda de texto:
+Measured with `dbstat`, adding to each table its indexes and its text search:
 
-| Tipo     |     Filas |    Total | Bytes/fila |
-| -------- | --------: | -------: | ---------: |
-| Métricas | 2,001,004 | 469.9 MB |        235 |
-| Logs     |   314,159 | 278.9 MB |        888 |
-| Spans    |   543,866 | 213.8 MB |        393 |
+| Type    |      Rows |    Total | Bytes/row |
+| ------- | --------: | -------: | --------: |
+| Metrics | 2,001,004 | 469.9 MB |       235 |
+| Logs    |   314,159 | 278.9 MB |       888 |
+| Spans   |   543,866 | 213.8 MB |       393 |
 
-- **Las métricas eran la mitad del archivo**, no los logs.
-- **El 44% eran índices y búsqueda de texto.** Solo el índice FTS5 de los logs pesaba 111 MB, casi como la propia tabla (126 MB).
-- **Había índices de más.** `traces` tenía dos índices idénticos sobre `channel`, y `idx_traces_trace_id` repetía el prefijo de la clave primaria. Quitar un duplicado y ese índice ahorraría unos 34 MB, apenas el 3.6%.
-- **El límite por filas decidía qué se perdía.** Con 500,000 filas por canal, los cuatro canales con más métricas guardaban entre 1 y 3 días. Los logs llegaban a los 7 días del TTL.
-- **Los atributos se repiten muchísimo.** Un canal tenía 500,134 puntos y solo 125 conjuntos de atributos distintos.
+- **Metrics were half of the file**, not logs.
+- **44% was indexes and text search.** The FTS5 index of the logs alone took 111 MB, almost as much as the table itself (126 MB).
+- **Some indexes were redundant.** `traces` had two identical indexes on `channel`, and `idx_traces_trace_id` repeated the prefix of the primary key. Removing one duplicate and that index would save about 34 MB, only 3.6%.
+- **The row limit decided what was lost.** With 500,000 rows per channel, the four channels with the most metrics kept between 1 and 3 days. Logs reached the 7 days of the TTL.
+- **Attributes repeat a lot.** One channel had 500,134 points and only 125 distinct sets of attributes.
 
-## 2. Tamaño según el formato
+## 2. Size by format
 
-| Formato                              |               Tamaño | Reducción | ¿Se consulta directamente? |
-| ------------------------------------ | -------------------: | --------: | -------------------------- |
-| SQLite actual                        |             963.8 MB |        1x | Sí                         |
-| Archivo SQLite entero con `zstd -3`  |             146.6 MB |      6.6x | No                         |
-| DuckDB nativo                        |              77.3 MB |       12x | Sí                         |
-| Parquet, un archivo por día y tipo   |              34.1 MB |       28x | Sí, con DuckDB             |
-| Parquet, un archivo por tipo         |              31.0 MB |       31x | Sí, con DuckDB             |
-| Bloques propios por columna, zstd 19 | ~29 MB (extrapolado) |      ~33x | No, requiere código propio |
+| Format                             |                  Size | Reduction | Can be queried directly? |
+| ---------------------------------- | --------------------: | --------: | ------------------------ |
+| Current SQLite                     |              963.8 MB |        1x | Yes                      |
+| Whole SQLite file with `zstd -3`   |              146.6 MB |      6.6x | No                       |
+| Native DuckDB                      |               77.3 MB |       12x | Yes                      |
+| Parquet, one file per day and type |               34.1 MB |       28x | Yes, with DuckDB         |
+| Parquet, one file per type         |               31.0 MB |       31x | Yes, with DuckDB         |
+| Own columnar blocks, zstd 19       | ~29 MB (extrapolated) |      ~33x | No, needs custom code    |
 
-Bytes por fila:
+Bytes per row:
 
-| Tipo     | SQLite | Bloques propios | Parquet único | Parquet diario |
-| -------- | -----: | --------------: | ------------: | -------------: |
-| Métricas |    235 |             2.4 |           3.4 |            4.3 |
-| Logs     |    888 |            27.9 |          27.4 |           28.0 |
-| Spans    |    393 |            28.1 |          28.9 |           30.7 |
+| Type    | SQLite | Own blocks | Single Parquet | Daily Parquet |
+| ------- | -----: | ---------: | -------------: | ------------: |
+| Metrics |    235 |        2.4 |            3.4 |           4.3 |
+| Logs    |    888 |       27.9 |           27.4 |          28.0 |
+| Spans   |    393 |       28.1 |           28.9 |          30.7 |
 
-**Lo que ahorra espacio es guardar por columnas**, no solo comprimir: zstd sobre el archivo entero logra 6.6x, y con los valores parecidos juntos se llega a unas 30x.
+**What saves space is storing by column**, not only compressing: zstd over the whole file gives 6.6x, and putting similar values together gives about 30x.
 
-### Bloques propios
+### Own blocks
 
-Bloques de 5,000 o 20,000 filas por canal, una secuencia por columna: diferencias para números, diccionario para texto repetido, binario para IDs hexadecimales y JSON para el resto.
+Blocks of 5,000 or 20,000 rows per channel, one sequence per column: deltas for numbers, a dictionary for repeated text, binary for hexadecimal ids and JSON for the rest.
 
-| Tipo     | 5,000 filas, zstd 3 | 5,000 filas, zstd 19 | 20,000 filas, zstd 19 |
-| -------- | ------------------: | -------------------: | --------------------: |
-| Métricas |                 2.9 |                  2.4 |                   2.0 |
-| Logs     |                32.0 |                 27.9 |                  27.0 |
-| Spans    |                29.7 |                 28.1 |                  27.9 |
+| Type    | 5,000 rows, zstd 3 | 5,000 rows, zstd 19 | 20,000 rows, zstd 19 |
+| ------- | -----------------: | ------------------: | -------------------: |
+| Metrics |                2.9 |                 2.4 |                  2.0 |
+| Logs    |               32.0 |                27.9 |                 27.0 |
+| Spans   |               29.7 |                28.1 |                 27.9 |
 
-Todas las columnas muestreadas se recuperaron idénticas. Subir el nivel de zstd o el tamaño del bloque ayuda poco.
+Every sampled column was recovered identical. A higher zstd level or a larger block helps little.
 
-**El límite son los IDs aleatorios.** En los logs, el `id` ocupaba unos 16 de los 28 bytes. En los spans, `trace_id` y `span_id` ocupaban unos 21 de 28. Un ID que crece con el tiempo debería comprimir mucho mejor (no medido).
+**Random ids are the limit.** In the logs, `id` took about 16 of the 28 bytes. In the spans, `trace_id` and `span_id` took about 21 of 28. An id that grows with time should compress much better (not measured).
 
-**Por qué se descartó:** ahorra casi lo mismo que Parquet, pero solo lo podría leer Abbacchio.
+**Why it was discarded:** it saves almost the same as Parquet, but only Abbacchio could read it.
 
 ### Parquet
 
@@ -75,97 +75,97 @@ TO 'metrics.parquet'
  PARQUET_VERSION v2, ROW_GROUP_SIZE 100000);
 ```
 
-Logs ordenados por `channel, time`; spans por `channel, start_time_ms`. `EXCEPT ALL` entre el origen y los archivos únicos encontró **0 filas perdidas**. Escribir y verificar tardó 3.2 s (métricas), 3.6 s (logs) y 6.0 s (spans).
+Logs sorted by `channel, time`; spans by `channel, start_time_ms`. `EXCEPT ALL` between the source and the single files found **0 rows lost**. Writing and verifying took 3.2 s (metrics), 3.6 s (logs) and 6.0 s (spans).
 
-## 3. Velocidad de consulta
+## 3. Query speed
 
-Mediana de 5 ejecuciones, con los datos ya en caché. DuckDB leía Parquet con 4 hilos.
+Median of 5 runs, with the data already cached. DuckDB read Parquet with 4 threads.
 
-| Consulta                                      |   SQLite | DuckDB + Parquet | Gana           |
-| --------------------------------------------- | -------: | ---------------: | -------------- |
-| Conteo y promedio de cada métrica (2 M filas) | 1,032 ms |          10.3 ms | Parquet, ~100x |
-| Promedio de una métrica                       |  33.0 ms |           2.6 ms | Parquet, ~13x  |
-| Traza por ID                                  |  <0.1 ms |           7.6 ms | SQLite         |
-| Últimos 100 logs de un canal                  |   0.1 ms |          12.4 ms | SQLite         |
+| Query                                     |   SQLite | DuckDB + Parquet | Winner         |
+| ----------------------------------------- | -------: | ---------------: | -------------- |
+| Count and mean of every metric (2 M rows) | 1,032 ms |          10.3 ms | Parquet, ~100x |
+| Mean of one metric                        |  33.0 ms |           2.6 ms | Parquet, ~13x  |
+| Trace by id                               |  <0.1 ms |           7.6 ms | SQLite         |
+| Last 100 logs of a channel                |   0.1 ms |          12.4 ms | SQLite         |
 
-Buscar texto y devolver los 50 logs más recientes (FTS5 en SQLite; `ILIKE` en Parquet, con 2 hilos y 256 MB):
+Searching text and returning the 50 most recent logs (FTS5 in SQLite; `ILIKE` in Parquet, with 2 threads and 256 MB):
 
-| Palabra   | Coincidencias en FTS5 | SQLite FTS5 | Parquet sin índice |
-| --------- | --------------------: | ----------: | -----------------: |
-| `timeout` |                   203 |      0.1 ms |            64.6 ms |
-| `error`   |                18,898 |      9.2 ms |            63.2 ms |
-| `http`    |               116,611 |     45.6 ms |            58.3 ms |
+| Word      | Matches in FTS5 | SQLite FTS5 | Parquet, no index |
+| --------- | --------------: | ----------: | ----------------: |
+| `timeout` |             203 |      0.1 ms |           64.6 ms |
+| `error`   |          18,898 |      9.2 ms |           63.2 ms |
+| `http`    |         116,611 |     45.6 ms |           58.3 ms |
 
-- **SQLite gana al buscar algo concreto; Parquet, al resumir muchas filas.**
-- **FTS5 se encarece con palabras comunes**, porque ordena todas las coincidencias. Parquet tarda casi siempre lo mismo.
-- **No buscan exactamente igual.** FTS5 busca principios de palabra; `ILIKE` busca en cualquier parte. Con `timeout`, 203 frente a 216 resultados.
+- **SQLite wins when looking for something specific; Parquet, when summarizing many rows.**
+- **FTS5 gets expensive with common words**, because it sorts every match. Parquet nearly always takes the same.
+- **They do not search exactly alike.** FTS5 matches the beginning of words; `ILIKE` matches anywhere. With `timeout`, 203 against 216 results.
 
-## 4. Escritura y procesos
+## 4. Writes and processes
 
-**20,000 métricas en 200 escrituras de 100 filas:** SQLite tardó 24 ms (tabla sin índices, WAL, `synchronous=NORMAL`) y DuckDB 395 ms (un appender por escritura), unas 16 veces más. **En la práctica no importa aquí:** son unos 2 ms por escritura, y esta base recibe unas 15 filas por segundo.
+**20,000 metrics in 200 writes of 100 rows:** SQLite took 24 ms (a table without indexes, WAL, `synchronous=NORMAL`) and DuckDB 395 ms (one appender per write), about 16 times more. **In practice it does not matter here:** that is about 2 ms per write, and this database receives about 15 rows per second.
 
-**DuckDB bloquea su archivo.** Mientras un proceso lo tenía abierto para escribir, otro no pudo abrirlo ni en solo lectura (`Conflicting lock is held`). Quien quiera leer los datos desde fuera, como el servidor MCP de Abbacchio, debe pedírselos al servidor.
+**DuckDB locks its file.** While one process had it open for writing, another could not open it even read-only (`Conflicting lock is held`). Whoever wants to read the data from outside, such as Abbacchio's MCP server, must ask the server for it.
 
-**Mezclar los dos motores complica las cosas.** Bun trae una copia de SQLite y la extensión de DuckDB trae otra. SQLite [documenta](https://www.sqlite.org/howtocorrupt.html) que abrir la misma base con dos copias en un proceso puede anular los bloqueos y corromper el archivo. No se intentó reproducir.
+**Mixing both engines complicates things.** Bun carries one copy of SQLite and DuckDB's extension carries another. SQLite [documents](https://www.sqlite.org/howtocorrupt.html) that opening the same database with two copies in one process can cancel the locks and corrupt the file. We did not try to reproduce it.
 
-### DuckDB sin SQLite
+### DuckDB without SQLite
 
-Un día de datos (1.22 M métricas, 45,000 logs, 78,000 spans) en un archivo DuckDB, con el historial en Parquet. Límite de 256 MB y 2 hilos.
+One day of data (1.22 M metrics, 45,000 logs, 78,000 spans) in a DuckDB file, with the history in Parquet. Limit of 256 MB and 2 threads.
 
-| Prueba                                     |         Resultado (mediana) |
-| ------------------------------------------ | --------------------------: |
-| Tamaño del día en DuckDB                   | 24.1 MB (~357 MB en SQLite) |
-| Escribir 100 métricas                      |         1.8 ms (p99 4.9 ms) |
-| Lo mismo, con consultas a la vez           |         1.8 ms (p99 6.3 ms) |
-| Últimos 100 logs de un canal               |                      3.9 ms |
-| Traza por ID                               |                      1.9 ms |
-| Buscar texto en un día de logs, sin índice |                      8.4 ms |
-| Resumen de todas las métricas del día      |                      7.8 ms |
-| Últimos 100 logs, uniendo DuckDB y Parquet |                     13.9 ms |
-| Traza por ID, uniendo DuckDB y Parquet     |                     11.0 ms |
-| Archivar el día de métricas a Parquet      |                       3.0 s |
+| Test                                      |             Result (median) |
+| ----------------------------------------- | --------------------------: |
+| Size of the day in DuckDB                 | 24.1 MB (~357 MB in SQLite) |
+| Write 100 metrics                         |         1.8 ms (p99 4.9 ms) |
+| The same, with queries at the same time   |         1.8 ms (p99 6.3 ms) |
+| Last 100 logs of a channel                |                      3.9 ms |
+| Trace by id                               |                      1.9 ms |
+| Search text in a day of logs, no index    |                      8.4 ms |
+| Summary of every metric of the day        |                      7.8 ms |
+| Last 100 logs, joining DuckDB and Parquet |                     13.9 ms |
+| Trace by id, joining DuckDB and Parquet   |                     11.0 ms |
+| Archive the day of metrics to Parquet     |                       3.0 s |
 
-- **Archivar es atómico y sencillo:** registrar el archivo y borrar las filas cabe en una transacción de DuckDB. No se perdió ninguna fila.
-- **El espacio se reutiliza, pero el archivo no encoge.** Siguió en 24.7 MB tras borrar las métricas, y también tras volver a cargarlas.
-- **Sobrevive a un `kill -9`:** se confirmaron 138,500 filas y se recuperaron 138,600; el último lote se había guardado sin llegar a confirmarse. Esto no simula un corte de luz.
-- **Pausas del servidor:** escribiendo cada 100 ms, el p99 fue de 2.7 ms, con una única pausa de 378 ms sin explicar. Leer 10,000 logs llegó a 45 ms. Archivar en segundo plano no pasó de 5 ms.
-- **Memoria del proceso de prueba:** 203 MB.
+- **Archiving is atomic and simple:** registering the file and deleting the rows fits in one DuckDB transaction. No row was lost.
+- **Space is reused, but the file does not shrink.** It stayed at 24.7 MB after deleting the metrics, and also after loading them again.
+- **It survives a `kill -9`:** 138,500 rows were confirmed and 138,600 recovered; the last batch had been saved but not yet confirmed. This does not simulate a power cut.
+- **Server pauses:** writing every 100 ms, the p99 was 2.7 ms, with a single unexplained pause of 378 ms. Reading 10,000 logs reached 45 ms. Archiving in the background did not exceed 5 ms.
+- **Memory of the test process:** 203 MB.
 
-## 5. Costo de DuckDB
+## 5. The cost of DuckDB
 
-| Concepto                                                                |  Medida |
-| ----------------------------------------------------------------------- | ------: |
-| Binario nativo (Linux x64)                                              |   93 MB |
-| Extensión para leer SQLite, descargada aparte (solo si se mezclan)      | 53.7 MB |
-| Memoria de un proceso Bun vacío                                         |   13 MB |
-| Proceso con DuckDB (límite 256 MB, 2 hilos), un resumen                 |  102 MB |
-| El mismo proceso tras 15 búsquedas de texto                             |  182 MB |
-| Tiempo desde el inicio del proceso hasta terminar el resumen            |   80 ms |
-| Lo mismo, cargando la extensión y contando SQLite + Parquet (4 M filas) |  273 ms |
+| Item                                                                     | Measure |
+| ------------------------------------------------------------------------ | ------: |
+| Native binary (Linux x64)                                                |   93 MB |
+| Extension to read SQLite, downloaded apart (only when mixing them)       | 53.7 MB |
+| Memory of an empty Bun process                                           |   13 MB |
+| Process with DuckDB (256 MB limit, 2 threads), one summary               |  102 MB |
+| The same process after 15 text searches                                  |  182 MB |
+| Time from the start of the process to the end of the summary             |   80 ms |
+| The same, loading the extension and counting SQLite + Parquet (4 M rows) |  273 ms |
 
-## 6. Cuánto historial cabe
+## 6. How much history fits
 
-A partir del ritmo observado: ~1.22 M métricas, 45,000 logs y 78,000 spans al día.
+From the observed rate: ~1.22 M metrics, 45,000 logs and 78,000 spans per day.
 
-|                | Por día | Por año | Con 20 GB |
-| -------------- | ------: | ------: | --------: |
-| SQLite actual  | ~357 MB | ~130 GB |  ~56 días |
-| Parquet diario |   ~9 MB | ~3.2 GB |   ~6 años |
+|                | Per day | Per year | With 20 GB |
+| -------------- | ------: | -------: | ---------: |
+| Current SQLite | ~357 MB |  ~130 GB |   ~56 days |
+| Daily Parquet  |   ~9 MB |  ~3.2 GB |   ~6 years |
 
-Son proyecciones. La mejora diaria (~40x) supera a la de la base completa (28x) porque llegan muchas más métricas, que son lo que mejor se comprime.
+These are projections. The daily gain (~40x) is larger than that of the whole database (28x) because many more metrics arrive, and they compress best.
 
-## Conclusiones
+## Conclusions
 
-1. **Medir antes de optimizar.** El problema parecía de logs y eran las métricas.
-2. **Cambiar la disposición de los datos pesa más que elegir el compresor.**
-3. **Un formato propio no compensaba.** Ahorraba ~2 MB más en esta base, a cambio de perder el acceso con otras herramientas.
-4. **La diferencia relativa puede engañar.** "16 veces más lento" eran 2 ms por escritura. Lo que importa es si se nota con la carga real.
-5. **Menos piezas suele ganar.** DuckDB + Parquet evita sincronizar dos motores. SQLite sigue siendo la opción sin dependencias y la mejor para búsquedas puntuales.
+1. **Measure before optimizing.** It looked like a problem of logs and it was the metrics.
+2. **Changing the layout of the data matters more than choosing the compressor.**
+3. **An own format was not worth it.** It saved ~2 MB more on this database, at the price of losing access from other tools.
+4. **A relative difference can mislead.** "16 times slower" was 2 ms per write. What matters is whether the real load notices.
+5. **Fewer parts usually win.** DuckDB + Parquet avoids keeping two engines in sync. SQLite is still the option without dependencies and the best one for looking up single records.
 
-## Límites de estas pruebas
+## Limits of these tests
 
-- Una sola base, un equipo y unos 7 días de datos. Otros datos comprimirán distinto.
-- Los bloques propios se midieron sobre muestras: 1/6 de las métricas, 1/3 de los logs y 1/4 de los spans, aproximadamente. No se ordenaron por nombre de métrica, y Parquet sí.
-- Consultas con caché caliente y sobre un archivo por tipo, sin otras escrituras a la vez. No se midió un año de archivos diarios.
-- La prueba de escritura usó una tabla simplificada, no el esquema completo de Abbacchio.
-- La comprobación de filas se hizo en los Parquet únicos, no en los diarios.
+- One database, one machine and about 7 days of data. Other data will compress differently.
+- The own blocks were measured on samples: about 1/6 of the metrics, 1/3 of the logs and 1/4 of the spans. They were not sorted by metric name, and Parquet was.
+- Queries ran with a warm cache and over one file per type, with no other writes at the same time. A year of daily files was not measured.
+- The write test used a simplified table, not Abbacchio's full schema.
+- The rows were checked in the single Parquet files, not in the daily ones.
