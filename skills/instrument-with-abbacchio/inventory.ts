@@ -249,7 +249,23 @@ export interface ChannelReport {
   sharedTraces: number;
   /** Metric attribute keys with more than 100 distinct values: ids, raw paths, numbers. */
   manyValued: { key: string; values: number }[];
+  /** Metric points, those with no `service.version`, and whether the newest ones still lack it. */
+  points: number;
+  unversioned: number;
+  stillUnversioned: boolean;
+  /** Memory metrics that do not say which process sent them. */
+  anonymousMemory: string[];
+  /** Whether it reports frozen frames or a blocked event loop. */
+  reportsPauses: boolean;
+  /** Errors that are an HTTP 4xx: refusals the app may expect. */
+  refusals: number;
 }
+
+/** The names Abbacchio reads pauses from (`lib/pauses.ts` in its server). */
+const PAUSE_NAME =
+  /(?:^|[._])(?:long_?(?:animation_?)?(?:frame|task)s?|event_?loop[._]?(?:lag|delay))/i;
+
+export const isPauseMetric = (name: string) => PAUSE_NAME.test(name);
 
 async function inventoryTelemetry(): Promise<ChannelReport[] | null> {
   try {
@@ -279,6 +295,12 @@ async function inventoryTelemetry(): Promise<ChannelReport[] | null> {
       traces: 0,
       sharedTraces: 0,
       manyValued: [],
+      points: 0,
+      unversioned: 0,
+      stillUnversioned: false,
+      anonymousMemory: [],
+      reportsPauses: false,
+      refusals: 0,
     };
 
     channels.set(name, report);
@@ -307,6 +329,45 @@ async function inventoryTelemetry(): Promise<ChannelReport[] | null> {
     report.metrics++;
 
     if (!row.unit) report.unitless.push(String(row.name));
+
+    if (isPauseMetric(String(row.name))) report.reportsPauses = true;
+  }
+
+  for (const row of await sql(
+    `SELECT channel, COUNT(*) AS n, COUNT(version) AS versioned,
+            MAX(time_unix_nano) / 1000000 AS newest,
+            MAX(CASE WHEN version IS NULL THEN time_unix_nano END) / 1000000 AS newest_without
+     FROM (SELECT channel, time_unix_nano, json_extract(attributes, '$."service.version"') AS version
+           FROM metrics WHERE time_unix_nano >= ${sinceNs}) AS points GROUP BY channel`,
+  )) {
+    const report = of(row.channel);
+
+    report.points = Number(row.n);
+    report.unversioned = report.points - Number(row.versioned);
+    // A process started before the version was added stops sending without it.
+    report.stillUnversioned =
+      report.unversioned > 0 && Number(row.newest) - Number(row.newest_without) < 5 * 60_000;
+  }
+
+  for (const row of await sql(
+    `SELECT DISTINCT channel, name FROM metrics
+     WHERE time_unix_nano >= ${sinceNs} AND unit = 'By'
+       AND (name LIKE '%used%' OR name LIKE '%rss%' OR name LIKE '%heap%') AND name NOT LIKE '%limit%'
+       AND COALESCE(json_extract(attributes, '$."service.instance.id"'),
+                    json_extract(attributes, '$.instance'), json_extract(attributes, '$.sessionId'),
+                    json_extract(attributes, '$."session.id"'), json_extract(attributes, '$.pid')) IS NULL`,
+  )) {
+    of(row.channel).anonymousMemory.push(String(row.name));
+  }
+
+  for (const row of await sql(
+    `SELECT channel, COUNT(*) AS n FROM logs
+     WHERE time >= ${sinceMs} AND level >= 50
+       AND CAST(COALESCE(json_extract(data, '$.status'), json_extract(data, '$.statusCode')) AS TEXT)
+           GLOB '4[0-9][0-9]'
+     GROUP BY channel`,
+  )) {
+    of(row.channel).refusals = Number(row.n);
   }
 
   for (const row of await sql(
@@ -336,6 +397,9 @@ async function inventoryTelemetry(): Promise<ChannelReport[] | null> {
   )) {
     of(row.channel).manyValued.push({ key: String(row.key), values: Number(row.n) });
   }
+
+  // Abbacchio's own browser monitor, not the app.
+  channels.delete('chrome-monitor');
 
   return [...channels.values()].sort((a, b) => a.channel.localeCompare(b.channel));
 }
@@ -412,6 +476,24 @@ function printChannel(c: ChannelReport, alone: boolean) {
       `  metrics with no unit (${c.unitless.length}): ${c.unitless.slice(0, 8).join(', ')}${c.unitless.length > 8 ? ', …' : ''}`,
     );
 
+  if (c.unversioned > 0)
+    console.log(
+      `  metrics with no service.version: ${share(c.unversioned, c.points)}${c.stillUnversioned ? '' : ' (none in the last minutes it sent: fixed since, or an old process)'}`,
+    );
+
+  if (c.anonymousMemory.length > 0)
+    console.log(
+      `  memory that does not say its process: ${c.anonymousMemory.slice(0, 5).join(', ')}${c.anonymousMemory.length > 5 ? ', …' : ''}`,
+    );
+
+  if (c.metrics > 0 && !c.reportsPauses)
+    console.log('  no pause metric: a frozen screen or a blocked event loop would not be seen');
+
+  if (c.refusals > 0)
+    console.log(
+      `  errors that are a refusal (HTTP 4xx): ${c.refusals} of ${c.errors}: expected ones are info or warn`,
+    );
+
   for (const m of c.manyValued.slice(0, 5))
     console.log(`  attribute "${m.key}" takes ${m.values} values: an id, a raw path or a number?`);
 }
@@ -433,6 +515,11 @@ function selfTest() {
     'deepest owner',
   );
   assert(ownerOf('/r/packages/ab/x.ts', ['/r/packages/a']) === null, 'prefix is not a parent');
+  assert(
+    ['ui.long_frame', 'browser.longtask', 'process.event_loop.lag'].every(isPauseMetric),
+    'pause metrics',
+  );
+  assert(!isPauseMetric('http.server.duration') && !isPauseMetric('event_loop.turns'), 'no pause');
   console.log('self-test ok');
 }
 
