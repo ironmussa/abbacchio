@@ -7,7 +7,10 @@ import { mkdirSync, existsSync, unlinkSync } from 'fs';
 import { homedir } from 'os';
 import { dirname, join } from 'path';
 
+import { SpanProfiler } from '../storage/span-profiles.js';
 import type {
+  ChannelActivity,
+  ErrorLog,
   LogCounts,
   LogPage,
   MetricPoint,
@@ -16,9 +19,11 @@ import type {
   QueryResult,
   RunSelector,
   SampleSet,
+  SpanProfile,
   SpanSample,
   SqlResult,
   SqlRow,
+  TimeRange,
   VersionInfo,
 } from '../storage/store.js';
 import type { LogEntry, LogLevelLabel, MetricDataPoint, TraceSpan } from '../types.js';
@@ -84,6 +89,30 @@ interface MetricSampleRow {
   explicit_bounds: string | null;
 }
 
+interface ActivityRow {
+  channel: string;
+  count: number;
+  first: number;
+}
+
+interface ErrorRow {
+  time: number;
+  level: number;
+  msg: string;
+  channel: string;
+  namespace: string | null;
+  trace_id: string | null;
+  version: string | number | null;
+}
+
+interface SpanDurationRow {
+  channel: string;
+  name: string;
+  time: number;
+  duration: number;
+  failed: number;
+}
+
 interface VersionRow {
   channel: string;
   version: string | number;
@@ -96,6 +125,9 @@ interface VersionRow {
 
 /** Upper bound on rows pulled into memory for one side of a comparison. */
 const MAX_COMPARE_SAMPLES = 200_000;
+
+/** Upper bound on error logs read for one period. */
+const MAX_ERROR_LOGS = 50_000;
 
 const VERSION_EXPR = `json_extract(attributes, '$."service.version"')`;
 
@@ -1067,6 +1099,92 @@ export class LogDatabase {
       firstSeen: r.firstSeen === null ? null : Math.floor(r.firstSeen),
       lastSeen: r.lastSeen === null ? null : Math.floor(r.lastSeen),
     }));
+  }
+
+  // ──────── CHANGES ────────
+
+  private rangeConditions({ channel, since, until }: TimeRange, timeColumn: string): RunFilter {
+    const sql = `${timeColumn} BETWEEN ? AND ?`;
+
+    return channel
+      ? { sql: `channel = ? AND ${sql}`, params: [channel, since, until] }
+      : { sql, params: [since, until] };
+  }
+
+  selectActivity(range: TimeRange): ChannelActivity[] {
+    const channels = new Map<string, ChannelActivity>();
+
+    const tables = [
+      { table: 'logs', timeColumn: 'time', field: 'logs' },
+      { table: 'traces', timeColumn: 'start_time_ms', field: 'spans' },
+    ] as const;
+
+    for (const { table, timeColumn, field } of tables) {
+      const { sql, params } = this.rangeConditions(range, timeColumn);
+
+      const rows = this.db
+        .prepare<ActivityRow, (string | number)[]>(
+          `SELECT channel, COUNT(*) AS count, MIN(${timeColumn}) AS first
+           FROM ${table} WHERE ${sql} GROUP BY channel`,
+        )
+        .all(...params);
+
+      for (const { channel, count, first } of rows) {
+        const entry = channels.get(channel) ?? { channel, logs: 0, spans: 0, firstSeen: first };
+
+        entry[field] = count;
+        entry.firstSeen = Math.min(entry.firstSeen, first);
+        channels.set(channel, entry);
+      }
+    }
+
+    return [...channels.values()].sort((a, b) => (a.channel < b.channel ? -1 : 1));
+  }
+
+  selectErrorLogs(range: TimeRange, limit = MAX_ERROR_LOGS): SampleSet<ErrorLog> {
+    const { sql, params } = this.rangeConditions(range, 'time');
+
+    // Errors are few and a period is not, so the level index is the one to read.
+    const rows = this.db
+      .prepare<ErrorRow, (string | number)[]>(
+        `SELECT time, level, msg, channel, namespace, trace_id,
+                json_extract(data, '$."service.version"') AS version
+         FROM logs INDEXED BY idx_logs_level WHERE level >= 50 AND ${sql}
+         ORDER BY time DESC LIMIT ?`,
+      )
+      .all(...params, limit + 1);
+
+    return {
+      samples: rows.slice(0, limit).map((r) => ({
+        time: r.time,
+        level: r.level,
+        msg: r.msg,
+        channel: r.channel,
+        namespace: r.namespace ?? undefined,
+        traceId: r.trace_id ?? undefined,
+        version: r.version === null ? undefined : String(r.version),
+      })),
+      truncated: rows.length > limit,
+    };
+  }
+
+  /** Percentiles are computed outside SQL: SQLite needs a window function, several times slower. */
+  selectSpanProfiles(range: TimeRange, periodMs: number): SpanProfile[] {
+    const { sql, params } = this.rangeConditions(range, 'start_time_ms');
+    const profiler = new SpanProfiler(periodMs);
+
+    const rows = this.db
+      .prepare<SpanDurationRow, (string | number)[]>(
+        `SELECT channel, name, start_time_ms AS time,
+                COALESCE(duration_ms, end_time_ms - start_time_ms) AS duration,
+                COALESCE(status_code = 2, 0) AS failed
+         FROM traces WHERE ${sql}`,
+      )
+      .iterate(...params);
+
+    for (const row of rows) profiler.add(row);
+
+    return profiler.profiles();
   }
 
   // ──────── SQL EXECUTION ────────

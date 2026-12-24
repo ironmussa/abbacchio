@@ -44,6 +44,7 @@ bun test --watch      # bun test watch mode
 | `src/server.ts`               | Entry point, Hono app setup, CORS, optional API key auth                                            |
 | `src/lib/log-buffer.ts`       | In-memory ring buffer for log polling                                                               |
 | `src/storage/store.ts`        | `TelemetryStore`: what the server asks of a storage engine. Routes, compare and bench use only this |
+| `src/lib/changes.ts`          | `GET /api/changes`: new errors and worse spans against the history (MCP `what_changed`)             |
 | `src/storage/index.ts`        | `getStore()`: opens the engine (SQLite today)                                                       |
 | `src/lib/database.ts`         | SQLite persistence layer (bun:sqlite)                                                               |
 | `src/routes/logs.handlers.ts` | Route handlers: ingest, retrieve (cursor pagination), counts, channels, stats, SQL, SSE stream      |

@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 
+import { getChanges } from './changes.handlers.js';
 import { compareRunsHandler, getVersions } from './compare.handlers.js';
 import {
   getLogs,
@@ -43,6 +44,8 @@ router.post('/api/sql', executeSql);
 router.get('/api/stream', streamLogs);
 
 router.get('/api/compare', compareRunsHandler);
+
+router.get('/api/changes', getChanges);
 
 router.get('/api/versions', getVersions);
 

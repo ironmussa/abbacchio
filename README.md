@@ -29,6 +29,7 @@ It is also a real-time dashboard for people. It works with **any logging library
 - **Filterable** - by log level, channel, and namespace
 - **SQL access** - query logs, spans and metrics with read-only SQL
 - **Browser monitor** - process memory, main-thread load, animations and CPU profiles of frozen frames, read from outside the page
+- **What changed?** - one call tells your agent which errors are new and which spans got slower or started to fail, against the days before
 - **Regression checks** - compare a span or metric between two versions and get a verdict
 - **SQLite persistence** - one file on the server, or fully in memory
 

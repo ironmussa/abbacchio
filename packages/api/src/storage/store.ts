@@ -112,6 +112,47 @@ export interface LogPage {
   hasMore: boolean;
 }
 
+/** An inclusive period, epoch ms, of one channel or of all of them. */
+export interface TimeRange {
+  channel?: string;
+  since: number;
+  until: number;
+}
+
+/** How much a channel sent in a period. */
+export interface ChannelActivity {
+  channel: string;
+  logs: number;
+  spans: number;
+  /** Time of its oldest log or span in the period, epoch ms. */
+  firstSeen: number;
+}
+
+/** A log of level error or above. */
+export interface ErrorLog {
+  time: number;
+  level: number;
+  msg: string;
+  channel: string;
+  namespace?: string;
+  traceId?: string;
+  /** The `service.version` resource attribute. */
+  version?: string;
+}
+
+/** The durations of one span name in a period, in milliseconds. */
+export interface SpanProfile {
+  channel: string;
+  name: string;
+  count: number;
+  errors: number;
+  p50: number;
+  p95: number;
+  /** What the median, and the p95, of 90% of the shorter periods stayed within; null with too few spans. */
+  usualHighP50: number | null;
+  usualHighP95: number | null;
+}
+
 /** Which logs a cursor read returns. */
 export interface LogFilter {
   channel?: string;
@@ -152,6 +193,13 @@ export interface TelemetryStore {
   spanNames(run: RunSelector): Promise<string[]>;
   /** Distinct `service.version` values seen per channel. */
   versions(channel?: string): Promise<VersionInfo[]>;
+
+  /** Channels with logs or spans in the period, sorted. */
+  activity(range: TimeRange): Promise<ChannelActivity[]>;
+  /** Logs of level error or above, newest first; the oldest are left out when there are too many. */
+  errorLogs(range: TimeRange): Promise<SampleSet<ErrorLog>>;
+  /** Every span name of the range summarized, as a whole and by periods of `periodMs`. */
+  spanProfiles(range: TimeRange, periodMs: number): Promise<SpanProfile[]>;
 
   /** Runs one read-only SELECT in the engine's own SQL dialect; rejects anything else. */
   executeSql(sql: string): Promise<SqlResult>;

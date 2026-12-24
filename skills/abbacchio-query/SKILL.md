@@ -46,10 +46,10 @@ It calls `POST /api/sql` with `{"sql": "..."}`. The rules of that endpoint:
 
 Other ways in:
 
-| Way  | What                                                                                                                                                                                                                                  |
-| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| MCP  | `query_sql`, `search_logs`, `analyze_error`, `get_trace`, `search_spans`, `list_metrics`, `get_metric_data`, `get_channels`, `list_versions`, `compare_runs`. Use them when the Abbacchio MCP server (`@abbacchio/mcp`) is connected. |
-| REST | `GET /api/logs?channel=&limit=&levels=&namespaces=&search=&beforeId=`, `GET /api/traces?channel=`, `GET /api/metrics?channel=`, `GET /api/channels`, `GET /api/stats`, `GET /api/versions`, `GET /api/compare`.                       |
+| Way  | What                                                                                                                                                                                                                                                                                     |
+| ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| MCP  | `what_changed` (what is new or worse; start here), `query_sql`, `search_logs`, `analyze_error`, `get_trace`, `search_spans`, `list_metrics`, `get_metric_data`, `get_channels`, `list_versions`, `compare_runs`. Use them when the Abbacchio MCP server (`@abbacchio/mcp`) is connected. |
+| REST | `GET /api/logs?channel=&limit=&levels=&namespaces=&search=&beforeId=`, `GET /api/traces?channel=`, `GET /api/metrics?channel=`, `GET /api/channels`, `GET /api/stats`, `GET /api/versions`, `GET /api/compare`.                                                                          |
 
 When calling REST by hand, use `bun -e` with `fetch`. Some shell hooks cut the
 output of `curl`, which breaks the JSON without an error.

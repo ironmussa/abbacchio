@@ -35,7 +35,19 @@ in one change.
 
 ## 1. Triage
 
-Start with the bundled script (`triage.ts` sits next to this file; the paths
+First ask what changed. New and worsened problems matter more than old ones,
+and the history says which are which. Use the MCP tool `what_changed`, or:
+
+```bash
+bun -e "const r = await fetch((process.env.ABBACCHIO_URL||'http://localhost:4000') + '/api/changes?windowMinutes=60&baselineDays=7'); console.log(JSON.stringify(await r.json(), null, 2))"
+```
+
+- `firstSeen` and `versions` say when a problem began and with which build:
+  look at the commits of that moment.
+- Channels in `notJudged` have no history. Say so; do not call their errors new.
+- A server older than this endpoint answers 404: go on with the script.
+
+Then run the bundled script (`triage.ts` sits next to this file; the paths
 below are relative to this skill's directory). It reads one window and prints
 errors grouped by shape, failing spans, the slowest spans by p95, and the
 noisiest log lines:
@@ -62,6 +74,8 @@ Rank what it finds:
 | P1       | Error groups that repeat (> 5 in the window) or affect many traces                 |
 | P1       | Spans with `status_code = 2` (ERROR)                                               |
 | P2       | Spans whose p95 is far above their p50 (tail latency), or that dominate total time |
+| P1       | `new-error`, `more-errors` and `span-failing` findings of `what_changed`           |
+| P2       | Its `span-slower` findings                                                         |
 | P2       | Regressions reported by `compare_runs` / `/api/compare`                            |
 | P3       | Warnings that repeat, noisy info logs, logs missing context                        |
 
@@ -166,6 +180,7 @@ prove the change with the same data:
   starts after the fix, and confirm the error group is gone. A group that just
   did not occur in a short window is not proof: say how many times it used to
   occur per minute.
+- **Nothing else broke**: ask `what_changed` again over the window after the fix.
 - **Performance**: compare before and after. Tag each run with a
   `service.version` (or use separate channels or time ranges) and compare:
 

@@ -90,6 +90,24 @@ export const tools: Tool[] = [
     inputSchema: { type: 'object', properties: {} },
   },
   {
+    name: 'what_changed',
+    description:
+      'What is new or worse in the recent telemetry compared with the history before it. Start here to investigate a problem or to check a change. Reports errors never seen before (new-error), errors more frequent than in any earlier period (more-errors), spans that started to fail (span-failing) and spans that got slower (span-slower), each with counts, first time seen and an example trace. An empty `activity` means nothing was sent in the window, not that nothing is wrong. Channels in `notJudged` have no history to compare with. Metrics are not judged: use compare_runs. Requires the Abbacchio API (ABBACCHIO_URL).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        windowMinutes: { type: 'number', description: 'The recent period to judge', default: 60 },
+        baselineDays: {
+          type: 'number',
+          description: 'Days of history before the window to compare with',
+          default: 7,
+        },
+        channel: { type: 'string', description: 'Only this channel' },
+        limit: { type: 'number', description: 'Findings returned at most', default: 20 },
+      },
+    },
+  },
+  {
     name: 'list_versions',
     description:
       'List the service.version values seen per channel (with span/metric/log counts). Use before compare_runs to pick a baseline and a candidate. Requires the Abbacchio API (ABBACCHIO_URL).',

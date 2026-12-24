@@ -295,6 +295,72 @@ export function describeStoreContract(
       });
     });
 
+    describe('periods', () => {
+      const all = { since: T0, until: T0 + 100 };
+
+      it('says what each channel sent, and since when', async () => {
+        store.insertLogs([log(5), log(6), log(200)]);
+        store.insertSpans([span(3), span(4, { channel: 'other' })]);
+
+        expect(await store.activity(all)).toEqual([
+          { channel: 'app', logs: 2, spans: 1, firstSeen: T0 + 3 },
+          { channel: 'other', logs: 0, spans: 1, firstSeen: T0 + 4 },
+        ]);
+        expect(await store.activity({ ...all, channel: 'other' })).toHaveLength(1);
+      });
+
+      it('returns only errors of the period, newest first', async () => {
+        const error = { level: 50, levelLabel: 'error' } as const;
+
+        store.insertLogs([
+          log(1, { ...error, namespace: 'db', data: { 'service.version': '1.0' }, traceId: 't' }),
+          log(2),
+          log(3, { level: 60, levelLabel: 'fatal' }),
+          log(200, error),
+          log(4, { ...error, channel: 'other' }),
+        ]);
+
+        expect(await store.errorLogs({ ...all, channel: 'app' })).toEqual({
+          samples: [
+            { time: T0 + 3, level: 60, msg: 'message 3', channel: 'app' },
+            {
+              time: T0 + 1,
+              level: 50,
+              msg: 'message 1',
+              channel: 'app',
+              namespace: 'db',
+              traceId: 't',
+              version: '1.0',
+            },
+          ],
+          truncated: false,
+        });
+      });
+
+      it('summarizes the durations of each span name', async () => {
+        store.insertSpans(
+          Array.from({ length: 100 }, (_, i) =>
+            span(i, { durationMs: 100 - i, status: i < 3 ? { code: 2 } : undefined }),
+          ),
+        );
+
+        // T0 is a multiple of 50: two periods of 50 spans, with medians 75 and 25.
+        expect(await store.spanProfiles(all, 50)).toEqual([
+          {
+            channel: 'app',
+            name: 'GET /users',
+            count: 100,
+            errors: 3,
+            p50: 50,
+            p95: 95,
+            usualHighP50: 75,
+            usualHighP95: null,
+          },
+        ]);
+        expect(await store.spanProfiles({ ...all, channel: 'no' }, 50)).toEqual([]);
+      });
+    });
+
     describe('SQL', () => {
       it('sees rows inserted just before', async () => {
         store.insertLogs([log(1), log(2)]);

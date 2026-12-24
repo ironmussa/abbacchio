@@ -113,6 +113,35 @@ curl 'http://localhost:4000/api/compare?source=span&name=checkout&baselineVersio
 
 See [Comparing Versions](performance-comparison.md) for every parameter and how values are computed.
 
+## GET /api/changes
+
+What is new or worse in the recent telemetry, compared with the history before it.
+
+```bash
+curl 'http://localhost:4000/api/changes?windowMinutes=60&baselineDays=7'
+```
+
+| Param           | Meaning                                       | Default |
+| --------------- | --------------------------------------------- | ------- |
+| `windowMinutes` | The recent period to judge (at most a week)   | `60`    |
+| `baselineDays`  | Days of history to compare with (at most 365) | `7`     |
+| `channel`       | Only this channel                             | all     |
+| `limit`         | Findings returned (at most 100)               | `20`    |
+
+Each finding has a `kind`, a `summary` in one sentence and its numbers:
+
+| Kind           | Reported when                                                                                                                                                           |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `new-error`    | An error, grouped by the shape of its message, is not in the history                                                                                                    |
+| `span-failing` | At least 3 spans failed and the failure rate rose by 5 points or more                                                                                                   |
+| `more-errors`  | An error came at least 5 times and at least twice as often as in its busiest earlier period of the same length                                                          |
+| `span-slower`  | The median grew by 1.5x and 10 ms, or the p95 by 2x and 50 ms, and is above what 90% of the earlier periods stayed within. Needs 20 spans for the median, 100 for a p95 |
+
+- `activity` empty means nothing was sent in the window, which is not the same as nothing being wrong.
+- `notJudged` lists channels without history: everything in them would look new, so nothing is claimed.
+- Metrics are not judged: the server cannot know whether a higher value is worse. Use `GET /api/compare`.
+- "Never seen before" means within `baselineDays` and what retention kept. Keep more history for better answers. The history is read on every call, and a long one blocks the server while it is read (a week with 540,000 spans took about 0.3 s).
+
 ## GET /api/monitor/findings
 
 Report what the [browser monitor](chrome-monitor.md)'s recent samples say is wrong.

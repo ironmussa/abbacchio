@@ -21,6 +21,13 @@ interface ApiTool {
 }
 
 const API_TOOLS = new Map<string, ApiTool>([
+  [
+    'what_changed',
+    {
+      path: '/api/changes',
+      params: ['windowMinutes', 'baselineDays', 'channel', 'limit'],
+    },
+  ],
   ['list_versions', { path: '/api/versions', params: ['channel'] }],
   [
     'compare_runs',

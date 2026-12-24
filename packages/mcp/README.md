@@ -34,6 +34,7 @@ Add to your Claude Code configuration (`~/.claude/settings.json`):
 
 | Tool               | Description                                                                                                  |
 | ------------------ | ------------------------------------------------------------------------------------------------------------ |
+| `what_changed`     | What is new or worse in the recent telemetry compared with the history before it (HTTP API)                  |
 | `search_logs`      | Search logs with text query and filters                                                                      |
 | `get_trace`        | All spans and logs for a traceId                                                                             |
 | `search_spans`     | Search spans by name, channel or error status                                                                |
@@ -46,7 +47,7 @@ Add to your Claude Code configuration (`~/.claude/settings.json`):
 | `compare_runs`     | Compare a span or metric between two versions or runs and report regressions (HTTP API)                      |
 | `monitor_findings` | What the browser monitor's recent samples say is wrong: memory spikes, growth, a busy main thread (HTTP API) |
 
-Most tools read the SQLite database at `SQLITE_PATH` (default `~/.abbacchio/logs.db`). To use the database written by the API server, point `SQLITE_PATH` at the server's database file. `list_versions`, `compare_runs` and `monitor_findings` call the API server instead: set `ABBACCHIO_URL` (default `http://localhost:4000`) and, if needed, `ABBACCHIO_API_KEY`.
+Most tools read the SQLite database at `SQLITE_PATH` (default `~/.abbacchio/logs.db`). To use the database written by the API server, point `SQLITE_PATH` at the server's database file. `what_changed`, `list_versions`, `compare_runs` and `monitor_findings` call the API server instead: set `ABBACCHIO_URL` (default `http://localhost:4000`) and, if needed, `ABBACCHIO_API_KEY`.
 
 ## How It Works
 

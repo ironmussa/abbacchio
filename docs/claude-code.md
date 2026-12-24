@@ -129,6 +129,18 @@ Parameters:
 - channel: Filter by channel/app name
 ```
 
+### `what_changed`
+
+What is new or worse in the last minutes compared with the days before: errors never seen, errors more frequent than usual, spans that got slower or started to fail. The place to start when something looks wrong, or to check a change after running it. It calls the HTTP API (`ABBACCHIO_URL`). See [GET /api/changes](api.md#get-apichanges) for the rules.
+
+```
+Parameters:
+- windowMinutes: The recent period to judge (default 60)
+- baselineDays: Days of history to compare with (default 7)
+- channel: Filter by channel/app name
+- limit: Max findings (default 20)
+```
+
 ### `list_versions` and `compare_runs`
 
 Compare a span or metric between two builds (selected by `service.version`, channel or time range) and get a regression verdict. These two tools call the Abbacchio HTTP API rather than the database, so set `ABBACCHIO_URL` (default `http://localhost:4000`) and `ABBACCHIO_API_KEY` if the server needs one. See [Comparing Versions](performance-comparison.md).

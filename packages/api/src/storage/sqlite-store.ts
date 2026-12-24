@@ -1,6 +1,6 @@
 import { LogDatabase, type DatabaseConfig } from '../lib/database.js';
 import type { LogEntry, MetricDataPoint, TraceSpan } from '../types.js';
-import type { LogFilter, QueryOpts, RunSelector, TelemetryStore } from './store.js';
+import type { LogFilter, QueryOpts, RunSelector, TelemetryStore, TimeRange } from './store.js';
 
 /**
  * The SQLite engine. `LogDatabase` is synchronous; its methods run here inside
@@ -70,6 +70,18 @@ export class SqliteStore implements TelemetryStore {
 
   async versions(channel?: string) {
     return this.written().listVersions(channel);
+  }
+
+  async activity(range: TimeRange) {
+    return this.written().selectActivity(range);
+  }
+
+  async errorLogs(range: TimeRange) {
+    return this.written().selectErrorLogs(range);
+  }
+
+  async spanProfiles(range: TimeRange, periodMs: number) {
+    return this.written().selectSpanProfiles(range, periodMs);
   }
 
   async executeSql(sql: string) {
