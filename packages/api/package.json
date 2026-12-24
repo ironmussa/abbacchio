@@ -1,6 +1,6 @@
 {
   "name": "@abbacchio/api",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "description": "Abbacchio API - Real-time log viewer HTTP API with SQLite persistence",
   "keywords": [
     "bun",

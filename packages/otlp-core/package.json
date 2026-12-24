@@ -1,6 +1,6 @@
 {
   "name": "@abbacchio/otlp-core",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "description": "Shared OTLP encoding, flow control and HTTP export for the Abbacchio transports",
   "keywords": [
     "abbacchio",

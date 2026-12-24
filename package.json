@@ -1,6 +1,6 @@
 {
   "name": "abbacchio",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "private": true,
   "description": "Real-time log viewer dashboard with HTTP ingestion for Pino, Winston, Bunyan, and other loggers",
   "keywords": [

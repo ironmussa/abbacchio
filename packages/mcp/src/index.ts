@@ -43,7 +43,7 @@ const source =
 
 // Server setup
 const server = new Server(
-  { name: 'abbacchio-otlp', version: '0.3.1' },
+  { name: 'abbacchio-otlp', version: '0.4.0' },
   { capabilities: { tools: {} } },
 );
 
