@@ -3,7 +3,15 @@
  * Provides a structured logging API similar to Pino
  */
 
-import { isNumber, isString, type Attributes } from '@abbacchio/otlp-core';
+import {
+  isNumber,
+  isString,
+  newSpanId,
+  newTraceId,
+  toTraceparent,
+  type Attributes,
+  type TraceContext,
+} from '@abbacchio/otlp-core';
 
 import { getChromeMemory } from './chrome-memory.js';
 import {
@@ -67,7 +75,9 @@ export const LOG_LEVELS = {
 type LogLevel = keyof typeof LOG_LEVELS;
 
 /** A started span; call `end` once the operation finishes. */
-export interface LoggerSpan {
+export interface LoggerSpan extends TraceContext {
+  /** Header value for requests made inside the span, so the server continues its trace. */
+  traceparent: string;
   end: (status?: 'OK' | 'ERROR', finalAttrs?: Record<string, string>) => void;
 }
 
@@ -221,17 +231,25 @@ export class Logger {
     this.client.addMetric(record);
   }
 
-  startSpan(name: string, attrs?: Record<string, string>): LoggerSpan {
-    const traceId = crypto.randomUUID().replace(/-/g, '');
-    const spanId = traceId.slice(0, 16);
+  /**
+   * Starts a span. The browser cannot tell which operation a later log belongs
+   * to: pass the span's ids with it, `logger.error(msg, { traceId, spanId })`.
+   */
+  startSpan(name: string, attrs?: Record<string, string>, parent?: TraceContext): LoggerSpan {
+    const traceId = parent?.traceId ?? newTraceId();
+    const spanId = newSpanId();
     const startNano = BigInt(Date.now()) * 1_000_000n;
 
     return {
+      traceId,
+      spanId,
+      traceparent: toTraceparent({ traceId, spanId }),
       end: (status: 'OK' | 'ERROR' = 'OK', finalAttrs?: Record<string, string>) => {
         const endNano = BigInt(Date.now()) * 1_000_000n;
         this.client.addSpan({
           traceId,
           spanId,
+          parentSpanId: parent?.spanId,
           name,
           kind: 1,
           startTimeUnixNano: startNano.toString(),

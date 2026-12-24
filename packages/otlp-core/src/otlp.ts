@@ -1,4 +1,5 @@
-import { isNumber } from './guards.js';
+import { isNumber, isString } from './guards.js';
+import { isTraceId, type TraceContext } from './trace-context.js';
 
 /** Default Abbacchio API base URL when the caller configures none. */
 export const DEFAULT_ENDPOINT = 'http://localhost:4000';
@@ -46,6 +47,8 @@ export interface OtlpLogRecord {
   severityText: string;
   body: OtlpAnyValue;
   attributes: OtlpKeyValue[];
+  traceId?: string;
+  spanId?: string;
 }
 
 export interface OtlpNumberDataPoint {
@@ -199,13 +202,26 @@ export function buildResourceAttributes(
   return attrs;
 }
 
+/**
+ * Moves a log's `traceId` and `spanId` out of its attributes into the fields
+ * OTLP has for them. A value that is not a trace id stays an attribute.
+ */
+function splitTrace(log: Attributes): { trace: Partial<TraceContext>; extra: Attributes } {
+  const { traceId, spanId, ...extra } = log;
+
+  if (!isString(traceId) || !isTraceId(traceId)) return { trace: {}, extra: log };
+
+  return { trace: isString(spanId) ? { traceId, spanId } : { traceId }, extra };
+}
+
 /** Build an ExportLogsServiceRequest from pino-shaped log records. */
 export function buildLogsPayload(
   logs: Attributes[],
   { resource, scope, toAttributes }: PayloadContext,
 ): OtlpLogsPayload {
   const logRecords = logs.map((log): OtlpLogRecord => {
-    const { level, msg, message, time, ...extra } = log;
+    const { level, msg, message, time, ...rest } = log;
+    const { trace, extra } = splitTrace(rest);
     const severity = (isNumber(level) && PINO_TO_OTLP_SEVERITY.get(level)) || INFO_SEVERITY;
     const body = msg || message || '';
     const timeNano = String((isNumber(time) && time ? time : Date.now()) * 1_000_000);
@@ -217,6 +233,7 @@ export function buildLogsPayload(
       severityText: severity.text,
       body: { stringValue: String(body) },
       attributes: toAttributes(extra),
+      ...trace,
     };
   });
 

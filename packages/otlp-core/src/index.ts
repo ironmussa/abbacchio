@@ -28,6 +28,16 @@ export type {
   SpanRecord,
 } from './otlp.js';
 
+export {
+  isTraceId,
+  newSpanId,
+  newTraceId,
+  parseTraceparent,
+  toTraceparent,
+} from './trace-context.js';
+
+export type { TraceContext } from './trace-context.js';
+
 export { isBoolean, isNumber, isString } from './guards.js';
 
 export { CONSOLE_LEVELS, CONSOLE_METHODS, bindConsole } from './console.js';

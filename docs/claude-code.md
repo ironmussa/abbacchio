@@ -204,18 +204,19 @@ Can you find the related backend logs?
 
 The repository ships two [agent skills](https://code.claude.com/docs/en/skills) in `skills/`. They work in any project that sends telemetry to Abbacchio, with or without the MCP server: they query the API's `POST /api/sql` endpoint.
 
-| Skill                    | What it does                                                                                                                            |
-| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `abbacchio-query`        | Reads the data: the schema, the SQL endpoint, the MCP tools and query recipes for logs, traces and metrics. It never changes code.      |
-| `improve-from-telemetry` | Turns the data into code changes: ranks the errors, slow spans and noisy logs, finds the code, fixes the cause and verifies the result. |
+| Skill                       | What it does                                                                                                                                                                           |
+| --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `instrument-with-abbacchio` | Makes an app send its data: takes an inventory, wires one logger and one telemetry client per process, adds the signals with units and checks that they arrive.                        |
+| `abbacchio-query`           | Reads the data: the schema, the SQL endpoint, the MCP tools and query recipes for logs, traces and metrics. It never changes code.                                                     |
+| `improve-from-telemetry`    | Turns the data into code changes: ranks the errors, slow spans, noisy logs, what metrics add up to and the callers that poll, finds the code, fixes the cause and verifies the result. |
 
 Install them in a project with the [`skills`](https://github.com/vercel-labs/skills) CLI:
 
 ```bash
-npx skills add ironmussa/abbacchio --skill abbacchio-query --skill improve-from-telemetry
+npx skills add ironmussa/abbacchio --skill instrument-with-abbacchio --skill abbacchio-query --skill improve-from-telemetry
 ```
 
-Run the same command again to update them. Each skill brings its own script (`sql.ts`, `triage.ts`), so the project does not need a clone of this repository. The scripts need [Bun](https://bun.sh) and a running API (`bunx @abbacchio/api`); set `ABBACCHIO_URL` when it is not on `http://localhost:4000`.
+Run the same command again to update them. Each skill brings its own script (`inventory.ts`, `sql.ts`, `triage.ts`), so the project does not need a clone of this repository. The scripts need [Bun](https://bun.sh) and a running API (`bunx @abbacchio/api`); set `ABBACCHIO_URL` when it is not on `http://localhost:4000`.
 
 Then ask in plain words: "show the errors of the last hour", "how long does `db.query` take", "fix the errors in the logs", "check for regressions".
 

@@ -26,6 +26,7 @@ import {
 } from '@abbacchio/otlp-core';
 
 import { readOtelEnv } from './otel-env.js';
+import { activeTrace } from './trace-context.js';
 
 export type { MetricRecord, SpanRecord } from '@abbacchio/otlp-core';
 
@@ -155,10 +156,22 @@ export interface AbbacchioClientOptions {
  * A log entry in the format the transports produce before OTLP conversion.
  */
 export interface LogRecord extends Attributes {
+  /** The operation the log belongs to. Filled in from the active one when left out. */
+  traceId?: string;
+  spanId?: string;
   level?: number;
   msg?: string;
   message?: string;
   time?: number;
+}
+
+/** Taken when the log is written: by the time the batch is sent, the operation is another. */
+function withActiveTrace(log: LogRecord): LogRecord {
+  if (log.traceId !== undefined) return log;
+
+  const trace = activeTrace();
+
+  return trace ? { ...log, ...trace } : log;
 }
 
 /**
@@ -348,17 +361,19 @@ export class AbbacchioClient {
 
   /** Add a log record to the buffer */
   add(log: LogRecord): void {
-    if (this.enabled) this.logs.add(log);
+    if (this.enabled) this.logs.add(withActiveTrace(log));
   }
 
   /** Add multiple log records at once */
   addBatch(logs: LogRecord[]): void {
-    if (this.enabled) this.logs.addAll(logs);
+    if (this.enabled) this.logs.addAll(logs.map(withActiveTrace));
   }
 
   /** Send logs immediately without batching */
-  async send(logs: LogRecord[]): Promise<void> {
+  async send(records: LogRecord[]): Promise<void> {
     if (!this.enabled) return;
+
+    const logs = records.map(withActiveTrace);
 
     if (this.flow.isPaused()) {
       this.addBatch(logs);

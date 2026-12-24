@@ -54,16 +54,16 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
   const args = request.params.arguments ?? {};
 
   // Tools served by the HTTP API do not need local database access.
-  return isApiTool(name)
-    ? callApiTool(API, name, args)
-    : callTool(source, name, args);
+  return isApiTool(name) ? callApiTool(API, name, args) : callTool(source, name, args);
 });
 
 async function main() {
   const transport = new StdioServerTransport();
   await server.connect(transport);
   console.error('Abbacchio OTLP MCP Server started');
-  console.error(source instanceof ServerSource ? `Reading from ${API_URL}` : `Using database: ${DB_PATH}`);
+  console.error(
+    source instanceof ServerSource ? `Reading from ${API_URL}` : `Using database: ${DB_PATH}`,
+  );
 }
 
 main().catch((err) => {

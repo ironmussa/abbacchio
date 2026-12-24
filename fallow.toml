@@ -3,6 +3,8 @@
 entry = [
   # Standalone scripts run directly with bun/node, not imported from anywhere.
   "scripts/**/*.{ts,js}",
+  # Skill scripts, run with bun by an agent; the lint plugin is loaded by the app it is copied to.
+  "skills/**/*.ts",
   # Ambient i18next module augmentation, picked up by tsconfig, never imported.
   "packages/dashboard/src/i18n/types.ts",
 ]

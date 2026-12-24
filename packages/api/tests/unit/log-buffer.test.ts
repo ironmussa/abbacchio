@@ -67,6 +67,24 @@ describe('LogBuffer', () => {
       expect(entry.data.anotherField).toBe(123);
     });
 
+    it.each([
+      ['its own fields', { traceId: 'a'.repeat(32), spanId: 'b'.repeat(16) }],
+      ['OpenTelemetry names', { trace_id: 'a'.repeat(32), span_id: 'b'.repeat(16) }],
+      ['a traceparent', { traceparent: `00-${'a'.repeat(32)}-${'b'.repeat(16)}-01` }],
+    ])('should link a log to its trace from %s', (_from, fields) => {
+      const entry = new LogBuffer().add({ msg: 'x', ...fields });
+
+      expect(entry).toMatchObject({ traceId: 'a'.repeat(32), spanId: 'b'.repeat(16) });
+    });
+
+    it('should leave a log without a valid trace unlinked', () => {
+      const none = `00-${'0'.repeat(32)}-${'0'.repeat(16)}-00`;
+
+      for (const traceparent of ['nonsense', none]) {
+        expect(new LogBuffer().add({ msg: 'x', traceparent }).traceId).toBeUndefined();
+      }
+    });
+
     it('should assign correct levelLabel for all levels', () => {
       const buffer = new LogBuffer();
 

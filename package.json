@@ -31,7 +31,7 @@
     "build:transport": "bun run build:otlp-core && bun run --filter @abbacchio/transport build",
     "build:dashboard": "bun run --filter @abbacchio/dashboard build",
     "start": "bun run --filter @abbacchio/api start",
-    "test": "bun run --filter '*' test",
+    "test": "bun run --filter '*' test && bun skills/instrument-with-abbacchio/oxlint/self-test.ts",
     "lint": "bun lint --no-script",
     "lint:fix": "bun lint --no-script --fix",
     "format": "bun fmt --no-script",

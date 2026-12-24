@@ -10,9 +10,15 @@ export type {
 } from './client.js';
 
 // Trace & Memory utilities
-export { traceWithMemory, getMemoryUsageBytes } from './trace.js';
+export { traceWithMemory, withSpan, getMemoryUsageBytes } from './trace.js';
 
-export type { TraceOptions } from './trace.js';
+export type { ActiveSpan, SpanOptions, TraceOptions } from './trace.js';
+
+export { activeTrace, runWithTrace, traceHeaders, traceMixin } from './trace-context.js';
+
+export { parseTraceparent, toTraceparent } from '@abbacchio/otlp-core';
+
+export type { TraceContext } from '@abbacchio/otlp-core';
 
 // Re-export transports for convenience
 export { default as pinoTransport } from './transports/pino.js';

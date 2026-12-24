@@ -2,15 +2,16 @@
 
 **Observability built for coding agents.** Abbacchio collects the logs, metrics and traces of your app while you develop, and gives your agent the feedback it is missing: what the code did when it ran.
 
-An agent that only reads source code guesses. With Abbacchio it can see the errors, the slow spans and the noisy logs of the last run, fix the cause, and check with new data that the fix worked. That loop ships ready to use, as two skills:
+An agent that only reads source code guesses. With Abbacchio it can see the errors, the slow spans and the noisy logs of the last run, fix the cause, and check with new data that the fix worked. That loop ships ready to use as two skills, with a third that makes an app send that data in the first place:
 
-| Skill                    | What your agent can do with it                                                                          |
-| ------------------------ | ------------------------------------------------------------------------------------------------------- |
-| `abbacchio-query`        | Answer "what happened?": find errors, follow a trace, measure how long something takes                  |
-| `improve-from-telemetry` | Go from the data to a verified fix: rank the problems, find the code, fix the cause, confirm it is gone |
+| Skill                       | What your agent can do with it                                                                          |
+| --------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `instrument-with-abbacchio` | Make an app send its logs, metrics and traces, new or with gaps, and check that they arrive             |
+| `abbacchio-query`           | Answer "what happened?": find errors, follow a trace, measure how long something takes                  |
+| `improve-from-telemetry`    | Go from the data to a verified fix: rank the problems, find the code, fix the cause, confirm it is gone |
 
 ```bash
-npx skills add ironmussa/abbacchio --skill abbacchio-query --skill improve-from-telemetry
+npx skills add ironmussa/abbacchio --skill instrument-with-abbacchio --skill abbacchio-query --skill improve-from-telemetry
 ```
 
 Then ask in plain words: "fix the errors in the logs", "why is this endpoint slow?", "did my change cause a regression?".
@@ -226,6 +227,69 @@ OTEL_EXPORTER_OTLP_ENDPOINT=https://your-otel-collector:4318
 
 No code changes required.
 
+### Metrics and spans from code
+
+The transports send logs. For metrics and spans, create one client per process with `createClient` (from `@abbacchio/transport` in Node.js and Bun, from `@abbacchio/browser-transport` in the browser). It takes the same options as the transports (`endpoint`, `serviceName`, `resourceAttributes`, `enabled`) and reads the same `OTEL_*` variables.
+
+```typescript
+import { createClient } from '@abbacchio/transport';
+
+export const telemetry = createClient({
+  serviceName: 'my-app', // the channel
+  resourceAttributes: { 'service.version': process.env.APP_VERSION ?? 'dev' },
+  enabled: process.env.NODE_ENV !== 'test',
+});
+
+// A gauge or a sum: one data point. Give every metric a unit.
+telemetry.addMetric({
+  name: 'jobs.queued',
+  unit: '{job}',
+  type: 'gauge',
+  value: queue.length,
+  attributes: { queue: 'emails' },
+});
+
+// A histogram: one observation; the client builds the buckets on flush.
+telemetry.addHistogram({
+  name: 'http.server.duration',
+  unit: 'ms',
+  value: elapsedMs,
+  attributes: { route: '/orders/:id', method: 'GET' },
+});
+
+// Flush what is pending before the process exits.
+process.on('beforeExit', () => telemetry.close());
+```
+
+To record an operation, wrap it in `withSpan`. The logs written inside it, also after an `await`, are linked to its trace, and inner spans become its children:
+
+```typescript
+import { traceHeaders, withSpan } from '@abbacchio/transport';
+
+// `traceparent` is the header of the request being served, so its trace continues here.
+await withSpan(telemetry, { name: 'orders.save', kind: 2, traceparent }, async (span) => {
+  log.info('saving order');
+  await fetch(stockUrl, { method: 'POST', headers: { ...traceHeaders() } }); // and goes on there
+  span.attributes['order.items'] = items.length;
+});
+```
+
+The Winston, Bunyan and console transports and `createPinoStream` link the logs by themselves. Pino with a worker transport needs `pino({ mixin: traceMixin }, transport)`. From other loggers, the server also links a log that carries `trace_id` / `span_id` or a `traceparent`.
+
+`traceWithMemory` does the same and also records the memory the function took:
+
+```typescript
+import { traceWithMemory } from '@abbacchio/transport';
+
+const order = await traceWithMemory(
+  telemetry,
+  { name: 'orders.load', attributes: { source: 'db' } },
+  () => db.loadOrder(id),
+);
+```
+
+Keep metric attributes to a few known values (a route template, a queue name, a status): an id or a number in an attribute makes one series per value. Ids belong in logs and spans.
+
 ### Tracing & Memory Diagnostics
 
 Abbacchio provides built-in utilities to measure execution time and memory consumption for specific operations, tracking the memory delta as OTLP Spans. This works universally across both Node.js (`process.memoryUsage`) and Chromium-based browsers (`performance.memory`).
@@ -270,26 +334,37 @@ Abbacchio is meant to be read by an agent as much as by a person. There are two 
 
 ### Skills
 
-Two [agent skills](https://code.claude.com/docs/en/skills) teach an agent how to use the data. They work in any project that sends telemetry to Abbacchio and need only Bun and a running server.
+Three [agent skills](https://code.claude.com/docs/en/skills) teach an agent the whole loop: make the app send its data, read what it sent, and turn that into fixes. They work in any project, whatever its language, and need only Bun and a running server.
 
-| Skill                    | What it does                                                                                                                                  |
-| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `abbacchio-query`        | Reads the data: the schema, the SQL endpoint and query recipes for logs, traces and metrics. It never changes code.                           |
-| `improve-from-telemetry` | Turns the data into code changes: ranks the errors, slow spans and noisy logs, finds the code, fixes the cause and verifies it with new data. |
+```
+instrument-with-abbacchio ──▶ abbacchio-query ──▶ improve-from-telemetry
+ make the app send it          read what it did      fix what the data shows
+        ▲                                                     │
+        └──────────── a cause needs a signal that is missing ─┘
+```
+
+**`instrument-with-abbacchio`: make the app send its data.** For a new app with no logging, or one whose telemetry has gaps. It takes an inventory (processes, logging libraries, stray `console.*`, what already arrives), proposes a plan and waits for approval, then wires one logger and one telemetry client per process, moves stray output onto the logger, adds the signals that matter (a metric, a span or a log, chosen by how often the thing happens) and checks that each one arrives. Its rules keep the data readable by the other two: a unit on every metric, no ids in metric attributes, measure only work.
+Ask: "send this app's logs to Abbacchio", "add telemetry to the worker", "why don't I see this service in Abbacchio?".
+
+**`abbacchio-query`: answer "what happened?".** Read-only. It knows the schema, the SQL endpoint, the MCP tools and the query recipes: errors in a window, everything one trace did, how long an operation takes, a metric over time, two versions compared.
+Ask: "show the errors of the last hour", "how long does `db.query` take?", "follow this trace".
+
+**`improve-from-telemetry`: go from the data to a verified fix.** It ranks what is wrong (errors, failing and slow spans, noisy logs, what metrics add up to over a day, the callers that poll and the bytes they move), finds the code behind each problem, says whether its cause is in the code or in the design, presents a plan and waits, fixes the cause and checks with new data that it is gone.
+Ask: "fix the errors in the logs", "make this faster", "did my change cause a regression?".
 
 Install them in your project:
 
 ```bash
-npx skills add ironmussa/abbacchio --skill abbacchio-query --skill improve-from-telemetry
+npx skills add ironmussa/abbacchio --skill instrument-with-abbacchio --skill abbacchio-query --skill improve-from-telemetry
 ```
-
-Then ask in plain words: "show the errors of the last hour", "how long does `db.query` take", "fix the errors in the logs", "check for regressions".
 
 Each skill brings a script you can also run yourself:
 
 ```bash
+bun .claude/skills/instrument-with-abbacchio/inventory.ts .  # what the app sends, and where it does not
 bun .claude/skills/abbacchio-query/sql.ts "SELECT level_label, COUNT(*) AS n FROM logs GROUP BY 1"
 bun .claude/skills/improve-from-telemetry/triage.ts 60    # what went wrong in the last hour, ranked
+bun .claude/skills/improve-from-telemetry/triage.ts 1440  # what costs the most over a day: metric totals, pollers, bytes
 ```
 
 ### MCP server

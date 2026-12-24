@@ -3,6 +3,7 @@ import { EventEmitter } from 'events';
 import { LOG_LEVELS, type IncomingLog, type LogData, type LogEntry } from '../types.js';
 import { isLogLevelNumber, isNumber, isString } from './guards.js';
 import { getIdPool } from './id-pool.js';
+import { traceOf } from './log-trace.js';
 
 /** Default channel name when none is specified */
 export const DEFAULT_CHANNEL = 'default';
@@ -148,8 +149,7 @@ export class LogBuffer extends EventEmitter {
       msg: incoming.msg || incoming.message || '',
       namespace: incoming.namespace || incoming.name,
       channel,
-      traceId: incoming.traceId,
-      spanId: incoming.spanId,
+      ...traceOf(incoming),
       source: isString(incoming.source) ? incoming.source : undefined,
       instanceId: isString(incoming.instanceId) ? incoming.instanceId : undefined,
       sourceVerified: incoming.sourceVerified === true,

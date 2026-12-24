@@ -217,5 +217,20 @@ describe('Logger', () => {
       expect(spanArg.traceId).toEqual(expect.any(String));
       expect(spanArg.spanId).toEqual(expect.any(String));
     });
+
+    it('gives a span its traceparent and links a child to its parent', () => {
+      const logger = createLogger();
+      const parent = logger.startSpan('page.load');
+      const child = logger.startSpan('api.call', undefined, parent);
+
+      child.end();
+
+      expect(parent.traceparent).toBe(`00-${parent.traceId}-${parent.spanId}-01`);
+      expect(client.addSpan.mock.calls[0][0]).toMatchObject({
+        traceId: parent.traceId,
+        parentSpanId: parent.spanId,
+        spanId: child.spanId,
+      });
+    });
   });
 });

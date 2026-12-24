@@ -39,6 +39,14 @@ Whatever the options leave unset is read from the standard OpenTelemetry variabl
 
 An explicit option always wins. Pass `readEnv: false` to ignore the environment.
 
+### Linking logs to traces
+
+Logs written inside `withSpan` or `traceWithMemory`, also after an `await`, carry the trace of that operation. The Winston, Bunyan and console transports and `createPinoStream` do it by themselves; Pino with a worker transport needs `pino({ mixin: traceMixin }, transport)`. Add `traceHeaders()` to outgoing requests and pass the received `traceparent` to `withSpan` to keep one trace across processes. See the [example](../README.md#metrics-and-spans-from-code).
+
+A span stops applying 30 seconds after its operation ends, so timers created in it do not carry its trace for ever.
+
+The server also links logs from any other logger that sends `trace_id` / `span_id`, `traceId` / `spanId` or a W3C `traceparent`.
+
 ### Namespace
 
 A `namespace` field on a log (or `name`, which Pino child loggers and Bunyan set) becomes its namespace in the dashboard.
