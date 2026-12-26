@@ -4,7 +4,8 @@
  *
  * Enables Claude Code to search and analyze logs, metrics, and traces stored by Abbacchio.
  * Reads from the SQLite database (default ~/.abbacchio/logs.db or SQLITE_PATH), or
- * from the server when ABBACCHIO_STORAGE=duckdb-parquet.
+ * from the server at ABBACCHIO_URL when ABBACCHIO_SOURCE=server or
+ * ABBACCHIO_STORAGE=duckdb-parquet.
  */
 
 import { homedir } from 'os';
@@ -35,11 +36,19 @@ const DB_PATH = SQLITE_PATH?.startsWith('~/')
 
 const API = { url: API_URL, key: API_KEY };
 
-// The same setting as the server's: only the server can open its DuckDB file.
-const source =
-  process.env.ABBACCHIO_STORAGE === 'duckdb-parquet'
-    ? new ServerSource(API)
-    : new SqliteSource(DB_PATH);
+function openSource() {
+  // A server on another machine: it says what it stores in.
+  if (process.env.ABBACCHIO_SOURCE === 'server') return new ServerSource(API);
+
+  // The same setting as the server's: only the server can open its DuckDB file.
+  if (process.env.ABBACCHIO_STORAGE === 'duckdb-parquet') {
+    return new ServerSource(API, 'duckdb-parquet');
+  }
+
+  return new SqliteSource(DB_PATH);
+}
+
+const source = openSource();
 
 // Server setup
 const server = new Server(
