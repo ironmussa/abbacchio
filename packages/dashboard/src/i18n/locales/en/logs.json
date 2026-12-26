@@ -73,6 +73,7 @@
     "disconnected": "Disconnected from {{channel}}",
     "connected": "Connected to channel: {{channel}}",
     "logsDeleted": "All logs have been deleted",
+    "logsDeleteFailed": "Could not delete the logs",
     "deleteError": "Failed to delete logs",
     "invalidKeyFormat": "Invalid key format",
     "invalidKeyDescription": "Key must be exactly 43 characters (base64url encoded)",

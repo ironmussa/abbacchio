@@ -1,5 +1,6 @@
 import { useState, useCallback, useRef } from 'react';
 
+import { apiFetch } from '../lib/api';
 import type { JsonValue } from '../types';
 
 interface SqlQueryResult {
@@ -39,7 +40,7 @@ export function useSqlQuery() {
       setError(null);
 
       try {
-        const response = await fetch(`${API_BASE}/sql`, {
+        const response = await apiFetch(`${API_BASE}/sql`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ sql: sqlToRun.trim() }),

@@ -86,7 +86,8 @@ describe('abbacchio CLI', () => {
         envFile,
         '--quiet',
       ],
-      { env: cleanEnv(), stdout: 'ignore', stderr: 'ignore' },
+      // Accounts inherited from the shell are for a real server.
+      { env: cleanEnv({ ABBACCHIO_AUTH: 'users' }), stdout: 'ignore', stderr: 'ignore' },
     );
 
     expect(await waitForHealth(url)).toBe(true);
@@ -115,6 +116,29 @@ describe('abbacchio CLI', () => {
     });
 
     expect(sql.status).toBe(200);
+  });
+});
+
+describe('users mode settings', () => {
+  const start = (extra: Record<string, string>) => {
+    const env = cleanEnv({ PORT: String(freePort()), ABBACCHIO_AUTH: 'users', ...extra });
+    const { exitCode, stderr } = Bun.spawnSync(['bun', cli], { env, timeout: 10_000 });
+
+    return { exitCode, error: stderr.toString() };
+  };
+
+  it('stop the server, naming what is missing', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'abbacchio-users-'));
+    const secret = { ABBACCHIO_AUTH_SECRET: 'x'.repeat(32) };
+
+    expect(start({})).toMatchObject({
+      exitCode: 1,
+      error: expect.stringContaining('ABBACCHIO_AUTH_SECRET'),
+    });
+    expect(start({ ...secret, ABBACCHIO_AUTH_DB: join(dir, 'auth.db') })).toMatchObject({
+      exitCode: 1,
+      error: expect.stringContaining('ABBACCHIO_ADMIN_EMAIL'),
+    });
   });
 });
 

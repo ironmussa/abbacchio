@@ -105,7 +105,7 @@ bunx @abbacchio/api sandbox
 
 The API and the dashboard are both at http://localhost:4000. The sandbox is made for local work: no API key, no rate limit, SQL queries on. It starts with an empty database every time; add `--keep` to keep the data between runs.
 
-For a server that stays up, run `bunx @abbacchio/api` with `NODE_ENV=production` and an `API_KEY`. See [Configuration](docs/configuration.md).
+For a server that stays up, run `bunx @abbacchio/api` with `NODE_ENV=production` and an `API_KEY`, or with accounts for a team. See [Configuration](docs/configuration.md#access) and [Deploy on Railway](docs/deploy-railway.md).
 
 To work on Abbacchio itself, clone the repository instead:
 

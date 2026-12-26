@@ -1,0 +1,105 @@
+{
+  "back": "Volver a los logs",
+  "cancel": "Cancelar",
+  "menu": { "label": "Cuenta", "signOut": "Cerrar sesión" },
+  "roles": { "admin": "Admin", "reader": "Lector", "app": "App" },
+  "permissions": { "read": "Leer", "write": "Enviar logs" },
+  "status": { "blocked": "Bloqueado", "temporary": "Contraseña temporal" },
+  "lifetimes": { "30": "30 días", "90": "90 días", "365": "1 año", "never": "Nunca" },
+  "fields": {
+    "name": "Nombre",
+    "email": "Correo",
+    "role": "Rol",
+    "password": "Contraseña",
+    "currentPassword": "Contraseña actual",
+    "newPassword": "Contraseña nueva",
+    "repeatPassword": "Repite la contraseña nueva"
+  },
+  "signIn": {
+    "title": "Iniciar sesión",
+    "description": "Usa el correo y la contraseña que te dio un admin.",
+    "submit": "Entrar"
+  },
+  "keyOnly": {
+    "title": "Este servidor solo acepta una clave de API",
+    "description": "Recibe logs con API_KEY, pero el panel no puede enviarla. Para abrir el panel, activa las cuentas en el servidor:"
+  },
+  "password": {
+    "menu": "Cambiar contraseña",
+    "title": "Elige una contraseña nueva",
+    "temporary": "La tuya es temporal. Cámbiala para continuar.",
+    "hint": "Al menos {{min}} caracteres.",
+    "submit": "Guardar contraseña",
+    "different": "Las dos contraseñas nuevas son distintas.",
+    "closesOthers": "Se cerrarán tus otras sesiones. Tus claves de API seguirán funcionando.",
+    "changed": "Contraseña cambiada"
+  },
+  "keys": {
+    "title": "Mis claves",
+    "description": "Para tus programas, como el servidor MCP. No necesitas ninguna para usar este panel.",
+    "others": "Claves de otras personas",
+    "create": "Crear clave",
+    "forYou": "Nunca podrá hacer más de lo que puedes hacer tú.",
+    "forApp": "Para la app {{name}}. Solo puede enviar logs, métricas y trazas.",
+    "placeholder": "MCP portátil",
+    "appPlaceholder": "producción",
+    "permissions": "Qué puede hacer",
+    "expiry": "Caduca en",
+    "expires": "Caduca el {{date}}",
+    "neverExpires": "No caduca",
+    "used": "Usada por última vez el {{date}}",
+    "neverUsed": "Sin usar",
+    "none": "Todavía no hay claves.",
+    "revoke": "Revocar",
+    "revokeNamed": "Revocar {{name}}",
+    "revokeDescription": "Los programas que usan esta clave dejan de funcionar al momento. No se puede deshacer."
+  },
+  "users": {
+    "title": "Usuarios",
+    "description": "Personas que pueden entrar. Todas pueden leer todos los canales.",
+    "create": "Añadir persona",
+    "createDescription": "Recibirás una contraseña temporal para dársela.",
+    "deleteDescription": "Sus sesiones y claves de API dejan de funcionar al momento. Los logs que envió se conservan."
+  },
+  "apps": {
+    "title": "Apps",
+    "description": "Programas que envían logs, métricas y trazas. No pueden leer ni iniciar sesión.",
+    "newName": "Nueva app",
+    "create": "Añadir",
+    "none": "Todavía no hay apps.",
+    "deleteDescription": "Sus claves de API dejan de funcionar al momento. Los logs que envió se conservan."
+  },
+  "actions": {
+    "more": "Acciones para {{name}}",
+    "resetPassword": "Poner contraseña temporal",
+    "block": "Bloquear",
+    "unblock": "Desbloquear",
+    "delete": "Eliminar",
+    "deleteNamed": "¿Eliminar {{name}}?"
+  },
+  "secret": {
+    "key": "Tu clave nueva",
+    "keyOnce": "Cópiala ahora: no se volverá a mostrar.",
+    "password": "Contraseña temporal de {{name}}",
+    "passwordOnce": "Envíasela en privado. No se volverá a mostrar, y tendrá que cambiarla al entrar.",
+    "copy": "Copiar",
+    "copied": "Copiada",
+    "done": "Listo"
+  },
+  "errors": {
+    "NETWORK": "El servidor no respondió. Inténtalo de nuevo.",
+    "INVALID_CREDENTIALS": "Correo o contraseña incorrectos.",
+    "ACCOUNT_BLOCKED": "Esta cuenta está bloqueada. Habla con un admin.",
+    "TOO_MANY_ATTEMPTS": "Demasiados intentos. Espera un minuto.",
+    "INVALID_PASSWORD": "La contraseña actual no es correcta.",
+    "SAME_PASSWORD": "La contraseña nueva debe ser distinta de la actual.",
+    "PASSWORD_LENGTH": "La contraseña debe tener entre 12 y 128 caracteres.",
+    "EMAIL_IN_USE": "Ya hay una cuenta con este correo.",
+    "LAST_ADMIN": "Debe quedar al menos un admin activo.",
+    "PERMISSION_REQUIRED": "No tienes permiso para hacer esto.",
+    "ADMIN_REQUIRED": "Solo un admin puede hacer esto.",
+    "FOREIGN_ORIGIN": "Esta dirección no es la de ABBACCHIO_PUBLIC_URL. Habla con un admin.",
+    "NOT_FOUND": "Ya no existe.",
+    "UNAUTHORIZED": "Tu sesión terminó. Vuelve a entrar."
+  }
+}

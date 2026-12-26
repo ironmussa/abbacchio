@@ -155,6 +155,8 @@ Enable API key authentication by setting `API_KEY`:
 API_KEY=my-secret-key bun start
 ```
 
+For several people, turn on accounts instead (`ABBACCHIO_AUTH=users`): see [Access](https://github.com/ironmussa/abbacchio/blob/master/docs/configuration.md#access).
+
 Then include the key in requests:
 
 ```bash

@@ -51,6 +51,8 @@ Most tools read the SQLite database at `SQLITE_PATH` (default `~/.abbacchio/logs
 
 When the API uses the `duckdb-parquet` storage, set `ABBACCHIO_STORAGE=duckdb-parquet` here too: every tool then calls the API server, whose SQL endpoint must be enabled.
 
+To read a server on another machine, set `ABBACCHIO_SOURCE=server`, `ABBACCHIO_URL` and `ABBACCHIO_API_KEY` (a key with read permission). The server needs `ENABLE_SQL_ENDPOINT=true` in production.
+
 ## How It Works
 
 1. The Abbacchio API stores logs in `~/.abbacchio/logs.db` (or `SQLITE_PATH`)

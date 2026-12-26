@@ -27,6 +27,30 @@ If you set `SQLITE_PATH` for the API, set the same value for the MCP server.
 
 With the [`duckdb-parquet` storage](configuration.md#duckdb--parquet), set `ABBACCHIO_STORAGE=duckdb-parquet` for the MCP server too. It then reads through the API at `ABBACCHIO_URL`, which must be running with the SQL endpoint enabled.
 
+### A server on another machine
+
+Set `ABBACCHIO_SOURCE=server` and every tool reads from the server at `ABBACCHIO_URL`, whatever it stores in:
+
+```json
+{
+  "mcpServers": {
+    "abbacchio": {
+      "command": "bunx",
+      "args": ["@abbacchio/mcp"],
+      "env": {
+        "ABBACCHIO_SOURCE": "server",
+        "ABBACCHIO_URL": "https://logs.example.com",
+        "ABBACCHIO_API_KEY": "<your key>"
+      }
+    }
+  }
+}
+```
+
+- Create the key in the dashboard under **My keys**, with only the read permission. Do not commit it.
+- The server needs `ENABLE_SQL_ENDPOINT=true` when it runs in production.
+- `ABBACCHIO_URL` alone does not change where logs are read from: without `ABBACCHIO_SOURCE` the tools keep reading the local file.
+
 ## Setup
 
 ### 1. Run the API
@@ -238,6 +262,10 @@ The MCP server returns this when `~/.abbacchio/logs.db` (or `SQLITE_PATH`) doesn
 
 1. The API has started at least once (it creates the file)
 2. The API and the MCP server use the same `SQLITE_PATH`, if you set one
+
+### The server refused the key, or has SQL turned off
+
+The error names the setting to fix: `ABBACCHIO_API_KEY` in the MCP server, or `ENABLE_SQL_ENDPOINT=true` in the Abbacchio server.
 
 ### "No results found"
 

@@ -1,36 +1,90 @@
 # Configuration
 
+To run a shared server for a team, see [Deploy on Railway](deploy-railway.md).
+
 ## Environment Variables
 
-| Variable                      | Default                | Description                                                                                                                                                                                    |
-| ----------------------------- | ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `PORT`                        | `4000`                 | Server port                                                                                                                                                                                    |
-| `API_KEY`                     | -                      | Optional API key for authentication (enables `X-API-KEY` header auth)                                                                                                                          |
-| `CORS_ORIGIN`                 | any loopback origin    | CORS allowed origins (comma-separated for multiple)                                                                                                                                            |
-| `MAX_LOGS_PER_CHANNEL`        | `5000`                 | Max logs retained **in the in-memory ring buffer** per channel. `0` = retain nothing (disk-only mode — see below).                                                                             |
-| `MAX_CHANNELS`                | `10000`                | Max registered channels in memory, applied separately to the log, metric, and trace buffers (LRU eviction beyond this).                                                                        |
-| `CHANNEL_TTL`                 | `86400000` (24h)       | A channel with no activity for this long is dropped from the in-memory buffer. Does **not** delete its persisted SQLite rows.                                                                  |
-| `MAX_SSE_CONNECTIONS`         | `200`                  | Max concurrent `/api/stream` (SSE) connections. Further connections get `503` until one closes.                                                                                                |
-| `ABBACCHIO_STORAGE`           | `sqlite`               | Storage engine: `sqlite` or `duckdb-parquet` (see [below](#duckdb--parquet)). The MCP server reads it too: set the same value for both.                                                        |
-| `ABBACCHIO_DATA_DIR`          | `~/.abbacchio`         | Directory of the `duckdb-parquet` storage.                                                                                                                                                     |
-| `ABBACCHIO_ARCHIVE_MAX_BYTES` | `20000000000` (20 GB)  | Size the Parquet archive may reach. Over it, the oldest days are deleted.                                                                                                                      |
-| `ABBACCHIO_DUCKDB_MEMORY`     | `512MB`                | Memory DuckDB may use.                                                                                                                                                                         |
-| `SQLITE_PATH`                 | `~/.abbacchio/logs.db` | Path to the SQLite database. The MCP server reads the same default, so leave it unset (or set it to the same value for both). Use `:memory:` for an ephemeral RAM database (wiped on restart). |
-| `SQLITE_MAX_LOGS`             | `100000`               | Max logs kept on disk **per channel**. A channel's older logs are pruned by rowid. `0` = unlimited.                                                                                            |
-| `SQLITE_MAX_METRICS`          | `SQLITE_MAX_LOGS`      | Max metric data points kept on disk per channel. `0` = unlimited. Metrics usually arrive much faster than logs: give them their own number.                                                    |
-| `SQLITE_MAX_TRACES`           | `SQLITE_MAX_LOGS`      | Max spans kept on disk per channel. `0` = unlimited.                                                                                                                                           |
-| `SQLITE_TTL_MS`               | `0`                    | Time-based retention in ms. If > 0, logs older than this are pruned. `0` = disabled (count-cap only).                                                                                          |
-| `SQLITE_EPHEMERAL`            | `false`                | If `true`, deletes the SQLite database file on startup.                                                                                                                                        |
-| `SQLITE_CACHE_SIZE`           | `-64000` (64 MB)       | SQLite page cache. Negative = KiB. Lower to reduce RAM footprint.                                                                                                                              |
-| `SQLITE_MMAP_SIZE`            | `268435456` (256 MB)   | Memory-mapped I/O size in bytes. Set `0` to disable mmap and minimize RAM.                                                                                                                     |
-| `DASHBOARD_DIR`               | -                      | Directory with a built dashboard to serve in production. Defaults to `dist/dashboard` in the published package, or `packages/dashboard/dist` in the monorepo.                                  |
-| `ABBACCHIO_QUIET`             | `false`                | If `true`, skip the startup banner, the request log and the anonymous-access warning. `abbacchio sandbox` sets it.                                                                             |
-| `MONITOR_CHROME`              | on in development      | Sample the host's browser from the server process (see [Browser Monitor](chrome-monitor.md)). On when `NODE_ENV` is unset or `development`; `true` / `false` force it.                         |
-| `MONITOR_CHROME_INTERVAL`     | `30`                   | Seconds between the monitor's samples.                                                                                                                                                         |
-| `MONITOR_CHROME_PROCESS`      | `chrome`               | Browser executable to sample, without extension (`msedge`, `chromium`).                                                                                                                        |
-| `MONITOR_CHROME_CDP_PORT`     | -                      | The browser's `--remote-debugging-port`. Adds per-tab counters to the samples.                                                                                                                 |
-| `MONITOR_CHROME_PROFILE`      | `false`                | `true` reads each tab's long frames and takes a CPU profile of them. Needs `MONITOR_CHROME_CDP_PORT`.                                                                                          |
-| `MONITOR_CHROME_CHANNEL`      | `chrome-monitor`       | Channel the samples are stored in.                                                                                                                                                             |
+| Variable                      | Default                 | Description                                                                                                                                                                                    |
+| ----------------------------- | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PORT`                        | `4000`                  | Server port                                                                                                                                                                                    |
+| `API_KEY`                     | -                       | One key that can do everything, sent as `X-API-KEY`. The dashboard cannot send it: see [Access](#access). Production needs this, `ABBACCHIO_AUTH=users` or `ALLOW_ANON=true`.                  |
+| `ALLOW_ANON`                  | `false`                 | `true` lets a production server run without any credentials.                                                                                                                                   |
+| `ABBACCHIO_AUTH`              | -                       | `users` turns on accounts, roles and API keys (see [Access](#access)).                                                                                                                         |
+| `ABBACCHIO_AUTH_SECRET`       | -                       | Signs the sessions, at least 32 characters (`openssl rand -base64 32`). Required with `users`. Changing it signs everybody out.                                                                |
+| `ABBACCHIO_PUBLIC_URL`        | `http://localhost:PORT` | The address people open, without a path. Required with `users` in production.                                                                                                                  |
+| `ABBACCHIO_AUTH_DB`           | `~/.abbacchio/auth.db`  | SQLite file with the accounts and keys, whatever the storage engine. It cannot be `SQLITE_PATH` or inside the Parquet archive.                                                                 |
+| `ABBACCHIO_ADMIN_EMAIL`       | -                       | Email of the first admin, created when there is none.                                                                                                                                          |
+| `ABBACCHIO_ADMIN_PASSWORD`    | -                       | Their temporary password, at least 12 characters.                                                                                                                                              |
+| `ABBACCHIO_ADMIN_RESET`       | `false`                 | `true` gives that admin the password above again at startup.                                                                                                                                   |
+| `TRUST_PROXY`                 | `false`                 | `true` takes the client address from the proxy's headers. Only behind a proxy that sets them.                                                                                                  |
+| `CLIENT_IP_HEADER`            | -                       | With `TRUST_PROXY=true`, the only header to read the address from, such as `X-Real-IP`. Name one the proxy always overwrites: clients can forge the others.                                    |
+| `ENABLE_RATE_LIMIT`           | `true`                  | `false` turns off the limit of requests per client address.                                                                                                                                    |
+| `RATE_LIMIT_MAX`              | `1000`                  | Requests one address may send per `RATE_LIMIT_WINDOW`.                                                                                                                                         |
+| `RATE_LIMIT_WINDOW`           | `60000`                 | Length of that window in ms.                                                                                                                                                                   |
+| `ENABLE_SQL_ENDPOINT`         | on outside production   | `true` allows `POST /api/sql` in production. A remote MCP server needs it.                                                                                                                     |
+| `CORS_ORIGIN`                 | any loopback origin     | CORS allowed origins (comma-separated for multiple)                                                                                                                                            |
+| `MAX_LOGS_PER_CHANNEL`        | `5000`                  | Max logs retained **in the in-memory ring buffer** per channel. `0` = retain nothing (disk-only mode — see below).                                                                             |
+| `MAX_CHANNELS`                | `10000`                 | Max registered channels in memory, applied separately to the log, metric, and trace buffers (LRU eviction beyond this).                                                                        |
+| `CHANNEL_TTL`                 | `86400000` (24h)        | A channel with no activity for this long is dropped from the in-memory buffer. Does **not** delete its persisted SQLite rows.                                                                  |
+| `MAX_SSE_CONNECTIONS`         | `200`                   | Max concurrent `/api/stream` (SSE) connections. Further connections get `503` until one closes.                                                                                                |
+| `ABBACCHIO_STORAGE`           | `sqlite`                | Storage engine: `sqlite` or `duckdb-parquet` (see [below](#duckdb--parquet)). The MCP server reads it too: set the same value for both.                                                        |
+| `ABBACCHIO_DATA_DIR`          | `~/.abbacchio`          | Directory of the `duckdb-parquet` storage.                                                                                                                                                     |
+| `ABBACCHIO_ARCHIVE_MAX_BYTES` | `20000000000` (20 GB)   | Size the Parquet archive may reach. Over it, the oldest days are deleted.                                                                                                                      |
+| `ABBACCHIO_DUCKDB_MEMORY`     | `512MB`                 | Memory DuckDB may use.                                                                                                                                                                         |
+| `SQLITE_PATH`                 | `~/.abbacchio/logs.db`  | Path to the SQLite database. The MCP server reads the same default, so leave it unset (or set it to the same value for both). Use `:memory:` for an ephemeral RAM database (wiped on restart). |
+| `SQLITE_MAX_LOGS`             | `100000`                | Max logs kept on disk **per channel**. A channel's older logs are pruned by rowid. `0` = unlimited.                                                                                            |
+| `SQLITE_MAX_METRICS`          | `SQLITE_MAX_LOGS`       | Max metric data points kept on disk per channel. `0` = unlimited. Metrics usually arrive much faster than logs: give them their own number.                                                    |
+| `SQLITE_MAX_TRACES`           | `SQLITE_MAX_LOGS`       | Max spans kept on disk per channel. `0` = unlimited.                                                                                                                                           |
+| `SQLITE_TTL_MS`               | `0`                     | Time-based retention in ms. If > 0, logs older than this are pruned. `0` = disabled (count-cap only).                                                                                          |
+| `SQLITE_EPHEMERAL`            | `false`                 | If `true`, deletes the SQLite database file on startup.                                                                                                                                        |
+| `SQLITE_CACHE_SIZE`           | `-64000` (64 MB)        | SQLite page cache. Negative = KiB. Lower to reduce RAM footprint.                                                                                                                              |
+| `SQLITE_MMAP_SIZE`            | `268435456` (256 MB)    | Memory-mapped I/O size in bytes. Set `0` to disable mmap and minimize RAM.                                                                                                                     |
+| `DASHBOARD_DIR`               | -                       | Directory with a built dashboard to serve in production. Defaults to `dist/dashboard` in the published package, or `packages/dashboard/dist` in the monorepo.                                  |
+| `ABBACCHIO_QUIET`             | `false`                 | If `true`, skip the startup banner, the request log and the anonymous-access warning. `abbacchio sandbox` sets it.                                                                             |
+| `MONITOR_CHROME`              | on in development       | Sample the host's browser from the server process (see [Browser Monitor](chrome-monitor.md)). On when `NODE_ENV` is unset or `development`; `true` / `false` force it.                         |
+| `MONITOR_CHROME_INTERVAL`     | `30`                    | Seconds between the monitor's samples.                                                                                                                                                         |
+| `MONITOR_CHROME_PROCESS`      | `chrome`                | Browser executable to sample, without extension (`msedge`, `chromium`).                                                                                                                        |
+| `MONITOR_CHROME_CDP_PORT`     | -                       | The browser's `--remote-debugging-port`. Adds per-tab counters to the samples.                                                                                                                 |
+| `MONITOR_CHROME_PROFILE`      | `false`                 | `true` reads each tab's long frames and takes a CPU profile of them. Needs `MONITOR_CHROME_CDP_PORT`.                                                                                          |
+| `MONITOR_CHROME_CHANNEL`      | `chrome-monitor`        | Channel the samples are stored in.                                                                                                                                                             |
+
+## Access
+
+| Mode  | How to turn it on                         | Who can use the server                                  |
+| ----- | ----------------------------------------- | ------------------------------------------------------- |
+| open  | nothing (`ALLOW_ANON=true` in production) | Anyone who reaches it                                   |
+| key   | `API_KEY`                                 | Programs that send the key. The dashboard does not work |
+| users | `ABBACCHIO_AUTH=users`                    | People who sign in, and programs with their own keys    |
+
+```bash
+ABBACCHIO_AUTH=users
+ABBACCHIO_AUTH_SECRET=<openssl rand -base64 32>
+ABBACCHIO_PUBLIC_URL=https://logs.example.com
+ABBACCHIO_ADMIN_EMAIL=you@example.com
+ABBACCHIO_ADMIN_PASSWORD=<temporary, 12 characters or more>
+```
+
+|                        | Read |       Send logs       | Delete logs | Manage people and apps |
+| ---------------------- | :--: | :-------------------: | :---------: | :--------------------: |
+| Admin                  | yes  |          yes          |     yes     |          yes           |
+| Reader                 | yes  | if an admin allows it |     no      |           no           |
+| App (cannot sign in)   |  no  |          yes          |     no      |           no           |
+| `API_KEY`, if also set | yes  |          yes          |     yes     |           no           |
+
+- **Everybody reads every channel.** There are no permissions per channel.
+- **People** are created by an admin, who gives them a temporary password. Until they
+  replace it, they and their keys can do nothing else (`403 PASSWORD_CHANGE_REQUIRED`).
+- **Keys** are created under the account menu. Each person makes their own, for
+  example for the MCP server; admins make the ones of the apps. A key never has more
+  permissions than its owner, never deletes logs or manages accounts, and is shown once.
+- **Blocking** or deleting an account, or revoking a key, applies at once.
+- **Resetting a password** closes the person's sessions but not their keys. If someone else had
+  the password, revoke the keys too.
+- **`API_KEY` keeps working** in users mode, so existing senders do not break. Remove it
+  when each app has its own key.
+- **A lost admin password:** start once with `ABBACCHIO_ADMIN_RESET=true`, sign in with
+  `ABBACCHIO_ADMIN_PASSWORD`, then remove the variable.
+- **Back up `ABBACCHIO_AUTH_DB`** with the telemetry. It holds hashes, not passwords or keys.
 
 ## Storage & Retention — design decisions
 

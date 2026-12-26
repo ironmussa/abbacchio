@@ -50,7 +50,10 @@ function setDuration(ms: number): void {
 }
 
 function bench(...args: string[]) {
-  return run(['bun', cli, 'bench', '--run', 'bun emit.ts', '--settle', '100', ...args], repo);
+  const command = ['bun', cli, 'bench', '--run', 'bun emit.ts', '--settle', '100', ...args];
+
+  // Accounts inherited from the shell are for a real server.
+  return run(command, repo, { ...cleanEnv(), ABBACCHIO_AUTH: 'users' });
 }
 
 beforeAll(() => {

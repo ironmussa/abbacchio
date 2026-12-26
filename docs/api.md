@@ -1,5 +1,37 @@
 # API Reference
 
+## Access
+
+Without `API_KEY` or `ABBACCHIO_AUTH=users`, no route asks for credentials. With either,
+every route below needs a key in the `X-API-KEY` header, or the session cookie of the
+dashboard in users mode. `GET /health` is always public.
+
+| Permission | Routes                                                         |
+| ---------- | -------------------------------------------------------------- |
+| write      | `POST /api/logs`, `POST /v1/logs`, `/v1/metrics`, `/v1/traces` |
+| read       | every `GET` of telemetry, `/api/stream` and `POST /api/sql`    |
+| delete     | `DELETE` of telemetry: admins and `API_KEY`                    |
+
+| Status | `code`                     | Meaning                                            |
+| ------ | -------------------------- | -------------------------------------------------- |
+| 401    | `UNAUTHORIZED`             | No credentials, or a wrong, expired or revoked key |
+| 403    | `PERMISSION_REQUIRED`      | The key or person lacks the permission             |
+| 403    | `PASSWORD_CHANGE_REQUIRED` | The owner still has a temporary password           |
+| 403    | `SESSION_REQUIRED`         | Only for people who signed in, not for keys        |
+| 403    | `ADMIN_REQUIRED`           | Only for admins                                    |
+| 403    | `FOREIGN_ORIGIN`           | A page of another website sent the session cookie  |
+
+The routes behind the dashboard's account pages (`/api/auth/*`, `/api/users` and
+`/api/keys`) are not a stable API. See [Access](configuration.md#access) to set it up.
+
+## GET /health
+
+Always public. `storage` is `sqlite` or `duckdb-parquet`.
+
+```json
+{ "status": "ok", "uptime": 12.5, "channels": 3, "storage": "sqlite" }
+```
+
 ## POST /api/logs
 
 Ingest logs (single or batch).
@@ -195,12 +227,13 @@ name for `main-thread-busy`, the functions of the CPU profile for
 
 ## POST /api/sql
 
-Execute SQL queries against stored logs.
+Execute SQL queries against stored logs. In production it answers 403 unless
+`ENABLE_SQL_ENDPOINT=true`.
 
 **Body:**
 
 ```json
-{ "query": "SELECT * FROM logs WHERE level >= 50 LIMIT 10" }
+{ "sql": "SELECT * FROM logs WHERE level >= 50 LIMIT 10" }
 ```
 
 **Response:**

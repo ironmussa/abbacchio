@@ -39,6 +39,17 @@ Whatever the options leave unset is read from the standard OpenTelemetry variabl
 
 An explicit option always wins. Pass `readEnv: false` to ignore the environment.
 
+### Sending a key
+
+A server with accounts or an `API_KEY` needs a key in the `X-API-KEY` header. An admin creates one for each app under **Apps**: it can only send. On Node.js, no code changes are needed:
+
+```bash
+OTEL_EXPORTER_OTLP_ENDPOINT=https://logs.example.com
+OTEL_EXPORTER_OTLP_HEADERS=X-API-KEY=<key of the app>
+```
+
+The browser and Python transports take it in their `headers` option. A key in a web page is public: anyone can copy it and send junk, though not read. Give each site its own so that it can be revoked alone, and add the site to the server's `CORS_ORIGIN`.
+
 ### Linking logs to traces
 
 Logs written inside `withSpan` or `traceWithMemory`, also after an `await`, carry the trace of that operation. The Winston, Bunyan and console transports and `createPinoStream` do it by themselves; Pino with a worker transport needs `pino({ mixin: traceMixin }, transport)`. Add `traceHeaders()` to outgoing requests and pass the received `traceparent` to `withSpan` to keep one trace across processes. See the [example](../README.md#metrics-and-spans-from-code).
@@ -172,6 +183,8 @@ curl -X POST http://localhost:4000/api/logs \
   -H "X-Channel: my-app" \
   -d '{"level":30,"msg":"Hello from curl"}'
 ```
+
+Add `-H "X-API-KEY: <key>"` when the server needs one.
 
 ### Using fetch
 

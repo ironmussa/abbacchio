@@ -5,14 +5,8 @@
  */
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 
+import { requestServer, type ApiTarget } from './server-request.js';
 import type { ToolArguments } from './tools.js';
-
-export interface ApiTarget {
-  /** Base URL of the API, without a trailing slash. */
-  url: string;
-  /** Sent as X-API-KEY when the server requires one. */
-  key?: string;
-}
 
 interface ApiTool {
   path: string;
@@ -78,24 +72,7 @@ function queryString(tool: ApiTool, args: ToolArguments): string {
 }
 
 async function request(target: ApiTarget, tool: ApiTool, args: ToolArguments): Promise<string> {
-  let response: Response;
-
-  try {
-    response = await fetch(`${target.url}${tool.path}${queryString(tool, args)}`, {
-      headers: target.key ? { 'X-API-KEY': target.key } : {},
-    });
-  } catch (err) {
-    const reason = err instanceof Error ? err.message : String(err);
-
-    throw new Error(
-      `Could not reach the Abbacchio API at ${target.url} (${reason}). Start it or set ABBACCHIO_URL.`,
-      { cause: err },
-    );
-  }
-
-  const text = await response.text();
-
-  if (!response.ok) throw new Error(`HTTP ${response.status} from ${tool.path}: ${text}`);
+  const text = await requestServer(target, `${tool.path}${queryString(tool, args)}`);
 
   // Parsed only to check it is JSON and to print it indented.
   return JSON.stringify(JSON.parse(text), null, 2);

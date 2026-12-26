@@ -11,6 +11,12 @@ import { getConnInfo } from 'hono/bun';
 // SECURITY: Only trust proxy headers when explicitly enabled
 const TRUST_PROXY = process.env.TRUST_PROXY === 'true';
 
+/**
+ * The one header the proxy sets itself, such as X-Real-IP. Without it both usual
+ * headers are read, and a client can forge whichever the proxy passes through.
+ */
+const CLIENT_IP_HEADER = process.env.CLIENT_IP_HEADER;
+
 export interface RateLimiterConfig {
   windowMs: number; // Time window in milliseconds
   maxRequests: number; // Maximum requests per window
@@ -40,10 +46,14 @@ const MAX_BUCKETS = parseInt(process.env.RATE_LIMIT_MAX_BUCKETS || '10000', 10);
  * Get client IP from request
  * SECURITY: Only trusts proxy headers when TRUST_PROXY is enabled
  */
-function getClientIp(c: Context): string {
+export function getClientIp(c: Context): string {
   // SECURITY: Only check proxy headers if explicitly trusted
   // These headers can be spoofed by clients if there's no trusted proxy
-  if (TRUST_PROXY) {
+  if (TRUST_PROXY && CLIENT_IP_HEADER) {
+    const address = c.req.header(CLIENT_IP_HEADER)?.trim();
+
+    if (address) return address;
+  } else if (TRUST_PROXY) {
     const forwarded = c.req.header('x-forwarded-for');
 
     if (forwarded) {

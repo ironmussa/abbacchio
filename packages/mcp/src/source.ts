@@ -1,11 +1,11 @@
 /**
- * Where the tools read rows from: the SQLite file, or the server when its
- * storage is DuckDB, which only one process can open.
+ * Where the tools read rows from: the SQLite file, or a server, which is the only
+ * way to read one on another machine or one that stores in DuckDB.
  */
 import { Database, SQLiteError } from 'bun:sqlite';
 import { existsSync } from 'fs';
 
-import type { ApiTarget } from './api-tools.js';
+import { requestServer, type ApiTarget } from './server-request.js';
 
 /** A value of a result column. */
 type SqlValue = string | number | bigint | boolean | Uint8Array | null;
@@ -90,22 +90,44 @@ export class SqliteSource implements RowSource {
 
 const isNumber = (value: SqlParam): value is number => typeof value === 'number';
 
-const literal = (value: SqlParam) =>
-  isNumber(value) ? String(value) : `'${value.replaceAll("'", "''")}'`;
+/** Text the server's check of SQLite queries could take for SQL, although it is inside quotes. */
+const LOOKS_LIKE_SQL =
+  /;|--|\/\*|\b(ATTACH|DETACH|PRAGMA|LOAD_EXTENSION|SQLITE_MASTER|LIMIT)\b|pragma_/i;
 
-/** Queries `POST /api/sql` of a server that stores in DuckDB. */
+function literal(value: SqlParam, storage: Storage): string {
+  if (isNumber(value)) return String(value);
+
+  if (storage === 'sqlite' && LOOKS_LIKE_SQL.test(value)) {
+    return `CAST(X'${Buffer.from(value).toString('hex')}' AS TEXT)`;
+  }
+
+  return `'${value.replaceAll("'", "''")}'`;
+}
+
+export type Storage = 'sqlite' | 'duckdb-parquet';
+
+/** Queries `POST /api/sql` of a server. */
 export class ServerSource implements RowSource {
-  constructor(private readonly target: ApiTarget) {}
+  constructor(
+    private readonly target: ApiTarget,
+    /** What the server stores in. When not given, the server is asked. */
+    private storage?: Storage,
+  ) {}
 
   problem(): string | null {
     return null;
   }
 
   async all<Row>(sql: string, params: SqlParam[] = []): Promise<Row[]> {
+    this.storage ??= await this.askStorage();
+
+    const { storage } = this;
     let next = 0;
 
-    // The endpoint takes no parameters. LIKE ignores case in SQLite, ILIKE does in DuckDB.
-    const text = sql.replace(/\bLIKE\b/g, 'ILIKE').replace(/\?/g, () => literal(params[next++]));
+    // LIKE ignores case in SQLite; in DuckDB, only ILIKE does.
+    const query = storage === 'sqlite' ? sql : sql.replace(/\bLIKE\b/g, 'ILIKE');
+    // The endpoint takes no parameters.
+    const text = query.replace(/\?/g, () => literal(params[next++], storage));
 
     // SAFETY: both engines name the columns alike; callers name the row shape of their SELECT.
     return (await this.request(text)).rows as Row[];
@@ -120,30 +142,27 @@ export class ServerSource implements RowSource {
     };
   }
 
+  private async askStorage(): Promise<Storage> {
+    // SAFETY: only compared with the names this version knows.
+    const { storage } = JSON.parse(await requestServer(this.target, '/health')) as {
+      storage?: string;
+    };
+
+    if (storage === 'sqlite' || storage === 'duckdb-parquet') return storage;
+
+    throw new Error(
+      `The server at ${this.target.url} does not say what it stores in: update it to the version of this MCP server.`,
+    );
+  }
+
   private async request(sql: string): Promise<SqlResult> {
-    const { url, key } = this.target;
-    const headers = new Headers({ 'Content-Type': 'application/json' });
+    // SAFETY: the endpoint's result; `rows` is checked below.
+    const { rows, truncated } = JSON.parse(
+      await requestServer(this.target, '/api/sql', { sql }),
+    ) as Partial<SqlResult>;
 
-    if (key) headers.set('X-API-KEY', key);
+    if (!rows) throw new Error(`${this.target.url}/api/sql did not answer with rows`);
 
-    const response = await fetch(`${url}/api/sql`, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({ sql }),
-    }).catch((err) => {
-      throw new Error(
-        `Could not reach the Abbacchio API at ${url}. Its storage is DuckDB, which only the server can read: start it or set ABBACCHIO_URL.`,
-        { cause: err },
-      );
-    });
-
-    // SAFETY: the endpoint answers with a result or an error; both fields are checked below.
-    const body = (await response.json()) as Partial<SqlResult> & { error?: string };
-
-    if (!response.ok || !body.rows) {
-      throw new Error(body.error ?? `HTTP ${response.status} from /api/sql`);
-    }
-
-    return { rows: body.rows, truncated: body.truncated === true };
+    return { rows, truncated: truncated === true };
   }
 }

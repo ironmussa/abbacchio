@@ -20,7 +20,10 @@ import {
 } from '../hooks/useLogListEffects';
 import { usePolling } from '../hooks/usePolling';
 import { useSavedFilters } from '../hooks/useSavedFilters';
+import { apiFetch } from '../lib/api';
+import { useCanDelete } from '../session/session-context';
 import type { JsonObject, LogEntry } from '../types';
+import { UserMenu } from './account/UserMenu';
 import { CommandPalette } from './CommandPalette';
 import { ConfirmDialog } from './ConfirmDialog';
 import { ExportDialog } from './ExportDialog';
@@ -147,7 +150,7 @@ function toPaletteChannels(channels: Array<{ name: string }>) {
 
 async function showDatabaseStats() {
   try {
-    const res = await fetch('/api/stats');
+    const res = await apiFetch('/api/stats');
     const data = await res.json();
     const stats = data.channels;
     toast(`Server Stats`, {
@@ -205,6 +208,8 @@ export function LogViewer({ activeView, onViewChange }: LogViewerProps) {
   const { t: tLogs } = useTranslation('logs');
   const { t: tDialogs } = useTranslation('dialogs');
   const { t: tFilters } = useTranslation('filters');
+
+  const canDelete = useCanDelete();
 
   // Read initial channel and paused state from URL
   const [searchParams, setSearchParams] = useSearchParams();
@@ -515,9 +520,14 @@ export function LogViewer({ activeView, onViewChange }: LogViewerProps) {
 
   // Handle delete confirmation
   const handleConfirmDelete = useCallback(async () => {
-    await clearLogs(activeChannel || undefined);
     setShowDeleteDialog(false);
-    toast.success(tLogs('toast.logsDeleted'));
+
+    try {
+      await clearLogs(activeChannel || undefined);
+      toast.success(tLogs('toast.logsDeleted'));
+    } catch {
+      toast.error(tLogs('toast.logsDeleteFailed'));
+    }
   }, [activeChannel, clearLogs, tLogs]);
 
   // Handle delete channel confirmation
@@ -649,6 +659,7 @@ export function LogViewer({ activeView, onViewChange }: LogViewerProps) {
                 <ChannelSwitcher
                   channels={channels}
                   activeChannel={activeChannel}
+                  canDelete={canDelete}
                   onSelectChannel={setActiveChannel}
                   onRequestDeleteChannel={requestDeleteChannel}
                 />
@@ -666,9 +677,11 @@ export function LogViewer({ activeView, onViewChange }: LogViewerProps) {
               </TooltipTrigger>
               <TooltipContent>{t('theme.toggleDarkMode')}</TooltipContent>
             </Tooltip>
+            <UserMenu />
             {activeChannel && (
               <ChannelOptionsMenu
                 activeChannel={activeChannel}
+                canDelete={canDelete}
                 logCount={logs.length}
                 isOpen={isMoreOptionsOpen}
                 onOpenChange={setIsMoreOptionsOpen}
@@ -847,7 +860,7 @@ export function LogViewer({ activeView, onViewChange }: LogViewerProps) {
             focusSearch: () => searchInputRef.current?.focus(),
             toggleSidebar: () => setIsSidebarOpen(!isSidebarOpen),
             isSidebarOpen,
-            clearLogs: () => setShowDeleteDialog(true),
+            clearLogs: canDelete ? () => setShowDeleteDialog(true) : undefined,
             showDatabaseStats,
           }}
         />

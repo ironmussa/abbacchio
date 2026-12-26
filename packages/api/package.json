@@ -34,13 +34,15 @@
     "dev": "bun --hot src/server.ts",
     "build": "bun scripts/build.ts",
     "start": "bun src/server.ts",
-    "test": "bun test",
+    "test": "bun test --parallel=4",
     "test:watch": "bun test --watch",
     "prepublishOnly": "bun scripts/build.ts"
   },
   "devDependencies": {
+    "@better-auth/api-key": "1.7.32",
     "@duckdb/node-api": "2.0.1-r.2",
     "@types/bun": "latest",
+    "better-auth": "1.7.32",
     "dotenv": "^17.4.2",
     "hono": "^4.12.18",
     "nanoid": "^5.1.11"
