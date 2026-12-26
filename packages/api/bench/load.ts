@@ -21,9 +21,14 @@
  *   ABBACCHIO_LOAD_MIN_MS      minimum measured time per ingest workload (default 1500)
  *   ABBACCHIO_LOAD_WARMUP      unmeasured requests per workload first (default 30)
  *   ABBACCHIO_LOAD_PRELOAD     batches of 100 logs loaded before the queries (default 50)
+ *   ABBACCHIO_LOAD_USERS       "true": users mode, sending with an app's key. An app cannot
+ *                              read, so only the ingest workloads run. Compare it with the
+ *                              open server: `bench --baseline none --save open.json` first,
+ *                              then the same with this set and `--against open.json`
  */
 
-import { existsSync } from 'fs';
+import { existsSync, mkdtempSync, rmSync } from 'fs';
+import { tmpdir } from 'os';
 import { join, resolve } from 'path';
 
 /** A non-negative integer from the environment; anything else would make the workload loops never end. */
@@ -77,6 +82,48 @@ function freePort(): number {
 const port = freePort();
 const base = `http://localhost:${port}`;
 
+/** Creates an app with a key in a new accounts file, and the server settings to use them. */
+async function createUsersMode() {
+  const { Accounts } = await import(join(checkout, 'packages/api/src/access/accounts.ts'));
+  const directory = mkdtempSync(join(tmpdir(), 'abbacchio-load-'));
+  const secret = crypto.randomUUID();
+  const databasePath = join(directory, 'auth.db');
+
+  const accounts = await Accounts.open({
+    secret,
+    databasePath,
+    publicUrl: base,
+    allowLoopback: true,
+    admin: { email: 'load@example.com', password: crypto.randomUUID() },
+    resetAdmin: false,
+  });
+
+  const app = await accounts.createApp('load');
+
+  const { key } = await accounts.createKey({
+    ownerId: app.id,
+    name: 'load',
+    permissions: ['write'],
+    expiresInDays: null,
+  });
+
+  accounts.close();
+
+  return {
+    key: String(key),
+    directory,
+    env: {
+      ABBACCHIO_AUTH: 'users',
+      ABBACCHIO_AUTH_SECRET: secret,
+      ABBACCHIO_AUTH_DB: databasePath,
+    },
+  };
+}
+
+const users = process.env.ABBACCHIO_LOAD_USERS === 'true' ? await createUsersMode() : null;
+
+const credentials: Record<string, string> = users ? { 'X-API-KEY': users.key } : {};
+
 const server = Bun.spawn(['bun', serverEntry], {
   cwd: join(checkout, 'packages/api'),
   env: {
@@ -85,7 +132,7 @@ const server = Bun.spawn(['bun', serverEntry], {
     PORT: String(port),
     SQLITE_PATH: ':memory:',
     NODE_ENV: 'development', // no API_KEY requirement; same mode on every checkout
-    ALLOW_ANON: 'true',
+    ...(users?.env ?? { ALLOW_ANON: 'true' }),
     ENABLE_RATE_LIMIT: 'false',
     ABBACCHIO_QUIET: 'true',
   },
@@ -220,7 +267,7 @@ type Payload =
 const post = (path: string, body: Payload, headers: Record<string, string> = {}) =>
   fetch(`${base}${path}`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...headers },
+    headers: { 'Content-Type': 'application/json', ...credentials, ...headers },
     body: JSON.stringify(body),
   });
 
@@ -345,11 +392,13 @@ try {
   await waitForHealth();
   await preload();
 
-  for (const w of workloads) await runWorkload(w);
+  for (const w of workloads) if (w.timed || !users) await runWorkload(w);
 
   await exportSamples();
   console.log(`load.ts: ${samples.length} requests measured against ${checkout}`);
 } finally {
   server.kill();
   await server.exited;
+
+  if (users) rmSync(users.directory, { recursive: true });
 }

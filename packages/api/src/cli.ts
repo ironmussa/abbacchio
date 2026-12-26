@@ -163,6 +163,8 @@ async function sandbox(args: string[]): Promise<void> {
 
   setDefault('SQLITE_EPHEMERAL', 'true');
   setDefault('NODE_ENV', 'production'); // serve the bundled dashboard, production logging
+  // Empty, not deleted: the server would read it again from a .env file.
+  process.env.ABBACCHIO_AUTH = ''; // no accounts on a throwaway server
   setDefault('ALLOW_ANON', 'true');
   setDefault('ENABLE_RATE_LIMIT', 'false'); // load tests would otherwise hit 429s
   setDefault('ENABLE_SQL_ENDPOINT', 'true');
@@ -338,6 +340,7 @@ async function benchCommand(args: string[]): Promise<void> {
   process.env.ABBACCHIO_STORAGE = 'sqlite';
   process.env.SQLITE_PATH = ':memory:';
   process.env.SQLITE_EPHEMERAL = 'false';
+  process.env.ABBACCHIO_AUTH = '';
   process.env.ALLOW_ANON = 'true';
   process.env.ENABLE_RATE_LIMIT = 'false';
   process.env.ABBACCHIO_QUIET = 'true';

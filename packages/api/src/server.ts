@@ -8,6 +8,7 @@ import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { logger } from 'hono/logger';
 
+import { accessSettings, openAccess, protect, SettingsError, type Access } from './access/index.js';
 import { resolveCorsOrigin } from './lib/cors-origin.js';
 import { resetIdPool } from './lib/id-pool.js';
 import { resetLogBuffer, getLogBuffer } from './lib/log-buffer.js';
@@ -40,11 +41,27 @@ const ENABLE_RATE_LIMIT = process.env.ENABLE_RATE_LIMIT !== 'false';
 // SECURITY: Trust proxy headers only when explicitly enabled
 const TRUST_PROXY = process.env.TRUST_PROXY === 'true';
 
-// In production, API_KEY is required unless ALLOW_ANON=true is set explicitly.
-const ALLOW_ANON = process.env.ALLOW_ANON === 'true';
-
 // Graceful shutdown configuration
 const SHUTDOWN_TIMEOUT = parseInt(process.env.SHUTDOWN_TIMEOUT || '30000', 10);
+
+async function startAccess(): Promise<Access> {
+  try {
+    const settings = accessSettings();
+
+    if (settings.mode === 'users' && settings.users.resetAdmin) {
+      console.warn(
+        '⚠️  ABBACCHIO_ADMIN_RESET=true: every start sets the admin password again. Remove it once you have signed in.',
+      );
+    }
+
+    return await openAccess(settings);
+  } catch (error) {
+    if (!(error instanceof SettingsError)) throw error;
+
+    console.error(`FATAL: ${error.message}`);
+    process.exit(1);
+  }
+}
 
 // Create Hono app
 const app = new Hono();
@@ -85,57 +102,6 @@ if (ENABLE_RATE_LIMIT) {
   }
 }
 
-// Before the access check: it holds for who has no credentials too.
-const MAX_PAYLOAD = parseInt(process.env.MAX_PAYLOAD_SIZE || '1048576', 10);
-
-app.use('/api/*', limitBody(MAX_PAYLOAD));
-
-app.use('/v1/*', limitBody(MAX_PAYLOAD));
-
-// API key authentication (opt-in: set API_KEY env var to enable)
-if (API_KEY) {
-  const apiKeyBuffer = Buffer.from(API_KEY);
-
-  const authMiddleware = async (c: any, next: any) => {
-    const key = c.req.header('X-API-KEY');
-
-    if (!key) {
-      return c.json({ error: 'Unauthorized', message: 'Valid API key required' }, 401);
-    }
-
-    const keyBuffer = Buffer.from(key);
-
-    if (
-      keyBuffer.length !== apiKeyBuffer.length ||
-      !crypto.timingSafeEqual(keyBuffer, apiKeyBuffer)
-    ) {
-      return c.json({ error: 'Unauthorized', message: 'Valid API key required' }, 401);
-    }
-
-    return next();
-  };
-
-  app.use('/api/*', authMiddleware);
-  app.use('/v1/*', authMiddleware);
-} else if (!IS_DEV) {
-  if (!ALLOW_ANON) {
-    console.error(
-      'FATAL: API_KEY is required in production. Set API_KEY (openssl rand -base64 32) or ALLOW_ANON=true to opt into anonymous access. Exiting.',
-    );
-    process.exit(1);
-  }
-
-  if (!QUIET) {
-    console.warn(
-      '\n⚠️  WARNING: Running in production with ALLOW_ANON=true. All endpoints are unauthenticated.\n',
-    );
-  }
-}
-
-// Input validation middleware for standard log ingestion (not OTLP). It parses
-// the body, so it runs only for who may send one.
-app.use('/api/logs', createValidatorMiddleware());
-
 // SECURITY: Add security headers to all responses
 app.use('*', async (c, next) => {
   await next();
@@ -165,6 +131,28 @@ app.use('*', async (c, next) => {
     c.header('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
   }
 });
+
+// Who may use the API: accounts, one API_KEY, or anyone (access/settings.ts).
+const access = await startAccess();
+
+if (access.mode === 'open' && !IS_DEV && !QUIET) {
+  console.warn(
+    '\n⚠️  WARNING: Running in production with ALLOW_ANON=true. All endpoints are unauthenticated.\n',
+  );
+}
+
+// Before the access check: it holds for who has no credentials too.
+const MAX_PAYLOAD = parseInt(process.env.MAX_PAYLOAD_SIZE || '1048576', 10);
+
+app.use('/api/*', limitBody(MAX_PAYLOAD));
+
+app.use('/v1/*', limitBody(MAX_PAYLOAD));
+
+protect(app, access);
+
+// Input validation middleware for standard log ingestion (not OTLP). It parses
+// the body, so it runs only for who may send one.
+app.use('/api/logs', createValidatorMiddleware());
 
 // Main standard and OTLP REST routes under the same router instance
 // The index routes define /api/, /v1/logs, /v1/traces, /v1/metrics
@@ -300,6 +288,9 @@ async function gracefulShutdown(signal: string): Promise<void> {
     // Clean up resources
     resetRateLimiter();
     await resetStore();
+
+    if (access.mode === 'users') access.close();
+
     resetLogBuffer();
     resetMetricBuffer();
     resetTraceBuffer();
@@ -360,7 +351,9 @@ const server = Bun.serve({
 // Sample the developer's browser beside the server (docs/chrome-monitor.md).
 const monitorSettings = embeddedMonitorSettings(process.env);
 
-if (monitorSettings) {
+if (monitorSettings && access.mode === 'users' && !API_KEY) {
+  if (!QUIET) console.log('  Browser monitor: off, it needs API_KEY to write in users mode\n');
+} else if (monitorSettings) {
   startEmbeddedMonitor(monitorSettings, server.port ?? PORT, API_KEY);
 
   if (!QUIET) {

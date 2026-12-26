@@ -1,6 +1,7 @@
 import type { Context } from 'hono';
 import { streamSSE } from 'hono/streaming';
 
+import { stillAllowed } from '../access/index.js';
 import { isJsonObject, isString } from '../lib/guards.js';
 import { getLogBuffer, DEFAULT_CHANNEL } from '../lib/log-buffer.js';
 import { getMetricBuffer } from '../lib/metric-buffer.js';
@@ -363,6 +364,8 @@ export async function executeSql(c: Context) {
 // initial request, so cap concurrent streams separately.
 let openStreams = 0;
 
+const STREAM_PING_MS = 15_000;
+
 function maxSseConnections(): number {
   return parseInt(process.env.MAX_SSE_CONNECTIONS || '200', 10);
 }
@@ -390,9 +393,14 @@ export function streamLogs(c: Context) {
   return streamSSE(c, async (stream) => {
     try {
       // Keep connection alive
-      const keepAlive = setInterval(() => {
-        stream.writeSSE({ event: 'ping', data: 'ping' }).catch(() => {});
-      }, 15000);
+      const keepAlive = setInterval(async () => {
+        // The person may have been blocked, or the key revoked, since it opened.
+        if (await stillAllowed(c).catch(() => false)) {
+          stream.writeSSE({ event: 'ping', data: 'ping' }).catch(() => {});
+        } else {
+          stream.abort();
+        }
+      }, STREAM_PING_MS);
 
       const onLogs = async (logs: LogEntry[]) => {
         // Filter by channel if requested
