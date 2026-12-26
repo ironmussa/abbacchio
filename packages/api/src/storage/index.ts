@@ -7,7 +7,7 @@ import type { TelemetryStore } from './store.js';
 
 const ENGINES = ['sqlite', 'duckdb-parquet'] as const;
 
-type Engine = (typeof ENGINES)[number];
+export type Engine = (typeof ENGINES)[number];
 
 let instance: TelemetryStore | null = null;
 
@@ -18,7 +18,8 @@ let instance: TelemetryStore | null = null;
 const survivor: { [key: symbol]: TelemetryStore | undefined } = globalThis;
 const SURVIVOR = Symbol.for('abbacchio.store');
 
-function engine(): Engine {
+/** The engine ABBACCHIO_STORAGE names. */
+export function engine(): Engine {
   const name = process.env.ABBACCHIO_STORAGE || 'sqlite';
   const known = ENGINES.find((e) => e === name);
 

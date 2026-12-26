@@ -22,7 +22,7 @@ import {
   stopEmbeddedMonitor,
 } from './monitor/with-server.js';
 import routes from './routes/index.js';
-import { describeStorage, openStore, resetStore } from './storage/index.js';
+import { describeStorage, engine, openStore, resetStore } from './storage/index.js';
 
 // Configuration from environment
 const PORT = parseInt(process.env.PORT || '4000', 10);
@@ -178,6 +178,8 @@ app.get('/health', (c) => {
     status: 'ok',
     uptime: process.uptime(),
     channels: buffer.channelCount,
+    // Lets the MCP server write its queries for this engine.
+    storage: engine(),
   });
 });
 
