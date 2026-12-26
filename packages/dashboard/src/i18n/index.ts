@@ -2,12 +2,14 @@ import i18n from 'i18next';
 import LanguageDetector from 'i18next-browser-languagedetector';
 import { initReactI18next } from 'react-i18next';
 
+import enAccount from './locales/en/account.json';
 import enCommands from './locales/en/commands.json';
 import enCommon from './locales/en/common.json';
 import enDialogs from './locales/en/dialogs.json';
 import enFilters from './locales/en/filters.json';
 import enLogs from './locales/en/logs.json';
 import enOnboarding from './locales/en/onboarding.json';
+import esAccount from './locales/es/account.json';
 import esCommands from './locales/es/commands.json';
 import esCommon from './locales/es/common.json';
 import esDialogs from './locales/es/dialogs.json';
@@ -19,6 +21,7 @@ export const defaultNS = 'common';
 
 export const resources = {
   en: {
+    account: enAccount,
     common: enCommon,
     filters: enFilters,
     logs: enLogs,
@@ -27,6 +30,7 @@ export const resources = {
     onboarding: enOnboarding,
   },
   es: {
+    account: esAccount,
     common: esCommon,
     filters: esFilters,
     logs: esLogs,

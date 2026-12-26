@@ -73,6 +73,7 @@
     "disconnected": "Desconectado de {{channel}}",
     "connected": "Conectado al canal: {{channel}}",
     "logsDeleted": "Todos los logs han sido eliminados",
+    "logsDeleteFailed": "No se pudieron borrar los logs",
     "deleteError": "Error al eliminar logs",
     "invalidKeyFormat": "Formato de clave inválido",
     "invalidKeyDescription": "La clave debe tener exactamente 43 caracteres (codificación base64url)",

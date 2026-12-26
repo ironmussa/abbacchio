@@ -56,7 +56,8 @@ interface CommandPaletteActions {
   focusSearch: () => void;
   toggleSidebar: () => void;
   isSidebarOpen: boolean;
-  clearLogs: () => void;
+  /** Missing when the person may not delete logs. */
+  clearLogs?: () => void;
   showDatabaseStats: () => void;
 }
 
@@ -160,15 +161,18 @@ export function CommandPalette({
         onSelect: handleAction(actions.focusSearch),
         keywords: ['search', 'find', 'filter', 'buscar'],
       },
-      {
+    ];
+
+    if (actions.clearLogs) {
+      actionCommands.push({
         id: 'clear-logs',
         label: t('actions.clearLogs'),
         icon: Trash2,
         onSelect: handleAction(actions.clearLogs),
         keywords: ['clear', 'delete', 'remove', 'logs', 'limpiar', 'borrar'],
         disabled: !actions.hasActiveChannel,
-      },
-    ];
+      });
+    }
 
     const filterCommands: PaletteCommand[] = [
       {

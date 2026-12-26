@@ -26,6 +26,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 interface ChannelSwitcherProps {
   channels: Array<{ name: string }>;
   activeChannel: string | null;
+  canDelete: boolean;
   onSelectChannel: (name: string) => void;
   onRequestDeleteChannel: (name: string) => void;
 }
@@ -36,6 +37,7 @@ interface ChannelSwitcherProps {
 export function ChannelSwitcher({
   channels,
   activeChannel,
+  canDelete,
   onSelectChannel,
   onRequestDeleteChannel,
 }: ChannelSwitcherProps) {
@@ -65,7 +67,7 @@ export function ChannelSwitcher({
                   ) : (
                     <span className="h-3.5 w-3.5" />
                   )}
-                  {channel.name !== 'default' ? (
+                  {canDelete && channel.name !== 'default' ? (
                     <button
                       className="rounded p-0.5 opacity-0 transition-all hover:bg-destructive/10 hover:text-destructive group-hover:opacity-100"
                       onClick={(e) => {
@@ -90,6 +92,7 @@ export function ChannelSwitcher({
 
 interface ChannelOptionsMenuProps {
   activeChannel: string;
+  canDelete: boolean;
   logCount: number;
   isOpen: boolean;
   onOpenChange: (open: boolean) => void;
@@ -104,6 +107,7 @@ interface ChannelOptionsMenuProps {
  */
 export function ChannelOptionsMenu({
   activeChannel,
+  canDelete,
   logCount,
   isOpen,
   onOpenChange,
@@ -136,11 +140,13 @@ export function ChannelOptionsMenu({
           <Link className="mr-2 h-4 w-4" />
           {tFilters('tooltips.copyLink')}
         </DropdownMenuItem>
-        <DropdownMenuItem onClick={onClearLogs}>
-          <Trash2 className="mr-2 h-4 w-4" />
-          {tFilters('tooltips.clearLogs')}
-        </DropdownMenuItem>
-        {activeChannel !== 'default' && (
+        {canDelete && (
+          <DropdownMenuItem onClick={onClearLogs}>
+            <Trash2 className="mr-2 h-4 w-4" />
+            {tFilters('tooltips.clearLogs')}
+          </DropdownMenuItem>
+        )}
+        {canDelete && activeChannel !== 'default' && (
           <>
             <DropdownMenuSeparator />
             <DropdownMenuItem

@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 
+import { apiFetch } from '../lib/api';
 import {
   buildNewerLogsParams,
   buildOlderLogsParams,
@@ -24,7 +25,7 @@ interface Channel {
 
 /** GET `${API_BASE}/${path}?channel=` and parse the JSON body; null on a non-OK response. */
 async function fetchChannelJson(path: string, channel: string) {
-  const res = await fetch(`${API_BASE}/${path}?channel=${encodeURIComponent(channel)}`);
+  const res = await apiFetch(`${API_BASE}/${path}?channel=${encodeURIComponent(channel)}`);
 
   if (!res.ok) return null;
 
@@ -145,8 +146,8 @@ export function usePolling(
   const fetchChannels = useCallback(async () => {
     try {
       const [res, statsRes] = await Promise.all([
-        fetch(`${API_BASE}/channels`),
-        fetch(`${API_BASE}/stats`),
+        apiFetch(`${API_BASE}/channels`),
+        apiFetch(`${API_BASE}/stats`),
       ]);
 
       if (!res.ok) return;
@@ -206,7 +207,7 @@ export function usePolling(
           serverFiltersRef.current,
         );
 
-        const data = await fetchLogsPage(fetch, params);
+        const data = await fetchLogsPage(apiFetch, params);
 
         if (!data) return;
         const newLogs = data.logs;
@@ -344,7 +345,7 @@ export function usePolling(
         serverFiltersRef.current,
       );
 
-      const data = await fetchLogsPage(fetch, params);
+      const data = await fetchLogsPage(apiFetch, params);
 
       if (!data) return;
       const olderLogs = data.logs;
@@ -494,6 +495,12 @@ export function usePolling(
       };
 
       es.onerror = () => {
+        // Refused rather than cut: ask why. Without access this view is closed,
+        // and the attempts with it.
+        if (es?.readyState === EventSource.CLOSED) {
+          apiFetch(`${API_BASE}/stats`).catch(() => {});
+        }
+
         es?.close();
         // Exponential backoff: 1s, 2s, 4s, 8s, max 10s
         const backoff = reconnectDelay(reconnectAttempts);
@@ -551,7 +558,10 @@ export function usePolling(
     const params = channel ? `?channel=${encodeURIComponent(channel)}` : '';
 
     try {
-      await fetch(`${API_BASE}/logs${params}`, { method: 'DELETE' });
+      const res = await apiFetch(`${API_BASE}/logs${params}`, { method: 'DELETE' });
+
+      if (!res.ok) throw new Error('Failed to clear logs');
+
       setLogs([]);
       lastLogIdRef.current = null;
       oldestLogIdRef.current = null;
@@ -559,13 +569,14 @@ export function usePolling(
       hasMoreOlderLogsRef.current = false;
     } catch (err) {
       console.error('Failed to clear logs:', err);
+      throw err;
     }
   }, []);
 
   // Delete channel
   const deleteChannel = useCallback(async (name: string) => {
     try {
-      const res = await fetch(`${API_BASE}/channels?name=${encodeURIComponent(name)}`, {
+      const res = await apiFetch(`${API_BASE}/channels?name=${encodeURIComponent(name)}`, {
         method: 'DELETE',
       });
 
