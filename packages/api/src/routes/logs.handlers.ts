@@ -372,6 +372,9 @@ export function streamLogs(c: Context) {
   const channel = c.req.query('channel');
   const maxStreams = maxSseConnections();
 
+  // Hono drops the body of a HEAD answer, and its stream would never end.
+  if (c.req.method === 'HEAD') return c.body(null);
+
   if (openStreams >= maxStreams) {
     return c.json({ error: 'Too many open streams' }, 503);
   }

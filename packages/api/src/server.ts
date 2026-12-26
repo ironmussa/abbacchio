@@ -5,7 +5,6 @@ import { join, dirname, resolve } from 'path';
 import { fileURLToPath } from 'url';
 
 import { Hono } from 'hono';
-import { bodyLimit } from 'hono/body-limit';
 import { cors } from 'hono/cors';
 import { logger } from 'hono/logger';
 
@@ -14,6 +13,7 @@ import { resetIdPool } from './lib/id-pool.js';
 import { resetLogBuffer, getLogBuffer } from './lib/log-buffer.js';
 import { resetMetricBuffer } from './lib/metric-buffer.js';
 import { resetTraceBuffer } from './lib/trace-buffer.js';
+import { limitBody } from './middleware/body-limit.js';
 import { createRateLimiterMiddleware, resetRateLimiter } from './middleware/rate-limiter.js';
 import { createValidatorMiddleware } from './middleware/validator.js';
 import {
@@ -85,21 +85,12 @@ if (ENABLE_RATE_LIMIT) {
   }
 }
 
-// Input validation middleware for standard log ingestion (not OTLP)
-app.use('/api/logs', createValidatorMiddleware());
+// Before the access check: it holds for who has no credentials too.
+const MAX_PAYLOAD = parseInt(process.env.MAX_PAYLOAD_SIZE || '1048576', 10);
 
-// Payload size limit for OTLP endpoints
-const MAX_OTLP_PAYLOAD = parseInt(process.env.MAX_PAYLOAD_SIZE || '1048576', 10);
+app.use('/api/*', limitBody(MAX_PAYLOAD));
 
-// bodyLimit enforces the cap while streaming, so it also catches chunked
-// requests that omit or understate Content-Length.
-app.use(
-  '/v1/*',
-  bodyLimit({
-    maxSize: MAX_OTLP_PAYLOAD,
-    onError: (c) => c.json({ error: 'Payload Too Large' }, 413),
-  }),
-);
+app.use('/v1/*', limitBody(MAX_PAYLOAD));
 
 // API key authentication (opt-in: set API_KEY env var to enable)
 if (API_KEY) {
@@ -140,6 +131,10 @@ if (API_KEY) {
     );
   }
 }
+
+// Input validation middleware for standard log ingestion (not OTLP). It parses
+// the body, so it runs only for who may send one.
+app.use('/api/logs', createValidatorMiddleware());
 
 // SECURITY: Add security headers to all responses
 app.use('*', async (c, next) => {

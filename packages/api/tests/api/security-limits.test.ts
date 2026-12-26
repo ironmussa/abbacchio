@@ -58,4 +58,18 @@ describe('GET /api/stream connection cap', () => {
     await b.body!.cancel();
     await next!.body!.cancel();
   });
+
+  it('gives no slot to a HEAD request, whose stream nobody would close', async () => {
+    process.env.MAX_SSE_CONNECTIONS = '1';
+    const app = createTestApp();
+
+    for (let i = 0; i < 3; i++) {
+      expect((await app.request('/api/stream', { method: 'HEAD' })).status).toBe(200);
+    }
+
+    const stream = await app.request('/api/stream');
+
+    expect(stream.status).toBe(200);
+    await stream.body!.cancel();
+  });
 });
