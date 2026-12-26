@@ -4,28 +4,29 @@ This document describes security features and best practices for deploying Abbac
 
 ## Overview
 
-The Abbacchio API protects itself with authentication, rate limiting, and connection limits.
+The Abbacchio API protects itself with authentication and rate limiting.
 
 ## API Security
 
 ### Authentication
 
-Set the `API_KEY` environment variable to require authentication:
+| Setting                | Use it for                                                                 |
+| ---------------------- | -------------------------------------------------------------------------- |
+| `ABBACCHIO_AUTH=users` | A server several people use: accounts, roles and one key per app or person |
+| `API_KEY`              | A server only programs use: one key that can do everything                 |
+| `ALLOW_ANON=true`      | A server only trusted machines can reach                                   |
 
-```bash
-API_KEY=your-secure-random-key
-```
+In production (`NODE_ENV=production`) the server refuses to start without one of them.
+Keys go in the `X-API-KEY` header, never in the address. See
+[Access](docs/configuration.md#access) for the roles and the setup.
 
-In production (`NODE_ENV=production`), the API will:
+In users mode:
 
-- Require `API_KEY` to be set
-- Reject all requests without valid authentication
-- Return 503 if `API_KEY` is not configured
-
-**Sending the API key:**
-
-- Header: `X-API-KEY: your-key`
-- Query param: `?apiKey=your-key`
+- Passwords and keys are stored hashed, in a file that `/api/sql` cannot read.
+- The session cookie is hidden from scripts, sent only over HTTPS, and refused when a page of
+  another website sends it.
+- One client address has 10 sign-in attempts per minute.
+- Every reader sees every channel. Do not log passwords, tokens or personal data.
 
 ### CORS Configuration
 
@@ -49,30 +50,19 @@ RATE_LIMIT_WINDOW=60000          # Window in ms (default: 60s)
 RATE_LIMIT_MAX=1000              # Max requests per window (default: 1000)
 ```
 
-### Connection Limits
-
-Prevents DoS attacks by limiting connections:
-
-```bash
-MAX_CONNECTIONS=1000             # Total max connections
-MAX_CONNECTIONS_PER_IP=10        # Max connections per IP address
-CONNECTION_TIMEOUT=3600000       # Connection timeout in ms (1 hour)
-```
-
 ### Proxy Configuration
 
-**IMPORTANT:** Proxy headers (`x-forwarded-for`, `x-real-ip`) are NOT trusted by default.
+Proxy headers (`X-Forwarded-For`, `X-Real-IP`) are not trusted by default: every client
+behind a proxy then counts as one address.
 
 ```bash
-# Only enable if behind a trusted reverse proxy
-TRUST_PROXY=true
+TRUST_PROXY=true               # Only behind a proxy
+CLIENT_IP_HEADER=X-Real-IP     # The header that proxy always sets itself
 ```
 
-Without `TRUST_PROXY=true`:
-
-- Rate limiting uses a hash-based client identifier
-- Connection limits use a generic identifier
-- IP-based features may be less effective
+Set both. With `TRUST_PROXY` alone the server believes the first address of
+`X-Forwarded-For`, which a client can forge if the proxy adds to it instead of replacing it,
+and so get past the limits.
 
 ### Security Headers
 
@@ -103,19 +93,20 @@ _Note: Even when enabled, the endpoint restricts queries to `SELECT` and `WITH` 
 
    ```bash
    NODE_ENV=production
-   API_KEY=<generate-secure-random-key>
-   CORS_ORIGIN=https://your-domain.com
+   ABBACCHIO_AUTH=users
+   ABBACCHIO_AUTH_SECRET=<openssl rand -base64 32>
+   ABBACCHIO_PUBLIC_URL=https://logs.example.com
+   CORS_ORIGIN=https://your-app.example.com   # sites that send logs from the browser
    ```
 
 2. **Deploy behind HTTPS:**
    - Use a reverse proxy (nginx, Cloudflare, etc.)
-   - Set `TRUST_PROXY=true` if using a reverse proxy
+   - Set `TRUST_PROXY=true` and `CLIENT_IP_HEADER` behind it
 
 3. **Configure rate limits appropriately:**
 
    ```bash
    RATE_LIMIT_MAX=100              # Adjust based on expected traffic
-   MAX_CONNECTIONS_PER_IP=5        # Lower for public deployments
    ```
 
 4. **Monitor logs:**
@@ -127,23 +118,19 @@ _Note: Even when enabled, the endpoint restricts queries to `SELECT` and `WITH` 
 ```bash
 # Production settings
 NODE_ENV=production
+PORT=4000
 
 # Security
-API_KEY=your-secure-api-key-here
-CORS_ORIGIN=https://your-dashboard.com
+ABBACCHIO_AUTH=users
+ABBACCHIO_AUTH_SECRET=<openssl rand -base64 32>
+ABBACCHIO_PUBLIC_URL=https://logs.example.com
+CORS_ORIGIN=https://your-app.example.com
 TRUST_PROXY=true
+CLIENT_IP_HEADER=X-Real-IP
 
 # Rate limiting
 RATE_LIMIT_WINDOW=60000
-RATE_LIMIT_MAX=100
-
-# Connection limits
-MAX_CONNECTIONS=1000
-MAX_CONNECTIONS_PER_IP=5
-CONNECTION_TIMEOUT=1800000
-
-# Server
-PORT=4000
+RATE_LIMIT_MAX=1000
 
 # SQL Endpoint (Disabled by default in production)
 # ENABLE_SQL_ENDPOINT=true

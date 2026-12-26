@@ -42,6 +42,7 @@ bun test --watch      # bun test watch mode
 | File                          | Purpose                                                                                             |
 | ----------------------------- | --------------------------------------------------------------------------------------------------- |
 | `src/server.ts`               | Entry point, Hono app setup, CORS, optional API key auth                                            |
+| `src/access/`                 | Open, `API_KEY` or users mode; `permissions.ts` holds the permission every route needs              |
 | `src/lib/log-buffer.ts`       | In-memory ring buffer for log polling                                                               |
 | `src/storage/store.ts`        | `TelemetryStore`: what the server asks of a storage engine. Routes, compare and bench use only this |
 | `src/lib/changes.ts`          | `GET /api/changes`: new errors and worse spans against the history (MCP `what_changed`)             |
@@ -97,6 +98,7 @@ bun test tests/api/logs-ingest.test.ts
 ```
 PORT=4000
 API_KEY=<optional>            # Enables X-API-KEY header auth
+ABBACCHIO_AUTH=users          # Accounts, roles and API keys instead (docs/configuration.md#access)
 CORS_ORIGIN=*
 
 # In-memory buffer

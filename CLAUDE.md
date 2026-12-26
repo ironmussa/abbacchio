@@ -74,6 +74,7 @@ bun run test             # Run all tests
 - `packages/api/src/lib/compare.ts` - Run statistics and regression verdicts (`/api/compare`, `bench`)
 - `packages/api/src/lib/changes.ts` - What is new or worse against the history (`/api/changes`, MCP `what_changed`)
 - `packages/api/src/routes/logs.handlers.ts` - Log ingestion and retrieval handlers
+- `packages/api/src/access/` - Who may use the server: open, `API_KEY` or accounts (`ABBACCHIO_AUTH=users`, Better Auth). `permissions.ts` lists the permission of every route: a new route without one is refused
 - `packages/api/src/storage/store.ts` - `TelemetryStore`, the interface every storage engine implements (`getStore()` in `index.ts` opens it)
 - `packages/api/src/lib/database.ts` - SQLite persistence layer
 - `packages/api/src/storage/duckdb/` - the `duckdb-parquet` engine (`ABBACCHIO_STORAGE`): recent days in DuckDB, older ones in Parquet (`archive.ts`). Every engine passes `tests/storage/store-contract.ts`; `@duckdb/node-api` is optional and must only be imported dynamically
@@ -82,6 +83,7 @@ bun run test             # Run all tests
 - `packages/otlp-core/src/` - OTLP payloads, flow control (intake throttle, buffer caps, 429 backoff) and HTTP export shared by both transports
 - `packages/transport/src/client.ts` - Node OTLP client (batching, timers, Node attribute encoding)
 - `packages/transport/src/transports/pino.ts` - Pino transport implementation
+- `Dockerfile` - Image with the API, the dashboard and both storage engines; see `docs/deploy-railway.md`
 
 ## Conventions
 
